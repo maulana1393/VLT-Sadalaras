@@ -1,20 +1,10 @@
 #include "LarasKeyboard.h"
-
-namespace KeyPalette
-{
-    const juce::Colour background  { 0xff16181d };
-    const juce::Colour keyLoaded   { 0xff282e39 };
-    const juce::Colour keyEmpty    { 0xff1c2028 };
-    const juce::Colour keyPressed  { 0xffe59a3c };
-    const juce::Colour border      { 0xff343c4a };
-    const juce::Colour textPrimary { 0xffeceff4 };
-    const juce::Colour textMuted   { 0xff7f8a99 };
-    const juce::Colour textDark    { 0xff16181d };
-}
+#include "SadalarasPalette.h"
 
 LarasKeyboardComponent::LarasKeyboardComponent(juce::MidiKeyboardState& state)
     : keyboardState(state)
 {
+    setWantsKeyboardFocus(true);
 }
 
 void LarasKeyboardComponent::setBank(std::shared_ptr<LoadedInstrumentBank> bank)
@@ -82,6 +72,7 @@ void LarasKeyboardComponent::releaseCurrentSlot()
 
 void LarasKeyboardComponent::mouseDown(const juce::MouseEvent& e)
 {
+    grabKeyboardFocus();
     triggerSlot(findSlotIndexAt(e.getPosition()));
 }
 
@@ -99,15 +90,71 @@ void LarasKeyboardComponent::mouseUp(const juce::MouseEvent&)
     releaseCurrentSlot();
 }
 
+bool LarasKeyboardComponent::keyPressed(const juce::KeyPress& key)
+{
+    if (currentBank == nullptr || currentBank->slots.empty())
+        return false;
+
+    const int count = static_cast<int>(currentBank->slots.size());
+
+    if (key == juce::KeyPress::leftKey)
+    {
+        const int next = juce::jmax(0, selectedSlotIndex - 1);
+        setSelectedSlotIndex(next);
+        if (onSlotSelected != nullptr)
+            onSlotSelected(next);
+        return true;
+    }
+
+    if (key == juce::KeyPress::rightKey)
+    {
+        const int next = juce::jmin(count - 1, selectedSlotIndex + 1);
+        setSelectedSlotIndex(next);
+        if (onSlotSelected != nullptr)
+            onSlotSelected(next);
+        return true;
+    }
+
+    if (key == juce::KeyPress::spaceKey || key == juce::KeyPress::returnKey)
+    {
+        const int idx = juce::jlimit(0, count - 1, selectedSlotIndex);
+        triggerSlot(idx);
+        releaseCurrentSlot();
+        return true;
+    }
+
+    return false;
+}
+
+void LarasKeyboardComponent::focusGained(FocusChangeType)
+{
+    repaint();
+}
+
+void LarasKeyboardComponent::focusLost(FocusChangeType)
+{
+    releaseCurrentSlot();
+    repaint();
+}
+
 void LarasKeyboardComponent::paint(juce::Graphics& g)
 {
-    g.setColour(KeyPalette::background);
-    g.fillRoundedRectangle(getLocalBounds().toFloat(), 6.0f);
+    using namespace SadalarasPalette;
+
+    auto bounds = getLocalBounds().toFloat();
+    g.setColour(background);
+    g.fillRoundedRectangle(bounds, 6.0f);
+
+    if (hasKeyboardFocus(true))
+    {
+        g.setColour(focusRing);
+        g.drawRoundedRectangle(bounds.reduced(0.75f), 6.0f, 1.5f);
+    }
 
     if (currentBank == nullptr || currentBank->slots.empty())
         return;
 
-    const auto area = getLocalBounds().reduced(2);
+    const auto area = getLocalBounds().reduced(3);
     const int count = static_cast<int>(currentBank->slots.size());
     const float cellW = static_cast<float>(area.getWidth()) / static_cast<float>(count);
     const bool usesLaras = InstrumentModel::getInfo(currentBank->instrument).usesLarasScale;
@@ -124,43 +171,40 @@ void LarasKeyboardComponent::paint(juce::Graphics& g)
             cellW - 3.0f,
             static_cast<float>(area.getHeight()) - 4.0f);
 
-        g.setColour(isPressed ? KeyPalette::keyPressed
-                              : (hasSamples ? KeyPalette::keyLoaded : KeyPalette::keyEmpty));
+        g.setColour(isPressed ? accent
+                              : (hasSamples ? knobBody : surfaceInner));
         g.fillRoundedRectangle(cell, 4.0f);
 
         const bool isSelected = (i == selectedSlotIndex);
-        g.setColour(isSelected ? KeyPalette::keyPressed : KeyPalette::border);
+        g.setColour(isSelected ? (hasKeyboardFocus(true) ? focusRing : accent) : border);
         g.drawRoundedRectangle(cell, 4.0f, isSelected ? 1.8f : 1.0f);
 
         if (usesLaras)
         {
-            // Top octave tag
-            g.setColour(isPressed ? KeyPalette::textDark : KeyPalette::textMuted);
-            g.setFont(juce::FontOptions(9.5f));
+            g.setColour(isPressed ? textDark : textMuted);
+            g.setFont(juce::FontOptions(10.0f));
             g.drawText("O" + juce::String(slot.octave),
                        cell.withHeight(16.0f).toNearestInt(),
                        juce::Justification::centred);
 
-            // Center Laras degree number (1..6 or 1..7)
-            g.setColour(isPressed ? KeyPalette::textDark
-                                  : (hasSamples ? KeyPalette::textPrimary : KeyPalette::textMuted));
+            g.setColour(isPressed ? textDark
+                                  : (hasSamples ? textPrimary : textMuted));
             g.setFont(juce::FontOptions(16.0f, juce::Font::bold));
             g.drawText(slot.label, cell.toNearestInt(), juce::Justification::centred);
         }
         else
         {
-            g.setColour(isPressed ? KeyPalette::textDark
-                                  : (hasSamples ? KeyPalette::textPrimary : KeyPalette::textMuted));
+            g.setColour(isPressed ? textDark
+                                  : (hasSamples ? textPrimary : textMuted));
             g.setFont(juce::FontOptions(11.5f, juce::Font::bold));
             g.drawFittedText(slot.label, cell.reduced(4.0f).toNearestInt(),
                              juce::Justification::centred, 2);
         }
 
-        // Bottom variation count indicator
         if (hasSamples)
         {
-            g.setColour(isPressed ? KeyPalette::textDark : KeyPalette::keyPressed);
-            g.setFont(juce::FontOptions(9.0f));
+            g.setColour(isPressed ? textDark : accent);
+            g.setFont(juce::FontOptions(9.5f, juce::Font::bold));
             g.drawText(juce::String(slot.variations.size()) + "v",
                        cell.removeFromBottom(15.0f).toNearestInt(),
                        juce::Justification::centred);

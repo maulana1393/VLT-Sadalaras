@@ -21,6 +21,9 @@ public:
     void mouseDown(const juce::MouseEvent& e) override;
     void mouseDrag(const juce::MouseEvent& e) override;
     void mouseUp(const juce::MouseEvent& e) override;
+    bool keyPressed(const juce::KeyPress& key) override;
+    void focusGained(FocusChangeType) override;
+    void focusLost(FocusChangeType) override;
 
 private:
     int findSlotIndexAt(juce::Point<int> pos) const;

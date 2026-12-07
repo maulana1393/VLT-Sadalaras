@@ -1,13 +1,5 @@
 #include "VariationPanel.h"
-
-namespace VarPalette
-{
-    const juce::Colour surface     { 0xff20242c };
-    const juce::Colour border      { 0xff2e3440 };
-    const juce::Colour textPrimary { 0xffeceff4 };
-    const juce::Colour textMuted   { 0xff9aa4b2 };
-    const juce::Colour accent      { 0xffe59a3c };
-}
+#include "SadalarasPalette.h"
 
 void VariationPanel::setSlot(const SampleSlot* slot, bool usesLarasScale, int activeVariationIndex)
 {
@@ -104,18 +96,19 @@ void VariationPanel::rebuildButtons()
 
 void VariationPanel::paint(juce::Graphics& g)
 {
+    using namespace SadalarasPalette;
     auto bounds = getLocalBounds().toFloat();
-    g.setColour(VarPalette::surface);
+    g.setColour(surface);
     g.fillRoundedRectangle(bounds, 8.0f);
-    g.setColour(VarPalette::border);
+    g.setColour(border);
     g.drawRoundedRectangle(bounds, 8.0f, 1.0f);
 
     auto top = getLocalBounds().reduced(12, 6).removeFromTop(18);
-    g.setColour(VarPalette::accent);
+    g.setColour(accent);
     g.setFont(juce::FontOptions(11.0f, juce::Font::bold));
     g.drawText(headerText, top.removeFromLeft(280), juce::Justification::centredLeft);
 
-    g.setColour(VarPalette::textMuted);
+    g.setColour(textMuted);
     g.setFont(juce::FontOptions(10.5f));
     g.drawText(subText, top, juce::Justification::centredRight, true);
 }

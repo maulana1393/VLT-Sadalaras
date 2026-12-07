@@ -54,6 +54,7 @@ target_sources(VLTSadalaras
         Source/PluginEditor.h
         Source/PluginProcessor.cpp
         Source/PluginProcessor.h
+        Source/SadalarasPalette.h
         Source/SampleBank.cpp
         Source/SampleBank.h
         Source/SamplerEngine.cpp

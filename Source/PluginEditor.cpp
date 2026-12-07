@@ -1,36 +1,27 @@
 #include "PluginEditor.h"
-
-namespace Palette
-{
-    const juce::Colour background  { 0xff16181d };
-    const juce::Colour surface     { 0xff20242c };
-    const juce::Colour border      { 0xff2e3440 };
-    const juce::Colour accent      { 0xffe59a3c };
-    const juce::Colour textPrimary { 0xffeceff4 };
-    const juce::Colour textMuted   { 0xff9aa4b2 };
-    const juce::Colour knobBody    { 0xff272c36 };
-    const juce::Colour trackOff    { 0xff353c4a };
-}
+#include "SadalarasPalette.h"
 
 SadalarasLookAndFeel::SadalarasLookAndFeel()
 {
-    setColour(juce::Slider::textBoxTextColourId, Palette::textPrimary);
+    using namespace SadalarasPalette;
+    setColour(juce::Slider::textBoxTextColourId, textPrimary);
     setColour(juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
-    setColour(juce::Slider::textBoxBackgroundColourId, Palette::background);
-    setColour(juce::Label::textColourId, Palette::textMuted);
-    setColour(juce::TextButton::buttonColourId, Palette::knobBody);
-    setColour(juce::TextButton::buttonOnColourId, Palette::accent);
-    setColour(juce::TextButton::textColourOffId, Palette::textPrimary);
-    setColour(juce::TextButton::textColourOnId, Palette::background);
-    setColour(juce::ComboBox::backgroundColourId, Palette::knobBody);
-    setColour(juce::ComboBox::outlineColourId, Palette::border);
-    setColour(juce::ComboBox::textColourId, Palette::textPrimary);
+    setColour(juce::Slider::textBoxBackgroundColourId, background);
+    setColour(juce::Label::textColourId, textMuted);
+    setColour(juce::TextButton::buttonColourId, knobBody);
+    setColour(juce::TextButton::buttonOnColourId, accent);
+    setColour(juce::TextButton::textColourOffId, textPrimary);
+    setColour(juce::TextButton::textColourOnId, textDark);
+    setColour(juce::ComboBox::backgroundColourId, knobBody);
+    setColour(juce::ComboBox::outlineColourId, border);
+    setColour(juce::ComboBox::textColourId, textPrimary);
 }
 
 void SadalarasLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height,
                                             float sliderPosProportional, float rotaryStartAngle,
                                             float rotaryEndAngle, juce::Slider&)
 {
+    using namespace SadalarasPalette;
     const auto bounds = juce::Rectangle<float>(static_cast<float>(x), static_cast<float>(y),
                                                static_cast<float>(width), static_cast<float>(height))
                             .reduced(6.0f);
@@ -42,22 +33,22 @@ void SadalarasLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int
     juce::Path bgArc;
     bgArc.addCentredArc(centre.x, centre.y, arcRadius, arcRadius, 0.0f,
                         rotaryStartAngle, rotaryEndAngle, true);
-    g.setColour(Palette::trackOff);
+    g.setColour(trackOff);
     g.strokePath(bgArc, juce::PathStrokeType(3.5f, juce::PathStrokeType::curved,
                                              juce::PathStrokeType::rounded));
 
     juce::Path valueArc;
     valueArc.addCentredArc(centre.x, centre.y, arcRadius, arcRadius, 0.0f,
                            rotaryStartAngle, angle, true);
-    g.setColour(Palette::accent);
+    g.setColour(accent);
     g.strokePath(valueArc, juce::PathStrokeType(3.5f, juce::PathStrokeType::curved,
                                                 juce::PathStrokeType::rounded));
 
     const float dialRadius = radius * 0.68f;
-    g.setColour(Palette::knobBody);
+    g.setColour(knobBody);
     g.fillEllipse(centre.x - dialRadius, centre.y - dialRadius,
                   dialRadius * 2.0f, dialRadius * 2.0f);
-    g.setColour(Palette::border);
+    g.setColour(border);
     g.drawEllipse(centre.x - dialRadius, centre.y - dialRadius,
                   dialRadius * 2.0f, dialRadius * 2.0f, 1.2f);
 
@@ -65,7 +56,7 @@ void SadalarasLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int
     const float pointerLength = dialRadius * 0.65f;
     pointer.addRoundedRectangle(-1.5f, -dialRadius + 4.0f, 3.0f, pointerLength, 1.5f);
     pointer.applyTransform(juce::AffineTransform::rotation(angle).translated(centre.x, centre.y));
-    g.setColour(Palette::textPrimary);
+    g.setColour(textPrimary);
     g.fillPath(pointer);
 }
 
@@ -74,6 +65,7 @@ void SadalarasLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button&
                                                 bool shouldDrawButtonAsHighlighted,
                                                 bool shouldDrawButtonAsDown)
 {
+    using namespace SadalarasPalette;
     auto bounds = button.getLocalBounds().toFloat().reduced(1.0f);
     auto fill = backgroundColour;
 
@@ -85,8 +77,9 @@ void SadalarasLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button&
     g.setColour(fill);
     g.fillRoundedRectangle(bounds, 5.0f);
 
-    g.setColour(button.getToggleState() ? Palette::accent : Palette::border);
-    g.drawRoundedRectangle(bounds, 5.0f, 1.0f);
+    const bool focused = button.hasKeyboardFocus(true);
+    g.setColour(focused ? focusRing : (button.getToggleState() ? accent : border));
+    g.drawRoundedRectangle(bounds, 5.0f, focused ? 1.8f : 1.0f);
 }
 
 VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasAudioProcessor& p)
@@ -212,6 +205,7 @@ VLTSadalarasAudioProcessorEditor::~VLTSadalarasAudioProcessorEditor()
 
 void VLTSadalarasAudioProcessorEditor::timerCallback()
 {
+    instrumentDisplay.setLoading(audioProcessor.isLoadingBank());
     instrumentDisplay.setLastTriggeredText(audioProcessor.getLastTriggeredInfo());
 
     const int triggeredMidi = audioProcessor.getLastTriggeredMidiNote();
@@ -243,11 +237,14 @@ void VLTSadalarasAudioProcessorEditor::refreshInstrumentView()
         return;
 
     lastObservedMidiNote = -1;
+    instrumentDisplay.setLoading(audioProcessor.isLoadingBank());
     instrumentDisplay.setInstrument(bank->instrument,
                                     bank->laras,
                                     audioProcessor.getActiveInstrumentImageFile(),
                                     bank->totalAudioFiles,
-                                    static_cast<int>(bank->slots.size()));
+                                    static_cast<int>(bank->slots.size()),
+                                    bank->failedAudioFiles,
+                                    bank->lastErrorMessage);
     larasKeyboard.setBank(bank);
     refreshVariationPanel(larasKeyboard.getSelectedSlotIndex());
 }
@@ -307,33 +304,34 @@ void VLTSadalarasAudioProcessorEditor::configureRotarySlider(juce::Slider& slide
 
 void VLTSadalarasAudioProcessorEditor::paint(juce::Graphics& g)
 {
-    g.fillAll(Palette::background);
+    using namespace SadalarasPalette;
+    g.fillAll(background);
 
     auto area = getLocalBounds().reduced(16);
 
     // Header
     auto header = area.removeFromTop(36);
-    g.setColour(Palette::textPrimary);
+    g.setColour(textPrimary);
     g.setFont(juce::FontOptions(20.0f, juce::Font::bold));
     g.drawText("VLT SADALARAS", header.removeFromLeft(200), juce::Justification::centredLeft);
 
-    g.setColour(Palette::textMuted);
+    g.setColour(textMuted);
     g.setFont(juce::FontOptions(11.5f));
     g.drawText("SAMPLER LARAS TRADISI (3 OKTAF)", header.removeFromLeft(240), juce::Justification::centredLeft);
 
-    area.removeFromTop(48); // space for instrument selector bar
+    area.removeFromTop(48);
 
     // Right controls panel card
     auto mainStage = area.removeFromTop(270);
-    mainStage.removeFromLeft(380); // left is InstrumentDisplay
+    mainStage.removeFromLeft(380);
     mainStage.removeFromLeft(12);
 
-    g.setColour(Palette::surface);
+    g.setColour(surface);
     g.fillRoundedRectangle(mainStage.toFloat(), 8.0f);
-    g.setColour(Palette::border);
+    g.setColour(border);
     g.drawRoundedRectangle(mainStage.toFloat(), 8.0f, 1.0f);
 
-    g.setColour(Palette::textMuted);
+    g.setColour(textMuted);
     g.setFont(juce::FontOptions(11.0f, juce::Font::bold));
     g.drawText("KONTROL AMPLITUDO & OUTPUT",
                mainStage.reduced(12, 8).removeFromTop(16),

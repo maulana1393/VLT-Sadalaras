@@ -46,6 +46,7 @@ public:
     void reloadActiveBank();
 
     std::shared_ptr<LoadedInstrumentBank> getActiveBankSnapshot() const;
+    bool isLoadingBank() const noexcept { return loadingBank.load(); }
     juce::File getActiveInstrumentImageFile() const;
     juce::String getLastTriggeredInfo() const;
     int getLastTriggeredMidiNote() const;
@@ -69,6 +70,7 @@ private:
     std::shared_ptr<LoadedInstrumentBank> activeBank;
     InstrumentId loadedInstrument = InstrumentId::Kendang;
     Laras loadedLaras = Laras::Slendro;
+    std::atomic<bool> loadingBank { false };
     std::atomic<bool> bankReloadNeeded { true };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VLTSadalarasAudioProcessor)

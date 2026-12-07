@@ -10,7 +10,9 @@ public:
 
     void setInstrument(InstrumentId newInstrument, Laras newLaras,
                        const juce::File& customImageFile,
-                       int loadedFileCount, int totalSlotCount);
+                       int loadedFileCount, int totalSlotCount,
+                       int failedFileCount, const juce::String& errorMsg);
+    void setLoading(bool isLoadingNow);
     void setLastTriggeredText(const juce::String& text);
 
     void paint(juce::Graphics& g) override;
@@ -23,5 +25,8 @@ private:
     juce::Image customImage;
     int fileCount = 0;
     int slotCount = 0;
+    int failedCount = 0;
+    bool loading = false;
+    juce::String errorMessage;
     juce::String lastTriggered { "Belum ada nada dimainkan" };
 };

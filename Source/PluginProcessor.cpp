@@ -112,6 +112,8 @@ juce::File VLTSadalarasAudioProcessor::getLibraryRoot() const
 
 void VLTSadalarasAudioProcessor::reloadActiveBank()
 {
+    loadingBank.store(true);
+
     const int instIdx = juce::jlimit(0, InstrumentModel::kInstrumentCount - 1,
                                      static_cast<int>(apvts.getRawParameterValue("instrument")->load()));
     const int larasIdx = juce::jlimit(0, 1,
@@ -136,6 +138,8 @@ void VLTSadalarasAudioProcessor::reloadActiveBank()
         samplerEngine.setBank(newBank);
         bankReloadNeeded.store(false);
     }
+
+    loadingBank.store(false);
 }
 
 std::shared_ptr<LoadedInstrumentBank> VLTSadalarasAudioProcessor::getActiveBankSnapshot() const

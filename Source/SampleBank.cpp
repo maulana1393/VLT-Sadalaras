@@ -102,6 +102,11 @@ std::shared_ptr<LoadedInstrumentBank> SampleBankLoader::loadBank(const juce::Fil
                     slot.variations.push_back(std::move(var));
                     bank->totalAudioFiles++;
                 }
+                else
+                {
+                    bank->failedAudioFiles++;
+                    bank->lastErrorMessage = "Gagal membaca: " + file.getFileName();
+                }
             }
         }
 
@@ -202,6 +207,11 @@ std::shared_ptr<LoadedInstrumentBank> SampleBankLoader::loadBank(const juce::Fil
                     {
                         slot.variations.push_back(std::move(var));
                         bank->totalAudioFiles++;
+                    }
+                    else
+                    {
+                        bank->failedAudioFiles++;
+                        bank->lastErrorMessage = "Gagal membaca: " + file.getFileName();
                     }
                 }
             }

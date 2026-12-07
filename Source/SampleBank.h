@@ -30,6 +30,8 @@ struct LoadedInstrumentBank
     std::vector<SampleSlot> slots;
     std::map<int, size_t> midiToSlotIndex;
     int totalAudioFiles = 0;
+    int failedAudioFiles = 0;
+    juce::String lastErrorMessage;
 };
 
 class SampleBankLoader
