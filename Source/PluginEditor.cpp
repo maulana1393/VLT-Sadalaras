@@ -314,10 +314,10 @@ void VLTSadalarasAudioProcessorEditor::chooseLibraryFolder()
         "Pilih Folder Root Library (berisi folder Samples, Assets & Presets)",
         audioProcessor.getLibraryRoot());
 
-    auto flags = juce::FileBrowserComponent::openMode
-               | juce::FileBrowserComponent::canSelectDirectories;
+    auto chooserFlags = juce::FileBrowserComponent::openMode
+                      | juce::FileBrowserComponent::canSelectDirectories;
 
-    fileChooser->launchAsync(flags, [this](const juce::FileChooser& fc)
+    fileChooser->launchAsync(chooserFlags, [this](const juce::FileChooser& fc)
     {
         const auto selected = fc.getResult();
         if (selected.isDirectory())
@@ -339,11 +339,11 @@ void VLTSadalarasAudioProcessorEditor::saveCurrentPreset()
         presetsDir.getChildFile("Preset_Baru.xml"),
         "*.xml");
 
-    auto flags = juce::FileBrowserComponent::saveMode
-               | juce::FileBrowserComponent::canSelectFiles
-               | juce::FileBrowserComponent::warnAboutOverwriting;
+    auto chooserFlags = juce::FileBrowserComponent::saveMode
+                      | juce::FileBrowserComponent::canSelectFiles
+                      | juce::FileBrowserComponent::warnAboutOverwriting;
 
-    fileChooser->launchAsync(flags, [this](const juce::FileChooser& fc)
+    fileChooser->launchAsync(chooserFlags, [this](const juce::FileChooser& fc)
     {
         auto target = fc.getResult();
         if (target != juce::File())
