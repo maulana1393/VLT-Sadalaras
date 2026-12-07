@@ -1,0 +1,122 @@
+#pragma once
+
+#include <juce_core/juce_core.h>
+#include <array>
+#include <vector>
+
+enum class Laras
+{
+    Slendro = 0,
+    Pelog = 1
+};
+
+enum class VariationMode
+{
+    RoundRobin = 0,
+    Random = 1
+};
+
+enum class InstrumentId
+{
+    Kendang = 0,
+    Slompret,
+    Gong,
+    Kethuk,
+    Angklung,
+    Bonang,
+    Ketipung,
+    Senggak,
+    Count
+};
+
+struct InstrumentInfo
+{
+    InstrumentId id;
+    const char* displayName;
+    const char* folderName;
+    const char* category;
+    bool usesLarasScale;
+};
+
+struct NoteSlotInfo
+{
+    int midiNote = 48;
+    juce::String keyId;       // e.g. "1_1", "2_5", or "01"
+    juce::String label;       // e.g. "1", "5", or file stem
+    int octave = 1;           // 1..3 for melodic instruments
+};
+
+namespace InstrumentModel
+{
+    inline constexpr int kInstrumentCount = static_cast<int>(InstrumentId::Count);
+
+    inline const std::array<InstrumentInfo, kInstrumentCount>& getAllInstruments()
+    {
+        static const std::array<InstrumentInfo, kInstrumentCount> instruments {{
+            { InstrumentId::Kendang,  "Kendang",  "kendang",  "Perkusi Kulit",     false },
+            { InstrumentId::Slompret, "Slompret", "slompret", "Tiup Melodis",      true  },
+            { InstrumentId::Gong,     "Gong",     "gong",     "Kolotomis",         false },
+            { InstrumentId::Kethuk,   "Kethuk",   "kethuk",   "Kolotomis",         false },
+            { InstrumentId::Angklung, "Angklung", "angklung", "Bambu Melodis",     true  },
+            { InstrumentId::Bonang,   "Bonang",   "bonang",   "Pencon Melodis",    true  },
+            { InstrumentId::Ketipung, "Ketipung", "ketipung", "Perkusi Kulit",     false },
+            { InstrumentId::Senggak,  "Senggak",  "senggak",  "Vokal Tradisi",     false }
+        }};
+        return instruments;
+    }
+
+    inline const InstrumentInfo& getInfo(InstrumentId id)
+    {
+        const int idx = juce::jlimit(0, kInstrumentCount - 1, static_cast<int>(id));
+        return getAllInstruments()[static_cast<size_t>(idx)];
+    }
+
+    // 3-octave scale slots mapped to MIDI white keys without 12-TET pitch shifting.
+    // Slendro: 5 notes per octave (1, 2, 3, 5, 6) x 3 octaves = 15 slots.
+    // Pelog:   7 notes per octave (1, 2, 3, 4, 5, 6, 7) x 3 octaves = 21 slots.
+    inline std::vector<NoteSlotInfo> getLarasSlots(Laras laras)
+    {
+        std::vector<NoteSlotInfo> slots;
+
+        if (laras == Laras::Slendro)
+        {
+            static constexpr int offsets[5] = { 0, 2, 4, 7, 9 }; // C, D, E, G, A
+            static constexpr const char* degrees[5] = { "1", "2", "3", "5", "6" };
+
+            for (int oct = 0; oct < 3; ++oct)
+            {
+                const int baseMidi = 48 + oct * 12; // C3, C4, C5
+                for (int i = 0; i < 5; ++i)
+                {
+                    NoteSlotInfo slot;
+                    slot.midiNote = baseMidi + offsets[i];
+                    slot.octave = oct + 1;
+                    slot.label = degrees[i];
+                    slot.keyId = juce::String(slot.octave) + "_" + slot.label;
+                    slots.push_back(slot);
+                }
+            }
+        }
+        else
+        {
+            static constexpr int offsets[7] = { 0, 2, 4, 5, 7, 9, 11 }; // C, D, E, F, G, A, B
+            static constexpr const char* degrees[7] = { "1", "2", "3", "4", "5", "6", "7" };
+
+            for (int oct = 0; oct < 3; ++oct)
+            {
+                const int baseMidi = 48 + oct * 12; // C3, C4, C5
+                for (int i = 0; i < 7; ++i)
+                {
+                    NoteSlotInfo slot;
+                    slot.midiNote = baseMidi + offsets[i];
+                    slot.octave = oct + 1;
+                    slot.label = degrees[i];
+                    slot.keyId = juce::String(slot.octave) + "_" + slot.label;
+                    slots.push_back(slot);
+                }
+            }
+        }
+
+        return slots;
+    }
+}

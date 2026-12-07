@@ -1,0 +1,52 @@
+#pragma once
+
+#include <juce_audio_formats/juce_audio_formats.h>
+#include <juce_core/juce_core.h>
+#include "InstrumentModel.h"
+#include <map>
+#include <memory>
+#include <vector>
+
+struct SampleVariation
+{
+    juce::String fileName;
+    juce::AudioBuffer<float> buffer;
+    double sampleRate = 44100.0;
+};
+
+struct SampleSlot
+{
+    int midiNote = 48;
+    juce::String keyId;
+    juce::String label;
+    int octave = 1;
+    std::vector<std::shared_ptr<SampleVariation>> variations;
+};
+
+struct LoadedInstrumentBank
+{
+    InstrumentId instrument = InstrumentId::Kendang;
+    Laras laras = Laras::Slendro;
+    std::vector<SampleSlot> slots;
+    std::map<int, size_t> midiToSlotIndex;
+    int totalAudioFiles = 0;
+};
+
+class SampleBankLoader
+{
+public:
+    SampleBankLoader();
+
+    std::shared_ptr<LoadedInstrumentBank> loadBank(const juce::File& libraryRoot,
+                                                   InstrumentId instrument,
+                                                   Laras laras);
+
+    static juce::File findInstrumentImage(const juce::File& libraryRoot,
+                                          InstrumentId instrument);
+
+private:
+    std::shared_ptr<SampleVariation> loadWavFile(const juce::File& file);
+    static juce::String stripVariationSuffix(const juce::String& stem);
+
+    juce::AudioFormatManager formatManager;
+};

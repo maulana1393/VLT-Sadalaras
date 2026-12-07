@@ -1,0 +1,53 @@
+#pragma once
+
+#include <juce_audio_basics/juce_audio_basics.h>
+#include "SampleBank.h"
+#include <array>
+#include <atomic>
+#include <memory>
+
+class SadalarasSamplerEngine
+{
+public:
+    static constexpr int kMaxVoices = 16;
+
+    SadalarasSamplerEngine() = default;
+
+    void prepareToPlay(double sampleRate);
+    void setBank(std::shared_ptr<LoadedInstrumentBank> newBank);
+    void updateParameters(float attack, float decay, float sustain, float release,
+                          VariationMode mode);
+
+    void renderBlock(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midiMessages);
+    void allNotesOff();
+
+    juce::String getLastTriggeredInfo() const;
+
+private:
+    struct Voice
+    {
+        bool active = false;
+        int midiNote = -1;
+        float velocity = 1.0f;
+        double readPosition = 0.0;
+        double sampleRateRatio = 1.0; // Only compensates WAV vs host sample rate; never 12-TET pitch-shifted.
+        std::shared_ptr<SampleVariation> variation;
+        juce::ADSR adsr;
+    };
+
+    void handleMidiMessage(const juce::MidiMessage& msg);
+    void startVoice(int midiNote, float velocity);
+    void stopVoice(int midiNote);
+
+    double hostSampleRate = 44100.0;
+    juce::ADSR::Parameters adsrParams;
+    VariationMode variationMode = VariationMode::RoundRobin;
+
+    std::shared_ptr<LoadedInstrumentBank> activeBank;
+    std::array<Voice, kMaxVoices> voices;
+    std::array<int, 128> roundRobinCounters {};
+    juce::Random rng;
+
+    mutable juce::SpinLock infoLock;
+    juce::String lastTriggeredInfo { "Belum ada nada dimainkan" };
+};

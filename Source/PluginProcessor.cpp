@@ -1,0 +1,241 @@
+#include "PluginProcessor.h"
+#include "PluginEditor.h"
+
+VLTSadalarasAudioProcessor::VLTSadalarasAudioProcessor()
+    : AudioProcessor(BusesProperties()
+                         .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
+      apvts(*this, nullptr, "Parameters", createParameterLayout()),
+      libraryRoot(detectDefaultLibraryRoot())
+{
+    reloadActiveBank();
+}
+
+juce::File VLTSadalarasAudioProcessor::detectDefaultLibraryRoot()
+{
+    // Search upward from executable/plugin location for a folder containing "Samples".
+    juce::File dir = juce::File::getSpecialLocation(juce::File::currentExecutableFile).getParentDirectory();
+    for (int depth = 0; depth < 6; ++depth)
+    {
+        if (dir.getChildFile("Samples").isDirectory())
+            return dir;
+        auto parent = dir.getParentDirectory();
+        if (parent == dir)
+            break;
+        dir = parent;
+    }
+
+    juce::File cwd = juce::File::getCurrentWorkingDirectory();
+    if (cwd.getChildFile("Samples").isDirectory())
+        return cwd;
+
+    return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
+               .getChildFile("VLT Sadalaras");
+}
+
+juce::AudioProcessorValueTreeState::ParameterLayout
+VLTSadalarasAudioProcessor::createParameterLayout()
+{
+    std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
+
+    juce::StringArray instrumentNames;
+    for (const auto& info : InstrumentModel::getAllInstruments())
+        instrumentNames.add(info.displayName);
+
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID { "instrument", 1 },
+        "Instrument",
+        instrumentNames,
+        0));
+
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID { "laras", 1 },
+        "Laras",
+        juce::StringArray { "Slendro", "Pelog" },
+        0));
+
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID { "variationMode", 1 },
+        "Variation Mode",
+        juce::StringArray { "Round-Robin", "Random" },
+        0));
+
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { "attack", 1 },
+        "Attack",
+        juce::NormalisableRange<float>(0.001f, 2.0f, 0.001f, 0.4f),
+        0.005f,
+        juce::AudioParameterFloatAttributes().withLabel("s")));
+
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { "decay", 1 },
+        "Decay",
+        juce::NormalisableRange<float>(0.005f, 4.0f, 0.001f, 0.4f),
+        0.50f,
+        juce::AudioParameterFloatAttributes().withLabel("s")));
+
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { "sustain", 1 },
+        "Sustain",
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
+        1.0f));
+
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { "release", 1 },
+        "Release",
+        juce::NormalisableRange<float>(0.01f, 6.0f, 0.001f, 0.4f),
+        0.80f,
+        juce::AudioParameterFloatAttributes().withLabel("s")));
+
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { "gain", 1 },
+        "Master Gain",
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
+        0.80f));
+
+    return { params.begin(), params.end() };
+}
+
+void VLTSadalarasAudioProcessor::setLibraryRoot(const juce::File& newRoot)
+{
+    {
+        const juce::ScopedLock lock(bankLock);
+        libraryRoot = newRoot;
+    }
+    reloadActiveBank();
+}
+
+juce::File VLTSadalarasAudioProcessor::getLibraryRoot() const
+{
+    const juce::ScopedLock lock(bankLock);
+    return libraryRoot;
+}
+
+void VLTSadalarasAudioProcessor::reloadActiveBank()
+{
+    const int instIdx = juce::jlimit(0, InstrumentModel::kInstrumentCount - 1,
+                                     static_cast<int>(apvts.getRawParameterValue("instrument")->load()));
+    const int larasIdx = juce::jlimit(0, 1,
+                                      static_cast<int>(apvts.getRawParameterValue("laras")->load()));
+
+    const auto inst = static_cast<InstrumentId>(instIdx);
+    const auto laras = static_cast<Laras>(larasIdx);
+
+    juce::File root;
+    {
+        const juce::ScopedLock lock(bankLock);
+        root = libraryRoot;
+    }
+
+    auto newBank = bankLoader.loadBank(root, inst, laras);
+
+    {
+        const juce::ScopedLock lock(bankLock);
+        activeBank = newBank;
+        loadedInstrument = inst;
+        loadedLaras = laras;
+        samplerEngine.setBank(newBank);
+        bankReloadNeeded.store(false);
+    }
+}
+
+std::shared_ptr<LoadedInstrumentBank> VLTSadalarasAudioProcessor::getActiveBankSnapshot() const
+{
+    const juce::ScopedLock lock(bankLock);
+    return activeBank;
+}
+
+juce::File VLTSadalarasAudioProcessor::getActiveInstrumentImageFile() const
+{
+    const juce::ScopedLock lock(bankLock);
+    return SampleBankLoader::findInstrumentImage(libraryRoot, loadedInstrument);
+}
+
+juce::String VLTSadalarasAudioProcessor::getLastTriggeredInfo() const
+{
+    return samplerEngine.getLastTriggeredInfo();
+}
+
+void VLTSadalarasAudioProcessor::prepareToPlay(double sampleRate, int)
+{
+    const juce::ScopedLock lock(bankLock);
+    samplerEngine.prepareToPlay(sampleRate);
+    if (activeBank != nullptr)
+        samplerEngine.setBank(activeBank);
+
+    gainSmoothed.reset(sampleRate, 0.02);
+    gainSmoothed.setCurrentAndTargetValue(apvts.getRawParameterValue("gain")->load());
+}
+
+void VLTSadalarasAudioProcessor::releaseResources()
+{
+    keyboardState.reset();
+    const juce::ScopedLock lock(bankLock);
+    samplerEngine.allNotesOff();
+}
+
+bool VLTSadalarasAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
+{
+    const auto& out = layouts.getMainOutputChannelSet();
+    return out == juce::AudioChannelSet::mono()
+        || out == juce::AudioChannelSet::stereo();
+}
+
+void VLTSadalarasAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
+                                              juce::MidiBuffer& midiMessages)
+{
+    juce::ScopedNoDenormals noDenormals;
+
+    buffer.clear();
+    keyboardState.processNextMidiBuffer(midiMessages, 0, buffer.getNumSamples(), true);
+
+    const float attack  = apvts.getRawParameterValue("attack")->load();
+    const float decay   = apvts.getRawParameterValue("decay")->load();
+    const float sustain = apvts.getRawParameterValue("sustain")->load();
+    const float release = apvts.getRawParameterValue("release")->load();
+    const float gain    = apvts.getRawParameterValue("gain")->load();
+    const auto varMode  = static_cast<VariationMode>(
+        juce::jlimit(0, 1, static_cast<int>(apvts.getRawParameterValue("variationMode")->load())));
+
+    const juce::ScopedTryLock tryLock(bankLock);
+    if (tryLock.isLocked())
+    {
+        samplerEngine.updateParameters(attack, decay, sustain, release, varMode);
+        samplerEngine.renderBlock(buffer, midiMessages);
+    }
+
+    gainSmoothed.setTargetValue(gain);
+    gainSmoothed.applyGain(buffer, buffer.getNumSamples());
+}
+
+juce::AudioProcessorEditor* VLTSadalarasAudioProcessor::createEditor()
+{
+    return new VLTSadalarasAudioProcessorEditor(*this);
+}
+
+void VLTSadalarasAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
+{
+    auto state = apvts.copyState();
+    state.setProperty("libraryRoot", getLibraryRoot().getFullPathName(), nullptr);
+    std::unique_ptr<juce::XmlElement> xml(state.createXml());
+    copyXmlToBinary(*xml, destData);
+}
+
+void VLTSadalarasAudioProcessor::setStateInformation(const void* data, int sizeInBytes)
+{
+    std::unique_ptr<juce::XmlElement> xmlState(getXmlFromBinary(data, sizeInBytes));
+    if (xmlState != nullptr && xmlState->hasTagName(apvts.state.getType()))
+    {
+        auto tree = juce::ValueTree::fromXml(*xmlState);
+        const juce::String savedRoot = tree.getProperty("libraryRoot").toString();
+        apvts.replaceState(tree);
+        if (savedRoot.isNotEmpty())
+            setLibraryRoot(juce::File(savedRoot));
+        else
+            reloadActiveBank();
+    }
+}
+
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
+{
+    return new VLTSadalarasAudioProcessor();
+}

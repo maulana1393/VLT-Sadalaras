@@ -1,0 +1,14 @@
+# Build directories
+build/
+cmake-build-*/
+out/
+
+# IDE / Editor
+.vs/
+.vscode/
+*.user
+*.suo
+*.sln
+*.vcxproj*
+.DS_Store
+Thumbs.db
