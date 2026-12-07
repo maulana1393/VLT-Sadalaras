@@ -1,10 +1,11 @@
-name: Build Cross-Platform Plugins
+name: Build Cross-Platform Installers
 
 on:
   push:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
 
 jobs:
   build:
@@ -49,8 +50,38 @@ jobs:
       - name: Build
         run: cmake --build build --config Release --parallel
 
-      - name: Upload Build Artifacts
+      - name: Package macOS Universal DMG
+        if: runner.os == 'macOS'
+        run: |
+          chmod +x installer/macos/create_dmg.sh
+          ./installer/macos/create_dmg.sh
+
+      - name: Package Windows Portable ZIP and Setup EXE
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./installer/windows/package_windows.ps1
+          if (Get-Command iscc -ErrorAction SilentlyContinue) {
+            iscc installer/windows/VLTSadalaras.iss
+          }
+
+      - name: Upload macOS DMG
+        if: runner.os == 'macOS'
         uses: actions/upload-artifact@v4
         with:
-          name: VLT-Sadalaras-${{ matrix.name }}
+          name: VLT-Sadalaras-macOS-Universal-DMG
+          path: dist/VLT-Sadalaras-macOS-Universal.dmg
+
+      - name: Upload Windows Installer & Portable ZIP
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: VLT-Sadalaras-Windows-Installers
+          path: dist/*
+
+      - name: Upload Linux Build
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: VLT-Sadalaras-Linux
           path: build/VLTSadalaras_artefacts/Release/

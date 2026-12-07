@@ -1,0 +1,41 @@
+#define MyAppName "VLT Sadalaras"
+#define MyAppVersion "0.1.0"
+#define MyAppPublisher "VLT"
+#define MyAppExeName "VLT Sadalaras.exe"
+
+[Setup]
+AppId={{8D6B4F2B-6B2F-4B53-B1C4-4E88B5D9E101}
+AppName={#MyAppName}
+AppVersion={#MyAppVersion}
+AppPublisher={#MyAppPublisher}
+DefaultDirName={autopf}\{#MyAppName}
+DefaultGroupName={#MyAppName}
+OutputDir=..\..\dist
+OutputBaseFilename=VLT-Sadalaras-Windows-Setup
+Compression=lzma2
+SolidCompression=yes
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+WizardStyle=modern
+
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "Create a Desktop shortcut for VLT Sadalaras Standalone"; GroupDescription: "Additional shortcuts:"
+
+[Files]
+Source: "..\..\build\VLTSadalaras_artefacts\Release\Standalone\VLT Sadalaras.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\build\VLTSadalaras_artefacts\Release\VST3\VLT Sadalaras.vst3\*"; DestDir: "{commoncf}\VST3\VLT Sadalaras.vst3"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\..\Samples\*"; DestDir: "{app}\Samples"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\..\Assets\*"; DestDir: "{app}\Assets"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\..\Presets\*"; DestDir: "{app}\Presets"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\..\README.md"; DestDir: "{app}"; Flags: ignoreversion
+
+[Icons]
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
+Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent
