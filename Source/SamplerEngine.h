@@ -16,7 +16,8 @@ public:
     void prepareToPlay(double sampleRate);
     void setBank(std::shared_ptr<LoadedInstrumentBank> newBank);
     void updateParameters(float attack, float decay, float sustain, float release,
-                          VariationMode mode, bool pitetEnabled, bool velocityLayeringEnabled);
+                          VariationMode mode, bool pitetEnabled, bool velocityLayeringEnabled,
+                          float finePitchCents);
 
     void setManualVariationForNote(int midiNote, int variationIndex);
     int getManualVariationForNote(int midiNote) const;
@@ -56,6 +57,7 @@ private:
     VariationMode variationMode = VariationMode::RoundRobin;
     bool pitetMode = false;
     bool velocityLayering = true;
+    double pitchMultiplier = 1.0;
 
     std::shared_ptr<LoadedInstrumentBank> activeBank;
     std::array<Voice, kMaxVoices> voices;

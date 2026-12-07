@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<Parameters>
+  <PARAM id="attack" value="0.01499999966472387"/>
+  <PARAM id="decay" value="0.5"/>
+  <PARAM id="gain" value="0.8199999928474426"/>
+  <PARAM id="instrument" value="4.0"/>
+  <PARAM id="laras" value="0.0"/>
+  <PARAM id="pitetMode" value="0.0"/>
+  <PARAM id="release" value="0.699999988079071"/>
+  <PARAM id="reverbMix" value="0.2199999988079071"/>
+  <PARAM id="reverbRoom" value="0.4799999892711639"/>
+  <PARAM id="sustain" value="0.949999988079071"/>
+  <PARAM id="variationMode" value="0.0"/>
+  <PARAM id="velocityLayer" value="1.0"/>
+</Parameters>

@@ -70,6 +70,7 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> pitetAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> velLayerAttachment;
 
+    juce::Slider pitchSlider;
     juce::Slider reverbRoomSlider;
     juce::Slider reverbMixSlider;
     juce::Slider gainSlider;
@@ -78,6 +79,7 @@ private:
     juce::Slider sustainSlider;
     juce::Slider releaseSlider;
 
+    juce::Label pitchLabel;
     juce::Label reverbRoomLabel;
     juce::Label reverbMixLabel;
     juce::Label gainLabel;
@@ -87,6 +89,7 @@ private:
     juce::Label releaseLabel;
 
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
+    std::unique_ptr<SliderAttachment> pitchAttachment;
     std::unique_ptr<SliderAttachment> reverbRoomAttachment;
     std::unique_ptr<SliderAttachment> reverbMixAttachment;
     std::unique_ptr<SliderAttachment> gainAttachment;

@@ -95,6 +95,13 @@ VLTSadalarasAudioProcessor::createParameterLayout()
         0.80f));
 
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { "pitchCents", 1 },
+        "Fine Pitch",
+        juce::NormalisableRange<float>(-100.0f, 100.0f, 1.0f),
+        0.0f,
+        juce::AudioParameterFloatAttributes().withLabel("ct")));
+
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID { "reverbRoom", 1 },
         "Reverb Room",
         juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
@@ -164,13 +171,16 @@ void VLTSadalarasAudioProcessor::reloadActiveBank()
 {
     loadingBank.store(true);
 
-    const int instIdx = juce::jlimit(0, InstrumentModel::kInstrumentCount - 1,
-                                     static_cast<int>(apvts.getRawParameterValue("instrument")->load()));
-    const int larasIdx = juce::jlimit(0, 1,
-                                      static_cast<int>(apvts.getRawParameterValue("laras")->load()));
+    int instIdx = 0;
+    if (auto* p = dynamic_cast<juce::AudioParameterChoice*>(apvts.getParameter("instrument")))
+        instIdx = p->getIndex();
 
-    const auto inst = static_cast<InstrumentId>(instIdx);
-    const auto laras = static_cast<Laras>(larasIdx);
+    int larasIdx = 0;
+    if (auto* p = dynamic_cast<juce::AudioParameterChoice*>(apvts.getParameter("laras")))
+        larasIdx = p->getIndex();
+
+    const auto inst = static_cast<InstrumentId>(juce::jlimit(0, InstrumentModel::kInstrumentCount - 1, instIdx));
+    const auto laras = static_cast<Laras>(juce::jlimit(0, 1, larasIdx));
 
     juce::File root;
     {
@@ -272,17 +282,20 @@ void VLTSadalarasAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     const float sustain    = apvts.getRawParameterValue("sustain")->load();
     const float release    = apvts.getRawParameterValue("release")->load();
     const float gain       = apvts.getRawParameterValue("gain")->load();
+    const float pitchCents = apvts.getRawParameterValue("pitchCents")->load();
     const float reverbRoom = apvts.getRawParameterValue("reverbRoom")->load();
     const float reverbMix  = apvts.getRawParameterValue("reverbMix")->load();
     const bool pitet       = apvts.getRawParameterValue("pitetMode")->load() > 0.5f;
     const bool velLayer    = apvts.getRawParameterValue("velocityLayer")->load() > 0.5f;
-    const auto varMode     = static_cast<VariationMode>(
-        juce::jlimit(0, 2, static_cast<int>(apvts.getRawParameterValue("variationMode")->load())));
+    int varModeIdx = 0;
+    if (auto* p = dynamic_cast<juce::AudioParameterChoice*>(apvts.getParameter("variationMode")))
+        varModeIdx = p->getIndex();
+    const auto varMode = static_cast<VariationMode>(juce::jlimit(0, 2, varModeIdx));
 
     const juce::ScopedTryLock tryLock(bankLock);
     if (tryLock.isLocked())
     {
-        samplerEngine.updateParameters(attack, decay, sustain, release, varMode, pitet, velLayer);
+        samplerEngine.updateParameters(attack, decay, sustain, release, varMode, pitet, velLayer, pitchCents);
         samplerEngine.renderBlock(buffer, midiMessages);
     }
 

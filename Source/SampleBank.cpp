@@ -311,10 +311,19 @@ juce::File SampleBankLoader::findInstrumentImage(const juce::File& libraryRoot,
     allImages.sort();
 
     const juce::String target = juce::String(info.folderName).toLowerCase();
+    juce::StringArray aliases;
+    aliases.add(target);
+    if (instrument == InstrumentId::Kethuk)
+        aliases.add("kenong");
+
     for (const auto& f : allImages)
     {
-        if (f.getFileNameWithoutExtension().toLowerCase().contains(target))
-            return f;
+        const juce::String lowerName = f.getFileNameWithoutExtension().toLowerCase();
+        for (const auto& alias : aliases)
+        {
+            if (lowerName.contains(alias))
+                return f;
+        }
     }
 
     return {};

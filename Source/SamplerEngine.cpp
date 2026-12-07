@@ -33,7 +33,8 @@ void SadalarasSamplerEngine::updateParameters(float attack, float decay,
                                               float sustain, float release,
                                               VariationMode mode,
                                               bool pitetEnabled,
-                                              bool velocityLayeringEnabled)
+                                              bool velocityLayeringEnabled,
+                                              float finePitchCents)
 {
     adsrParams.attack = attack;
     adsrParams.decay = decay;
@@ -42,6 +43,7 @@ void SadalarasSamplerEngine::updateParameters(float attack, float decay,
     variationMode = mode;
     pitetMode = pitetEnabled;
     velocityLayering = velocityLayeringEnabled;
+    pitchMultiplier = std::pow(2.0, static_cast<double>(finePitchCents) / 1200.0);
 
     for (auto& voice : voices)
         voice.adsr.setParameters(adsrParams);
@@ -351,7 +353,7 @@ void SadalarasSamplerEngine::renderBlock(juce::AudioBuffer<float>& buffer,
                     buffer.addSample(ch, s, sample);
                 }
 
-                voice.readPosition += voice.sampleRateRatio;
+                voice.readPosition += voice.sampleRateRatio * pitchMultiplier;
 
                 if (!voice.adsr.isActive())
                 {

@@ -167,6 +167,7 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
     velLayerButton.setTooltip("Memilih rekaman .wav Pelan/Sedang/Keras sesuai kekuatan pukul MIDI");
     addAndMakeVisible(velLayerButton);
 
+    configureRotarySlider(pitchSlider,      pitchLabel,      "PITCH",   " ct");
     configureRotarySlider(reverbRoomSlider, reverbRoomLabel, "RUANG",   "");
     configureRotarySlider(reverbMixSlider,  reverbMixLabel,  "REVERB",  "");
     configureRotarySlider(gainSlider,       gainLabel,       "GAIN",    "");
@@ -183,6 +184,7 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
     velLayerAttachment   = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
         apvts, "velocityLayer", velLayerButton);
 
+    pitchAttachment      = std::make_unique<SliderAttachment>(apvts, "pitchCents", pitchSlider);
     reverbRoomAttachment = std::make_unique<SliderAttachment>(apvts, "reverbRoom", reverbRoomSlider);
     reverbMixAttachment  = std::make_unique<SliderAttachment>(apvts, "reverbMix",  reverbMixSlider);
     gainAttachment       = std::make_unique<SliderAttachment>(apvts, "gain",       gainSlider);
@@ -266,6 +268,13 @@ void VLTSadalarasAudioProcessorEditor::refreshInstrumentView()
     auto bank = audioProcessor.getActiveBankSnapshot();
     if (bank == nullptr)
         return;
+
+    const int activeInstIdx = static_cast<int>(bank->instrument);
+    for (int i = 0; i < InstrumentModel::kInstrumentCount; ++i)
+        instrumentButtons[static_cast<size_t>(i)].setToggleState(i == activeInstIdx, juce::dontSendNotification);
+
+    slendroButton.setToggleState(bank->laras == Laras::Slendro, juce::dontSendNotification);
+    pelogButton.setToggleState(bank->laras == Laras::Pelog, juce::dontSendNotification);
 
     lastObservedMidiNote = -1;
     instrumentDisplay.setLoading(audioProcessor.isLoadingBank());
@@ -457,15 +466,16 @@ void VLTSadalarasAudioProcessorEditor::resized()
 
     ctrl.removeFromTop(10);
 
-    // Row 2: Reverb Room, Reverb Mix, Master Gain
+    // Row 2: Fine Pitch, Reverb Room, Reverb Mix, Master Gain
     auto spaceRow = ctrl.removeFromTop(104);
-    const int topKnobW = spaceRow.getWidth() / 3;
+    const int topKnobW = spaceRow.getWidth() / 4;
     auto placeTopKnob = [&](juce::Slider& slider, juce::Label& label)
     {
-        auto cell = spaceRow.removeFromLeft(topKnobW).reduced(6, 0);
+        auto cell = spaceRow.removeFromLeft(topKnobW).reduced(4, 0);
         label.setBounds(cell.removeFromTop(15));
         slider.setBounds(cell);
     };
+    placeTopKnob(pitchSlider,      pitchLabel);
     placeTopKnob(reverbRoomSlider, reverbRoomLabel);
     placeTopKnob(reverbMixSlider,  reverbMixLabel);
     placeTopKnob(gainSlider,       gainLabel);
