@@ -40,6 +40,17 @@ Samples/
 - Cara 2 (Alternatif datar): tambahkan akhiran `_v1`, `_v2`, `_v3` (atau `_rr1`, `_rr2`) di folder instrumen, misalnya `2_5_v1.wav`, `2_5_v2.wav`.
 - Di UI plugin, panel **Ruang Variasi Bunyi per Nada** otomatis menampilkan tombol `V1`, `V2`, `V3`, ... milik nada yang sedang dipilih dan bisa diklik langsung untuk tes atau dipilih pada mode **Pilih Manual**.
 
+### Velocity Layering (Pelan / Sedang / Keras)
+Tambahkan kata kunci dinamika pada nama file `.wav` agar plugin otomatis memilih rekaman sesuai kekuatan pukul MIDI saat tombol **VEL. LAYER** aktif:
+- **Pelan** (`velocity < 42%`): `_pelan`, `_soft`, `_p`, `_pp`, `_low` (contoh: `v1_pelan.wav`)
+- **Sedang** (`42% - 78%`): `_sedang`, `_med`, `_medium`, `_mf`, `_mid` (contoh: `v1_sedang.wav`)
+- **Keras** (`> 78%`): `_keras`, `_hard`, `_f`, `_ff`, `_high` (contoh: `v1_keras.wav`)
+
+### Fitur Permainan & Ruang
+- **Pitet / Mute**: meredam getaran nada sebelumnya secara halus (~18 ms, tanpa klik) saat nada baru dipukul, cocok untuk teknik *pitet* Bonang dan pukulan redam Kendang/Ketipung.
+- **Reverb Ruang (Pendopo / Studio)**: knob `RUANG` (ukuran ruang) dan `REVERB` (kadar pantulan ruang).
+- **Preset Manager**: menyimpan & memuat preset `.xml` di folder `Presets/` (dilengkapi 5 preset bawaan tradisi otomatis saat pertama kali dibuka).
+
 ### Gambar Instrumen
 Letakkan gambar `.png` atau `.jpg` di `Assets/images/` dengan nama:
 - `kendang.png`, `slompret.png`, `gong.png`, `kethuk.png`, `angklung.png`, `bonang.png`, `ketipung.png`, `senggak.png`

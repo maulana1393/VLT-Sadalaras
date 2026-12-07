@@ -5,8 +5,10 @@ VLTSadalarasAudioProcessor::VLTSadalarasAudioProcessor()
     : AudioProcessor(BusesProperties()
                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       apvts(*this, nullptr, "Parameters", createParameterLayout()),
+      presetManager(apvts),
       libraryRoot(detectDefaultLibraryRoot())
 {
+    presetManager.ensureFactoryPresets(getPresetsDirectory());
     reloadActiveBank();
 }
 
@@ -92,6 +94,28 @@ VLTSadalarasAudioProcessor::createParameterLayout()
         juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
         0.80f));
 
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { "reverbRoom", 1 },
+        "Reverb Room",
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
+        0.48f));
+
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { "reverbMix", 1 },
+        "Reverb Mix",
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
+        0.22f));
+
+    params.push_back(std::make_unique<juce::AudioParameterBool>(
+        juce::ParameterID { "pitetMode", 1 },
+        "Pitet / Mute",
+        false));
+
+    params.push_back(std::make_unique<juce::AudioParameterBool>(
+        juce::ParameterID { "velocityLayer", 1 },
+        "Velocity Layer",
+        true));
+
     return { params.begin(), params.end() };
 }
 
@@ -101,6 +125,7 @@ void VLTSadalarasAudioProcessor::setLibraryRoot(const juce::File& newRoot)
         const juce::ScopedLock lock(bankLock);
         libraryRoot = newRoot;
     }
+    presetManager.ensureFactoryPresets(getPresetsDirectory());
     reloadActiveBank();
 }
 
@@ -108,6 +133,31 @@ juce::File VLTSadalarasAudioProcessor::getLibraryRoot() const
 {
     const juce::ScopedLock lock(bankLock);
     return libraryRoot;
+}
+
+juce::File VLTSadalarasAudioProcessor::getPresetsDirectory() const
+{
+    return getLibraryRoot().getChildFile("Presets");
+}
+
+juce::Array<juce::File> VLTSadalarasAudioProcessor::getAvailablePresets() const
+{
+    return presetManager.listPresets(getPresetsDirectory());
+}
+
+bool VLTSadalarasAudioProcessor::savePresetToFile(const juce::File& presetFile) const
+{
+    return presetManager.savePreset(presetFile);
+}
+
+bool VLTSadalarasAudioProcessor::loadPresetFromFile(const juce::File& presetFile)
+{
+    if (presetManager.loadPreset(presetFile))
+    {
+        reloadActiveBank();
+        return true;
+    }
+    return false;
 }
 
 void VLTSadalarasAudioProcessor::reloadActiveBank()
@@ -187,6 +237,9 @@ void VLTSadalarasAudioProcessor::prepareToPlay(double sampleRate, int)
     if (activeBank != nullptr)
         samplerEngine.setBank(activeBank);
 
+    reverb.setSampleRate(sampleRate);
+    reverb.reset();
+
     gainSmoothed.reset(sampleRate, 0.02);
     gainSmoothed.setCurrentAndTargetValue(apvts.getRawParameterValue("gain")->load());
 }
@@ -196,6 +249,7 @@ void VLTSadalarasAudioProcessor::releaseResources()
     keyboardState.reset();
     const juce::ScopedLock lock(bankLock);
     samplerEngine.allNotesOff();
+    reverb.reset();
 }
 
 bool VLTSadalarasAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
@@ -213,19 +267,40 @@ void VLTSadalarasAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     buffer.clear();
     keyboardState.processNextMidiBuffer(midiMessages, 0, buffer.getNumSamples(), true);
 
-    const float attack  = apvts.getRawParameterValue("attack")->load();
-    const float decay   = apvts.getRawParameterValue("decay")->load();
-    const float sustain = apvts.getRawParameterValue("sustain")->load();
-    const float release = apvts.getRawParameterValue("release")->load();
-    const float gain    = apvts.getRawParameterValue("gain")->load();
-    const auto varMode  = static_cast<VariationMode>(
+    const float attack     = apvts.getRawParameterValue("attack")->load();
+    const float decay      = apvts.getRawParameterValue("decay")->load();
+    const float sustain    = apvts.getRawParameterValue("sustain")->load();
+    const float release    = apvts.getRawParameterValue("release")->load();
+    const float gain       = apvts.getRawParameterValue("gain")->load();
+    const float reverbRoom = apvts.getRawParameterValue("reverbRoom")->load();
+    const float reverbMix  = apvts.getRawParameterValue("reverbMix")->load();
+    const bool pitet       = apvts.getRawParameterValue("pitetMode")->load() > 0.5f;
+    const bool velLayer    = apvts.getRawParameterValue("velocityLayer")->load() > 0.5f;
+    const auto varMode     = static_cast<VariationMode>(
         juce::jlimit(0, 2, static_cast<int>(apvts.getRawParameterValue("variationMode")->load())));
 
     const juce::ScopedTryLock tryLock(bankLock);
     if (tryLock.isLocked())
     {
-        samplerEngine.updateParameters(attack, decay, sustain, release, varMode);
+        samplerEngine.updateParameters(attack, decay, sustain, release, varMode, pitet, velLayer);
         samplerEngine.renderBlock(buffer, midiMessages);
+    }
+
+    if (reverbMix > 0.001f)
+    {
+        juce::Reverb::Parameters rp;
+        rp.roomSize = reverbRoom;
+        rp.damping = 0.45f;
+        rp.wetLevel = reverbMix * 0.65f;
+        rp.dryLevel = 1.0f - (reverbMix * 0.35f);
+        rp.width = 0.85f;
+        rp.freezeMode = 0.0f;
+        reverb.setParameters(rp);
+
+        if (buffer.getNumChannels() >= 2)
+            reverb.processStereo(buffer.getWritePointer(0), buffer.getWritePointer(1), buffer.getNumSamples());
+        else if (buffer.getNumChannels() == 1)
+            reverb.processMono(buffer.getWritePointer(0), buffer.getNumSamples());
     }
 
     gainSmoothed.setTargetValue(gain);

@@ -12,6 +12,7 @@ struct SampleVariation
     juce::String fileName;
     juce::AudioBuffer<float> buffer;
     double sampleRate = 44100.0;
+    VelocityLayer velocityLayer = VelocityLayer::Any;
 };
 
 struct SampleSlot
@@ -49,6 +50,7 @@ public:
 private:
     std::shared_ptr<SampleVariation> loadWavFile(const juce::File& file);
     static juce::String stripVariationSuffix(const juce::String& stem);
+    static VelocityLayer detectVelocityLayer(const juce::String& stem);
 
     juce::AudioFormatManager formatManager;
 };

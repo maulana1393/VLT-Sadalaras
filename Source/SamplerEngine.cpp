@@ -1,13 +1,19 @@
 #include "SamplerEngine.h"
 #include <cmath>
+#include <vector>
 
 void SadalarasSamplerEngine::prepareToPlay(double sampleRate)
 {
     hostSampleRate = sampleRate > 0.0 ? sampleRate : 44100.0;
+    // Natural ~18 ms pitet/mute damping ramp to avoid clicks.
+    pitetDecayPerSample = static_cast<float>(1.0 / juce::jmax(1.0, hostSampleRate * 0.018));
+
     for (auto& voice : voices)
     {
         voice.adsr.setSampleRate(hostSampleRate);
         voice.active = false;
+        voice.pitetDamping = false;
+        voice.pitetGain = 1.0f;
         voice.variation.reset();
     }
 }
@@ -25,13 +31,17 @@ void SadalarasSamplerEngine::setBank(std::shared_ptr<LoadedInstrumentBank> newBa
 
 void SadalarasSamplerEngine::updateParameters(float attack, float decay,
                                               float sustain, float release,
-                                              VariationMode mode)
+                                              VariationMode mode,
+                                              bool pitetEnabled,
+                                              bool velocityLayeringEnabled)
 {
     adsrParams.attack = attack;
     adsrParams.decay = decay;
     adsrParams.sustain = sustain;
     adsrParams.release = release;
     variationMode = mode;
+    pitetMode = pitetEnabled;
+    velocityLayering = velocityLayeringEnabled;
 
     for (auto& voice : voices)
         voice.adsr.setParameters(adsrParams);
@@ -61,8 +71,40 @@ void SadalarasSamplerEngine::allNotesOff()
     for (auto& voice : voices)
     {
         voice.active = false;
+        voice.pitetDamping = false;
+        voice.pitetGain = 1.0f;
         voice.adsr.reset();
         voice.variation.reset();
+    }
+}
+
+void SadalarasSamplerEngine::dampActiveVoicesForPitet()
+{
+    for (auto& voice : voices)
+    {
+        if (voice.active)
+            voice.pitetDamping = true;
+    }
+}
+
+VelocityLayer SadalarasSamplerEngine::velocityToLayer(float velocity) noexcept
+{
+    if (velocity < 0.42f)
+        return VelocityLayer::Soft;
+    if (velocity <= 0.78f)
+        return VelocityLayer::Medium;
+    return VelocityLayer::Hard;
+}
+
+juce::String SadalarasSamplerEngine::layerToLabel(VelocityLayer layer)
+{
+    switch (layer)
+    {
+        case VelocityLayer::Soft:   return "Pelan";
+        case VelocityLayer::Medium: return "Sedang";
+        case VelocityLayer::Hard:   return "Keras";
+        case VelocityLayer::Any:
+        default:                    return {};
     }
 }
 
@@ -109,27 +151,90 @@ void SadalarasSamplerEngine::startVoice(int midiNote, float velocity, int forced
     {
         varIdx = juce::jlimit(0, numVars - 1, forcedVariationIndex);
     }
-    else if (numVars > 1)
+    else
     {
-        switch (variationMode)
+        // Build candidate list filtered by velocity layer if enabled and velocity-tagged files exist.
+        std::vector<int> candidates;
+        if (velocityLayering)
         {
-            case VariationMode::Random:
-                varIdx = rng.nextInt(numVars);
-                break;
-            case VariationMode::Manual:
-                varIdx = juce::jlimit(0, numVars - 1,
-                                      manualVariationPerNote[static_cast<size_t>(midiNote)].load());
-                break;
-            case VariationMode::RoundRobin:
-            default:
-                varIdx = roundRobinCounters[static_cast<size_t>(midiNote)]++ % numVars;
-                break;
+            const VelocityLayer targetLayer = velocityToLayer(velocity);
+            bool hasAnyTagged = false;
+            for (int i = 0; i < numVars; ++i)
+            {
+                if (slot.variations[static_cast<size_t>(i)]->velocityLayer != VelocityLayer::Any)
+                {
+                    hasAnyTagged = true;
+                    if (slot.variations[static_cast<size_t>(i)]->velocityLayer == targetLayer)
+                        candidates.push_back(i);
+                }
+            }
+
+            // If tagged files exist but this specific layer is empty, fall back to nearest layer.
+            if (hasAnyTagged && candidates.empty())
+            {
+                int bestDist = 99;
+                for (int i = 0; i < numVars; ++i)
+                {
+                    const auto vl = slot.variations[static_cast<size_t>(i)]->velocityLayer;
+                    if (vl == VelocityLayer::Any)
+                        continue;
+                    const int d = std::abs(static_cast<int>(vl) - static_cast<int>(targetLayer));
+                    if (d < bestDist)
+                    {
+                        bestDist = d;
+                        candidates.clear();
+                        candidates.push_back(i);
+                    }
+                    else if (d == bestDist)
+                    {
+                        candidates.push_back(i);
+                    }
+                }
+            }
+        }
+
+        if (candidates.empty())
+        {
+            candidates.reserve(static_cast<size_t>(numVars));
+            for (int i = 0; i < numVars; ++i)
+                candidates.push_back(i);
+        }
+
+        const int candCount = static_cast<int>(candidates.size());
+        if (candCount == 1)
+        {
+            varIdx = candidates[0];
+        }
+        else
+        {
+            switch (variationMode)
+            {
+                case VariationMode::Random:
+                    varIdx = candidates[static_cast<size_t>(rng.nextInt(candCount))];
+                    break;
+                case VariationMode::Manual:
+                {
+                    const int manualIdx = manualVariationPerNote[static_cast<size_t>(midiNote)].load();
+                    varIdx = juce::jlimit(0, numVars - 1, manualIdx);
+                    break;
+                }
+                case VariationMode::RoundRobin:
+                default:
+                {
+                    const int rr = roundRobinCounters[static_cast<size_t>(midiNote)]++ % candCount;
+                    varIdx = candidates[static_cast<size_t>(rr)];
+                    break;
+                }
+            }
         }
     }
 
     auto chosen = slot.variations[static_cast<size_t>(varIdx)];
     if (chosen == nullptr)
         return;
+
+    if (pitetMode)
+        dampActiveVoicesForPitet();
 
     Voice* target = nullptr;
     for (auto& v : voices)
@@ -144,8 +249,10 @@ void SadalarasSamplerEngine::startVoice(int midiNote, float velocity, int forced
         target = &voices[0];
 
     target->active = true;
+    target->pitetDamping = false;
+    target->pitetGain = 1.0f;
     target->midiNote = midiNote;
-    target->velocity = juce::jlimit(0.05f, 1.0f, velocity);
+    target->velocity = juce::jlimit(0.08f, 1.0f, velocity);
     target->readPosition = 0.0;
     target->sampleRateRatio = chosen->sampleRate / hostSampleRate;
     target->variation = chosen;
@@ -155,8 +262,10 @@ void SadalarasSamplerEngine::startVoice(int midiNote, float velocity, int forced
 
     lastTriggeredVariationIndex.store(varIdx);
     {
+        const juce::String velTag = layerToLabel(chosen->velocityLayer);
+        const juce::String velSuffix = velTag.isNotEmpty() ? (" (" + velTag + ")") : "";
         const juce::SpinLock::ScopedLockType lock(infoLock);
-        lastTriggeredInfo = slot.label + "  V" + juce::String(varIdx + 1)
+        lastTriggeredInfo = slot.label + "  V" + juce::String(varIdx + 1) + velSuffix
                           + "  [" + chosen->fileName + "]";
     }
 }
@@ -177,7 +286,7 @@ void SadalarasSamplerEngine::renderBlock(juce::AudioBuffer<float>& buffer,
     if (previewNote >= 0)
     {
         const int previewVar = pendingPreviewVariation.load();
-        startVoice(previewNote, 0.9f, previewVar);
+        startVoice(previewNote, 0.85f, previewVar);
     }
 
     const int numSamples = buffer.getNumSamples();
@@ -216,9 +325,21 @@ void SadalarasSamplerEngine::renderBlock(juce::AudioBuffer<float>& buffer,
                     continue;
                 }
 
+                if (voice.pitetDamping)
+                {
+                    voice.pitetGain -= pitetDecayPerSample;
+                    if (voice.pitetGain <= 0.0f)
+                    {
+                        voice.active = false;
+                        voice.pitetDamping = false;
+                        voice.variation.reset();
+                        continue;
+                    }
+                }
+
                 const float frac = static_cast<float>(voice.readPosition - static_cast<double>(idx0));
                 const float env = voice.adsr.getNextSample();
-                const float gain = voice.velocity * env;
+                const float gain = voice.velocity * env * voice.pitetGain;
                 const int srcChannels = src.getNumChannels();
 
                 for (int ch = 0; ch < numOutChannels; ++ch)

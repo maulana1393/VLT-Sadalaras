@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "InstrumentModel.h"
+#include "PresetManager.h"
 #include "SampleBank.h"
 #include "SamplerEngine.h"
 #include <atomic>
@@ -43,6 +44,10 @@ public:
 
     void setLibraryRoot(const juce::File& newRoot);
     juce::File getLibraryRoot() const;
+    juce::File getPresetsDirectory() const;
+    juce::Array<juce::File> getAvailablePresets() const;
+    bool savePresetToFile(const juce::File& presetFile) const;
+    bool loadPresetFromFile(const juce::File& presetFile);
     void reloadActiveBank();
 
     std::shared_ptr<LoadedInstrumentBank> getActiveBankSnapshot() const;
@@ -60,9 +65,11 @@ private:
     static juce::File detectDefaultLibraryRoot();
 
     juce::AudioProcessorValueTreeState apvts;
+    PresetManager presetManager;
     juce::MidiKeyboardState keyboardState;
     SampleBankLoader bankLoader;
     SadalarasSamplerEngine samplerEngine;
+    juce::Reverb reverb;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> gainSmoothed;
 
     mutable juce::CriticalSection bankLock;

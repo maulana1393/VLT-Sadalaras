@@ -38,10 +38,16 @@ private:
                                const juce::String& text, const juce::String& suffix);
     void refreshInstrumentView();
     void refreshVariationPanel(int slotIndex);
+    void refreshPresetList();
     void chooseLibraryFolder();
+    void saveCurrentPreset();
 
     VLTSadalarasAudioProcessor& audioProcessor;
     SadalarasLookAndFeel lookAndFeel;
+
+    juce::ComboBox presetBox;
+    juce::TextButton savePresetButton { "Simpan" };
+    juce::Array<juce::File> presetFiles;
 
     juce::TextButton slendroButton { "SLENDRO" };
     juce::TextButton pelogButton   { "PELOG" };
@@ -57,27 +63,37 @@ private:
     int lastObservedMidiNote = -1;
 
     juce::ComboBox variationBox;
-    juce::Label variationLabel;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> variationAttachment;
+    juce::TextButton pitetButton    { "PITET / MUTE" };
+    juce::TextButton velLayerButton { "VEL. LAYER" };
 
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> variationAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> pitetAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> velLayerAttachment;
+
+    juce::Slider reverbRoomSlider;
+    juce::Slider reverbMixSlider;
+    juce::Slider gainSlider;
     juce::Slider attackSlider;
     juce::Slider decaySlider;
     juce::Slider sustainSlider;
     juce::Slider releaseSlider;
-    juce::Slider gainSlider;
 
+    juce::Label reverbRoomLabel;
+    juce::Label reverbMixLabel;
+    juce::Label gainLabel;
     juce::Label attackLabel;
     juce::Label decayLabel;
     juce::Label sustainLabel;
     juce::Label releaseLabel;
-    juce::Label gainLabel;
 
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
+    std::unique_ptr<SliderAttachment> reverbRoomAttachment;
+    std::unique_ptr<SliderAttachment> reverbMixAttachment;
+    std::unique_ptr<SliderAttachment> gainAttachment;
     std::unique_ptr<SliderAttachment> attackAttachment;
     std::unique_ptr<SliderAttachment> decayAttachment;
     std::unique_ptr<SliderAttachment> sustainAttachment;
     std::unique_ptr<SliderAttachment> releaseAttachment;
-    std::unique_ptr<SliderAttachment> gainAttachment;
 
     std::unique_ptr<juce::FileChooser> fileChooser;
 

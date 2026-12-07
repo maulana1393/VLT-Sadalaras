@@ -17,6 +17,14 @@ enum class VariationMode
     Manual = 2
 };
 
+enum class VelocityLayer
+{
+    Any = 0,
+    Soft = 1,
+    Medium = 2,
+    Hard = 3
+};
+
 enum class InstrumentId
 {
     Kendang = 0,

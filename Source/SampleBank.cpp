@@ -6,20 +6,46 @@ SampleBankLoader::SampleBankLoader()
     formatManager.registerBasicFormats();
 }
 
+VelocityLayer SampleBankLoader::detectVelocityLayer(const juce::String& stem)
+{
+    const auto tokens = juce::StringArray::fromTokens(stem.toLowerCase(), "_- ", "");
+    for (const auto& t : tokens)
+    {
+        if (t == "soft" || t == "pelan" || t == "pp" || t == "p" || t == "low")
+            return VelocityLayer::Soft;
+        if (t == "med" || t == "medium" || t == "sedang" || t == "mf" || t == "mid")
+            return VelocityLayer::Medium;
+        if (t == "hard" || t == "keras" || t == "ff" || t == "f" || t == "high")
+            return VelocityLayer::Hard;
+    }
+    return VelocityLayer::Any;
+}
+
 juce::String SampleBankLoader::stripVariationSuffix(const juce::String& stem)
 {
-    const auto lower = stem.toLowerCase();
-    const int lastSep = juce::jmax(lower.lastIndexOfChar('_'), lower.lastIndexOfChar('-'));
-    if (lastSep > 0)
+    juce::String result = stem;
+
+    for (int pass = 0; pass < 2; ++pass)
     {
+        const auto lower = result.toLowerCase();
+        const int lastSep = juce::jmax(lower.lastIndexOfChar('_'), lower.lastIndexOfChar('-'));
+        if (lastSep <= 0)
+            break;
+
         const auto suffix = lower.substring(lastSep + 1);
-        if ((suffix.startsWith("v") && suffix.substring(1).containsOnly("0123456789") && suffix.length() > 1)
-            || (suffix.startsWith("rr") && suffix.substring(2).containsOnly("0123456789") && suffix.length() > 2))
-        {
-            return stem.substring(0, lastSep);
-        }
+        const bool isVarTag = (suffix.startsWith("v") && suffix.substring(1).containsOnly("0123456789") && suffix.length() > 1)
+                           || (suffix.startsWith("rr") && suffix.substring(2).containsOnly("0123456789") && suffix.length() > 2);
+        const bool isVelTag = (suffix == "soft" || suffix == "pelan" || suffix == "pp" || suffix == "p" || suffix == "low"
+                            || suffix == "med" || suffix == "medium" || suffix == "sedang" || suffix == "mf" || suffix == "mid"
+                            || suffix == "hard" || suffix == "keras" || suffix == "ff" || suffix == "f" || suffix == "high");
+
+        if (isVarTag || isVelTag)
+            result = result.substring(0, lastSep);
+        else
+            break;
     }
-    return stem;
+
+    return result;
 }
 
 std::shared_ptr<SampleVariation> SampleBankLoader::loadWavFile(const juce::File& file)
@@ -31,6 +57,7 @@ std::shared_ptr<SampleVariation> SampleBankLoader::loadWavFile(const juce::File&
     auto variation = std::make_shared<SampleVariation>();
     variation->fileName = file.getFileName();
     variation->sampleRate = reader->sampleRate > 0.0 ? reader->sampleRate : 44100.0;
+    variation->velocityLayer = detectVelocityLayer(file.getFileNameWithoutExtension());
 
     const int numChannels = juce::jlimit(1, 2, static_cast<int>(reader->numChannels));
     const int numSamples = static_cast<int>(juce::jmin<juce::int64>(reader->lengthInSamples, 44100 * 30));

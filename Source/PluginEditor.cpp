@@ -89,6 +89,22 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
 {
     setLookAndFeel(&lookAndFeel);
 
+    // Preset selector + save button
+    presetBox.setTextWhenNothingSelected("Pilih Preset...");
+    presetBox.onChange = [this]()
+    {
+        const int idx = presetBox.getSelectedItemIndex();
+        if (idx >= 0 && idx < presetFiles.size())
+        {
+            if (audioProcessor.loadPresetFromFile(presetFiles[idx]))
+                refreshInstrumentView();
+        }
+    };
+    addAndMakeVisible(presetBox);
+
+    savePresetButton.onClick = [this]() { saveCurrentPreset(); };
+    addAndMakeVisible(savePresetButton);
+
     // Laras selector (Slendro / Pelog)
     slendroButton.setClickingTogglesState(false);
     pelogButton.setClickingTogglesState(false);
@@ -137,29 +153,43 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
         audioProcessor.selectAndPreviewVariation(midiNote, variationIndex);
     };
 
+    // Controls: Variation mode + Pitet/Mute + Velocity Layering
     variationBox.addItem("Round-Robin", 1);
     variationBox.addItem("Random", 2);
     variationBox.addItem("Pilih Manual", 3);
     addAndMakeVisible(variationBox);
 
-    variationLabel.setText("VARIASI BUNYI", juce::dontSendNotification);
-    variationLabel.setFont(juce::FontOptions(11.0f, juce::Font::bold));
-    addAndMakeVisible(variationLabel);
+    pitetButton.setClickingTogglesState(true);
+    pitetButton.setTooltip("Meredam getaran nada sebelumnya saat nada baru dipukul (teknik pitet / choke)");
+    addAndMakeVisible(pitetButton);
 
-    configureRotarySlider(attackSlider,  attackLabel,  "ATTACK",  " s");
-    configureRotarySlider(decaySlider,   decayLabel,   "DECAY",   " s");
-    configureRotarySlider(sustainSlider, sustainLabel, "SUSTAIN", "");
-    configureRotarySlider(releaseSlider, releaseLabel, "RELEASE", " s");
-    configureRotarySlider(gainSlider,    gainLabel,    "GAIN",    "");
+    velLayerButton.setClickingTogglesState(true);
+    velLayerButton.setTooltip("Memilih rekaman .wav Pelan/Sedang/Keras sesuai kekuatan pukul MIDI");
+    addAndMakeVisible(velLayerButton);
+
+    configureRotarySlider(reverbRoomSlider, reverbRoomLabel, "RUANG",   "");
+    configureRotarySlider(reverbMixSlider,  reverbMixLabel,  "REVERB",  "");
+    configureRotarySlider(gainSlider,       gainLabel,       "GAIN",    "");
+    configureRotarySlider(attackSlider,     attackLabel,     "ATTACK",  " s");
+    configureRotarySlider(decaySlider,      decayLabel,      "DECAY",   " s");
+    configureRotarySlider(sustainSlider,    sustainLabel,    "SUSTAIN", "");
+    configureRotarySlider(releaseSlider,    releaseLabel,    "RELEASE", " s");
 
     auto& apvts = audioProcessor.getAPVTS();
-    variationAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
+    variationAttachment  = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
         apvts, "variationMode", variationBox);
-    attackAttachment  = std::make_unique<SliderAttachment>(apvts, "attack",  attackSlider);
-    decayAttachment   = std::make_unique<SliderAttachment>(apvts, "decay",   decaySlider);
-    sustainAttachment = std::make_unique<SliderAttachment>(apvts, "sustain", sustainSlider);
-    releaseAttachment = std::make_unique<SliderAttachment>(apvts, "release", releaseSlider);
-    gainAttachment    = std::make_unique<SliderAttachment>(apvts, "gain",    gainSlider);
+    pitetAttachment      = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+        apvts, "pitetMode", pitetButton);
+    velLayerAttachment   = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+        apvts, "velocityLayer", velLayerButton);
+
+    reverbRoomAttachment = std::make_unique<SliderAttachment>(apvts, "reverbRoom", reverbRoomSlider);
+    reverbMixAttachment  = std::make_unique<SliderAttachment>(apvts, "reverbMix",  reverbMixSlider);
+    gainAttachment       = std::make_unique<SliderAttachment>(apvts, "gain",       gainSlider);
+    attackAttachment     = std::make_unique<SliderAttachment>(apvts, "attack",     attackSlider);
+    decayAttachment      = std::make_unique<SliderAttachment>(apvts, "decay",      decaySlider);
+    sustainAttachment    = std::make_unique<SliderAttachment>(apvts, "sustain",    sustainSlider);
+    releaseAttachment    = std::make_unique<SliderAttachment>(apvts, "release",    releaseSlider);
 
     if (auto* larasParam = apvts.getParameter("laras"))
     {
@@ -193,8 +223,9 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
         instrumentAttachment->sendInitialUpdate();
     }
 
+    refreshPresetList();
     startTimerHz(15);
-    setSize(820, 590);
+    setSize(860, 610);
 }
 
 VLTSadalarasAudioProcessorEditor::~VLTSadalarasAudioProcessorEditor()
@@ -266,10 +297,21 @@ void VLTSadalarasAudioProcessorEditor::refreshVariationPanel(int slotIndex)
     variationPanel.setSlot(&slot, usesLaras, activeVar);
 }
 
+void VLTSadalarasAudioProcessorEditor::refreshPresetList()
+{
+    presetBox.clear(juce::dontSendNotification);
+    presetFiles = audioProcessor.getAvailablePresets();
+    for (int i = 0; i < presetFiles.size(); ++i)
+    {
+        const juce::String display = presetFiles[i].getFileNameWithoutExtension().replaceCharacter('_', ' ');
+        presetBox.addItem(display, i + 1);
+    }
+}
+
 void VLTSadalarasAudioProcessorEditor::chooseLibraryFolder()
 {
     fileChooser = std::make_unique<juce::FileChooser>(
-        "Pilih Folder Root Library (berisi folder Samples & Assets)",
+        "Pilih Folder Root Library (berisi folder Samples, Assets & Presets)",
         audioProcessor.getLibraryRoot());
 
     auto flags = juce::FileBrowserComponent::openMode
@@ -281,7 +323,36 @@ void VLTSadalarasAudioProcessorEditor::chooseLibraryFolder()
         if (selected.isDirectory())
         {
             audioProcessor.setLibraryRoot(selected);
+            refreshPresetList();
             refreshInstrumentView();
+        }
+    });
+}
+
+void VLTSadalarasAudioProcessorEditor::saveCurrentPreset()
+{
+    const auto presetsDir = audioProcessor.getPresetsDirectory();
+    presetsDir.createDirectory();
+
+    fileChooser = std::make_unique<juce::FileChooser>(
+        "Simpan Preset VLT Sadalaras (.xml)",
+        presetsDir.getChildFile("Preset_Baru.xml"),
+        "*.xml");
+
+    auto flags = juce::FileBrowserComponent::saveMode
+               | juce::FileBrowserComponent::canSelectFiles
+               | juce::FileBrowserComponent::warnAboutOverwriting;
+
+    fileChooser->launchAsync(flags, [this](const juce::FileChooser& fc)
+    {
+        auto target = fc.getResult();
+        if (target != juce::File())
+        {
+            if (!target.hasFileExtension(".xml"))
+                target = target.withFileExtension(".xml");
+
+            if (audioProcessor.savePresetToFile(target))
+                refreshPresetList();
         }
     });
 }
@@ -292,13 +363,13 @@ void VLTSadalarasAudioProcessorEditor::configureRotarySlider(juce::Slider& slide
                                                              const juce::String& suffix)
 {
     slider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-    slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 60, 18);
+    slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 58, 17);
     slider.setTextValueSuffix(suffix);
     addAndMakeVisible(slider);
 
     label.setText(text, juce::dontSendNotification);
     label.setJustificationType(juce::Justification::centred);
-    label.setFont(juce::FontOptions(11.0f, juce::Font::bold));
+    label.setFont(juce::FontOptions(10.5f, juce::Font::bold));
     addAndMakeVisible(label);
 }
 
@@ -309,21 +380,17 @@ void VLTSadalarasAudioProcessorEditor::paint(juce::Graphics& g)
 
     auto area = getLocalBounds().reduced(16);
 
-    // Header
+    // Header title
     auto header = area.removeFromTop(36);
     g.setColour(textPrimary);
-    g.setFont(juce::FontOptions(20.0f, juce::Font::bold));
-    g.drawText("VLT SADALARAS", header.removeFromLeft(200), juce::Justification::centredLeft);
-
-    g.setColour(textMuted);
-    g.setFont(juce::FontOptions(11.5f));
-    g.drawText("SAMPLER LARAS TRADISI (3 OKTAF)", header.removeFromLeft(240), juce::Justification::centredLeft);
+    g.setFont(juce::FontOptions(19.0f, juce::Font::bold));
+    g.drawText("VLT SADALARAS", header.removeFromLeft(175), juce::Justification::centredLeft);
 
     area.removeFromTop(48);
 
     // Right controls panel card
-    auto mainStage = area.removeFromTop(270);
-    mainStage.removeFromLeft(380);
+    auto mainStage = area.removeFromTop(286);
+    mainStage.removeFromLeft(390);
     mainStage.removeFromLeft(12);
 
     g.setColour(surface);
@@ -332,9 +399,9 @@ void VLTSadalarasAudioProcessorEditor::paint(juce::Graphics& g)
     g.drawRoundedRectangle(mainStage.toFloat(), 8.0f, 1.0f);
 
     g.setColour(textMuted);
-    g.setFont(juce::FontOptions(11.0f, juce::Font::bold));
-    g.drawText("KONTROL AMPLITUDO & OUTPUT",
-               mainStage.reduced(12, 8).removeFromTop(16),
+    g.setFont(juce::FontOptions(10.5f, juce::Font::bold));
+    g.drawText("KONTROL PERMAINAN, RUANG & AMPLITUDO",
+               mainStage.reduced(12, 8).removeFromTop(15),
                juce::Justification::centredLeft);
 }
 
@@ -342,13 +409,20 @@ void VLTSadalarasAudioProcessorEditor::resized()
 {
     auto area = getLocalBounds().reduced(16);
 
-    // Header controls (right side)
+    // Header controls
     auto header = area.removeFromTop(36);
-    folderButton.setBounds(header.removeFromRight(106).reduced(0, 4));
-    header.removeFromRight(8);
-    pelogButton.setBounds(header.removeFromRight(82).reduced(0, 4));
+    header.removeFromLeft(182);
+
+    folderButton.setBounds(header.removeFromRight(102).reduced(0, 4));
     header.removeFromRight(6);
-    slendroButton.setBounds(header.removeFromRight(90).reduced(0, 4));
+    pelogButton.setBounds(header.removeFromRight(76).reduced(0, 4));
+    header.removeFromRight(4);
+    slendroButton.setBounds(header.removeFromRight(84).reduced(0, 4));
+    header.removeFromRight(10);
+
+    savePresetButton.setBounds(header.removeFromRight(68).reduced(0, 4));
+    header.removeFromRight(6);
+    presetBox.setBounds(header.reduced(0, 4));
 
     area.removeFromTop(10);
 
@@ -366,42 +440,53 @@ void VLTSadalarasAudioProcessorEditor::resized()
     area.removeFromTop(12);
 
     // Main stage: InstrumentDisplay (left) + Controls (right)
-    auto mainStage = area.removeFromTop(270);
-    instrumentDisplay.setBounds(mainStage.removeFromLeft(380));
+    auto mainStage = area.removeFromTop(286);
+    instrumentDisplay.setBounds(mainStage.removeFromLeft(390));
     mainStage.removeFromLeft(12);
 
-    auto ctrl = mainStage.reduced(14, 10);
-    ctrl.removeFromTop(22);
+    auto ctrl = mainStage.reduced(12, 10);
+    ctrl.removeFromTop(20);
 
-    // Top row of controls: Variation Mode + Master Gain
-    auto topCtrl = ctrl.removeFromTop(106);
-    auto varArea = topCtrl.removeFromLeft(185);
-    variationLabel.setBounds(varArea.removeFromTop(18));
-    varArea.removeFromTop(6);
-    variationBox.setBounds(varArea.removeFromTop(28));
+    // Row 1: Variation mode + Pitet/Mute + Velocity Layer
+    auto modeRow = ctrl.removeFromTop(28);
+    variationBox.setBounds(modeRow.removeFromLeft(142));
+    modeRow.removeFromLeft(8);
+    pitetButton.setBounds(modeRow.removeFromLeft(122));
+    modeRow.removeFromLeft(8);
+    velLayerButton.setBounds(modeRow);
 
-    auto gainArea = topCtrl.reduced(24, 0);
-    gainLabel.setBounds(gainArea.removeFromTop(16));
-    gainSlider.setBounds(gainArea);
+    ctrl.removeFromTop(10);
 
-    ctrl.removeFromTop(8);
-
-    // Bottom row of controls: ADSR knobs
-    const int knobW = ctrl.getWidth() / 4;
-    auto placeKnob = [&](juce::Slider& slider, juce::Label& label)
+    // Row 2: Reverb Room, Reverb Mix, Master Gain
+    auto spaceRow = ctrl.removeFromTop(104);
+    const int topKnobW = spaceRow.getWidth() / 3;
+    auto placeTopKnob = [&](juce::Slider& slider, juce::Label& label)
     {
-        auto cell = ctrl.removeFromLeft(knobW).reduced(4, 0);
-        label.setBounds(cell.removeFromTop(16));
+        auto cell = spaceRow.removeFromLeft(topKnobW).reduced(6, 0);
+        label.setBounds(cell.removeFromTop(15));
         slider.setBounds(cell);
     };
+    placeTopKnob(reverbRoomSlider, reverbRoomLabel);
+    placeTopKnob(reverbMixSlider,  reverbMixLabel);
+    placeTopKnob(gainSlider,       gainLabel);
 
-    placeKnob(attackSlider,  attackLabel);
-    placeKnob(decaySlider,   decayLabel);
-    placeKnob(sustainSlider, sustainLabel);
-    placeKnob(releaseSlider, releaseLabel);
+    ctrl.removeFromTop(6);
+
+    // Row 3: ADSR knobs
+    const int adsrKnobW = ctrl.getWidth() / 4;
+    auto placeAdsrKnob = [&](juce::Slider& slider, juce::Label& label)
+    {
+        auto cell = ctrl.removeFromLeft(adsrKnobW).reduced(4, 0);
+        label.setBounds(cell.removeFromTop(15));
+        slider.setBounds(cell);
+    };
+    placeAdsrKnob(attackSlider,  attackLabel);
+    placeAdsrKnob(decaySlider,   decayLabel);
+    placeAdsrKnob(sustainSlider, sustainLabel);
+    placeAdsrKnob(releaseSlider, releaseLabel);
 
     area.removeFromTop(10);
-    variationPanel.setBounds(area.removeFromTop(62));
+    variationPanel.setBounds(area.removeFromTop(64));
 
     area.removeFromTop(10);
     larasKeyboard.setBounds(area);

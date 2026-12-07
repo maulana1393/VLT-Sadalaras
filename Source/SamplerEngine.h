@@ -16,7 +16,7 @@ public:
     void prepareToPlay(double sampleRate);
     void setBank(std::shared_ptr<LoadedInstrumentBank> newBank);
     void updateParameters(float attack, float decay, float sustain, float release,
-                          VariationMode mode);
+                          VariationMode mode, bool pitetEnabled, bool velocityLayeringEnabled);
 
     void setManualVariationForNote(int midiNote, int variationIndex);
     int getManualVariationForNote(int midiNote) const;
@@ -33,6 +33,8 @@ private:
     struct Voice
     {
         bool active = false;
+        bool pitetDamping = false;
+        float pitetGain = 1.0f;
         int midiNote = -1;
         float velocity = 1.0f;
         double readPosition = 0.0;
@@ -44,10 +46,16 @@ private:
     void handleMidiMessage(const juce::MidiMessage& msg);
     void startVoice(int midiNote, float velocity, int forcedVariationIndex = -1);
     void stopVoice(int midiNote);
+    void dampActiveVoicesForPitet();
+    static VelocityLayer velocityToLayer(float velocity) noexcept;
+    static juce::String layerToLabel(VelocityLayer layer);
 
     double hostSampleRate = 44100.0;
+    float pitetDecayPerSample = 0.0015f;
     juce::ADSR::Parameters adsrParams;
     VariationMode variationMode = VariationMode::RoundRobin;
+    bool pitetMode = false;
+    bool velocityLayering = true;
 
     std::shared_ptr<LoadedInstrumentBank> activeBank;
     std::array<Voice, kMaxVoices> voices;
