@@ -294,13 +294,27 @@ juce::File SampleBankLoader::findInstrumentImage(const juce::File& libraryRoot,
 {
     const auto& info = InstrumentModel::getInfo(instrument);
     const juce::File imagesDir = libraryRoot.getChildFile("Assets").getChildFile("images");
+    if (!imagesDir.isDirectory())
+        return {};
 
-    static const char* extensions[] = { ".png", ".jpg", ".jpeg", ".webp" };
+    static const char* extensions[] = { ".png", ".jpg", ".jpeg" };
     for (const auto* ext : extensions)
     {
         juce::File candidate = imagesDir.getChildFile(juce::String(info.folderName) + ext);
         if (candidate.existsAsFile())
             return candidate;
+    }
+
+    // Fallback: match any image whose filename contains the instrument name (e.g. "kendang reog(1).png").
+    juce::Array<juce::File> allImages;
+    imagesDir.findChildFiles(allImages, juce::File::findFiles, false, "*.png;*.jpg;*.jpeg");
+    allImages.sort();
+
+    const juce::String target = juce::String(info.folderName).toLowerCase();
+    for (const auto& f : allImages)
+    {
+        if (f.getFileNameWithoutExtension().toLowerCase().contains(target))
+            return f;
     }
 
     return {};
