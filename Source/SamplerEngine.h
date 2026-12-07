@@ -18,10 +18,16 @@ public:
     void updateParameters(float attack, float decay, float sustain, float release,
                           VariationMode mode);
 
+    void setManualVariationForNote(int midiNote, int variationIndex);
+    int getManualVariationForNote(int midiNote) const;
+    void queuePreviewVariation(int midiNote, int variationIndex);
+
     void renderBlock(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midiMessages);
     void allNotesOff();
 
     juce::String getLastTriggeredInfo() const;
+    int getLastTriggeredMidiNote() const noexcept { return lastTriggeredMidiNote.load(); }
+    int getLastTriggeredVariationIndex() const noexcept { return lastTriggeredVariationIndex.load(); }
 
 private:
     struct Voice
@@ -36,7 +42,7 @@ private:
     };
 
     void handleMidiMessage(const juce::MidiMessage& msg);
-    void startVoice(int midiNote, float velocity);
+    void startVoice(int midiNote, float velocity, int forcedVariationIndex = -1);
     void stopVoice(int midiNote);
 
     double hostSampleRate = 44100.0;
@@ -46,8 +52,14 @@ private:
     std::shared_ptr<LoadedInstrumentBank> activeBank;
     std::array<Voice, kMaxVoices> voices;
     std::array<int, 128> roundRobinCounters {};
+    std::array<std::atomic<int>, 128> manualVariationPerNote {};
     juce::Random rng;
+
+    std::atomic<int> pendingPreviewNote { -1 };
+    std::atomic<int> pendingPreviewVariation { -1 };
 
     mutable juce::SpinLock infoLock;
     juce::String lastTriggeredInfo { "Belum ada nada dimainkan" };
+    std::atomic<int> lastTriggeredMidiNote { -1 };
+    std::atomic<int> lastTriggeredVariationIndex { -1 };
 };

@@ -56,7 +56,7 @@ VLTSadalarasAudioProcessor::createParameterLayout()
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID { "variationMode", 1 },
         "Variation Mode",
-        juce::StringArray { "Round-Robin", "Random" },
+        juce::StringArray { "Round-Robin", "Random", "Pilih Manual" },
         0));
 
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
@@ -155,6 +155,27 @@ juce::String VLTSadalarasAudioProcessor::getLastTriggeredInfo() const
     return samplerEngine.getLastTriggeredInfo();
 }
 
+int VLTSadalarasAudioProcessor::getLastTriggeredMidiNote() const
+{
+    return samplerEngine.getLastTriggeredMidiNote();
+}
+
+int VLTSadalarasAudioProcessor::getLastTriggeredVariationIndex() const
+{
+    return samplerEngine.getLastTriggeredVariationIndex();
+}
+
+void VLTSadalarasAudioProcessor::selectAndPreviewVariation(int midiNote, int variationIndex)
+{
+    samplerEngine.setManualVariationForNote(midiNote, variationIndex);
+    samplerEngine.queuePreviewVariation(midiNote, variationIndex);
+}
+
+int VLTSadalarasAudioProcessor::getManualVariationForNote(int midiNote) const
+{
+    return samplerEngine.getManualVariationForNote(midiNote);
+}
+
 void VLTSadalarasAudioProcessor::prepareToPlay(double sampleRate, int)
 {
     const juce::ScopedLock lock(bankLock);
@@ -194,7 +215,7 @@ void VLTSadalarasAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     const float release = apvts.getRawParameterValue("release")->load();
     const float gain    = apvts.getRawParameterValue("gain")->load();
     const auto varMode  = static_cast<VariationMode>(
-        juce::jlimit(0, 1, static_cast<int>(apvts.getRawParameterValue("variationMode")->load())));
+        juce::jlimit(0, 2, static_cast<int>(apvts.getRawParameterValue("variationMode")->load())));
 
     const juce::ScopedTryLock tryLock(bankLock);
     if (tryLock.isLocked())

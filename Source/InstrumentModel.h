@@ -13,7 +13,8 @@ enum class Laras
 enum class VariationMode
 {
     RoundRobin = 0,
-    Random = 1
+    Random = 1,
+    Manual = 2
 };
 
 enum class InstrumentId

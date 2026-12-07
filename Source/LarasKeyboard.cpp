@@ -21,7 +21,17 @@ void LarasKeyboardComponent::setBank(std::shared_ptr<LoadedInstrumentBank> bank)
 {
     releaseCurrentSlot();
     currentBank = std::move(bank);
+    selectedSlotIndex = (currentBank != nullptr && !currentBank->slots.empty()) ? 0 : -1;
     repaint();
+}
+
+void LarasKeyboardComponent::setSelectedSlotIndex(int slotIndex)
+{
+    if (selectedSlotIndex != slotIndex)
+    {
+        selectedSlotIndex = slotIndex;
+        repaint();
+    }
 }
 
 int LarasKeyboardComponent::findSlotIndexAt(juce::Point<int> pos) const
@@ -50,8 +60,11 @@ void LarasKeyboardComponent::triggerSlot(int slotIndex)
 
     releaseCurrentSlot();
     pressedSlotIndex = slotIndex;
+    selectedSlotIndex = slotIndex;
     const int midiNote = currentBank->slots[static_cast<size_t>(slotIndex)].midiNote;
     keyboardState.noteOn(1, midiNote, 0.9f);
+    if (onSlotSelected != nullptr)
+        onSlotSelected(slotIndex);
     repaint();
 }
 
@@ -115,8 +128,9 @@ void LarasKeyboardComponent::paint(juce::Graphics& g)
                               : (hasSamples ? KeyPalette::keyLoaded : KeyPalette::keyEmpty));
         g.fillRoundedRectangle(cell, 4.0f);
 
-        g.setColour(KeyPalette::border);
-        g.drawRoundedRectangle(cell, 4.0f, 1.0f);
+        const bool isSelected = (i == selectedSlotIndex);
+        g.setColour(isSelected ? KeyPalette::keyPressed : KeyPalette::border);
+        g.drawRoundedRectangle(cell, 4.0f, isSelected ? 1.8f : 1.0f);
 
         if (usesLaras)
         {

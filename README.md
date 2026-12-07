@@ -8,35 +8,37 @@ Cross-platform JUCE 8 virtual instrument sampler untuk alat musik tradisi berbas
 
 Setiap kali instrumen dipilih, tampilan utama otomatis menampilkan gambar instrumen yang aktif beserta keyboard/pad sesuai larasnya.
 
-## Struktur Folder Rekaman (`.wav`) & Gambar Instrumen
+## Struktur Folder Rekaman (`.wav`), Ruang Variasi per Nada & Gambar Instrumen
 
-Letakkan file rekaman `.wav` asli (diputar pada pitch rekaman murni, tanpa konversi 12-TET) ke folder berikut:
+Letakkan file rekaman `.wav` asli (diputar pada pitch rekaman murni, tanpa konversi 12-TET) ke ruang folder masing-masing nada:
 
 ```text
 Samples/
   slendro/
-    slompret/   -> 1_1.wav, 1_2.wav, 1_3.wav, 1_5.wav, 1_6.wav (Oktaf 1)
-                   2_1.wav .. 2_6.wav (Oktaf 2), 3_1.wav .. 3_6.wav (Oktaf 3)
-    angklung/
-    bonang/
-    kendang/    -> contoh: dung_v1.wav, dung_v2.wav, tak_v1.wav, dang_v1.wav
-    ketipung/
-    gong/
-    kethuk/
-    senggak/
+    slompret/
+      1_1/      -> semua variasi .wav untuk Oktaf 1 Nada 1 (V1, V2, V3, ...)
+      1_2/      -> semua variasi .wav untuk Oktaf 1 Nada 2
+      ...
+      3_6/      -> semua variasi .wav untuk Oktaf 3 Nada 6 (total 15 folder nada)
+    angklung/   -> 1_1/ .. 3_6/
+    bonang/     -> 1_1/ .. 3_6/
+    kendang/    -> dung/, tak/, dang/, tong/, ket/, dlang/ (tiap folder berisi variasi .wav)
+    ketipung/   -> dung/, tak/, tong/, plak/
+    gong/       -> gong_ageng/, gong_suwukan/, kempul/
+    kethuk/     -> kethuk/, kempyang/
+    senggak/    -> senggak_1/, senggak_2/, senggak_3/, senggak_4/
   pelog/
-    slompret/   -> 1_1.wav .. 1_7.wav (Oktaf 1)
-                   2_1.wav .. 2_7.wav (Oktaf 2), 3_1.wav .. 3_7.wav (Oktaf 3)
-    angklung/
-    bonang/
+    slompret/   -> 1_1/ .. 1_7/, 2_1/ .. 2_7/, 3_1/ .. 3_7/ (total 21 folder nada)
+    angklung/   -> 1_1/ .. 3_7/
+    bonang/     -> 1_1/ .. 3_7/
     ...
   common/       -> opsional: fallback jika instrumen perkusi/senggak sama untuk Slendro & Pelog
 ```
 
-### Variasi Bunyi (Round-Robin / Random)
-Tambahkan akhiran `_v1`, `_v2`, `_v3` (atau `_rr1`, `_rr2`) pada nama file untuk beberapa variasi bunyi pada nada/pukulan yang sama, misalnya:
-- `2_5_v1.wav`, `2_5_v2.wav`, `2_5_v3.wav`
-- `dung_v1.wav`, `dung_v2.wav`
+### Variasi Bunyi per Nada (Round-Robin / Random / Pilih Manual)
+- Cara 1 (Direkomendasikan): taruh beberapa file `.wav` langsung di dalam folder nada yang bersangkutan (misalnya `Samples/slendro/bonang/2_5/v1.wav`, `v2.wav`, `v3.wav`).
+- Cara 2 (Alternatif datar): tambahkan akhiran `_v1`, `_v2`, `_v3` (atau `_rr1`, `_rr2`) di folder instrumen, misalnya `2_5_v1.wav`, `2_5_v2.wav`.
+- Di UI plugin, panel **Ruang Variasi Bunyi per Nada** otomatis menampilkan tombol `V1`, `V2`, `V3`, ... milik nada yang sedang dipilih dan bisa diklik langsung untuk tes atau dipilih pada mode **Pilih Manual**.
 
 ### Gambar Instrumen
 Letakkan gambar `.png` atau `.jpg` di `Assets/images/` dengan nama:

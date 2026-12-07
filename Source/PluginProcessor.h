@@ -48,6 +48,10 @@ public:
     std::shared_ptr<LoadedInstrumentBank> getActiveBankSnapshot() const;
     juce::File getActiveInstrumentImageFile() const;
     juce::String getLastTriggeredInfo() const;
+    int getLastTriggeredMidiNote() const;
+    int getLastTriggeredVariationIndex() const;
+    void selectAndPreviewVariation(int midiNote, int variationIndex);
+    int getManualVariationForNote(int midiNote) const;
 
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 

@@ -58,6 +58,8 @@ target_sources(VLTSadalaras
         Source/SampleBank.h
         Source/SamplerEngine.cpp
         Source/SamplerEngine.h
+        Source/VariationPanel.cpp
+        Source/VariationPanel.h
 )
 
 target_compile_definitions(VLTSadalaras

@@ -131,10 +131,22 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
     }
 
     addAndMakeVisible(instrumentDisplay);
+    addAndMakeVisible(variationPanel);
     addAndMakeVisible(larasKeyboard);
+
+    larasKeyboard.onSlotSelected = [this](int slotIndex)
+    {
+        refreshVariationPanel(slotIndex);
+    };
+
+    variationPanel.onVariationClicked = [this](int midiNote, int variationIndex)
+    {
+        audioProcessor.selectAndPreviewVariation(midiNote, variationIndex);
+    };
 
     variationBox.addItem("Round-Robin", 1);
     variationBox.addItem("Random", 2);
+    variationBox.addItem("Pilih Manual", 3);
     addAndMakeVisible(variationBox);
 
     variationLabel.setText("VARIASI BUNYI", juce::dontSendNotification);
@@ -189,7 +201,7 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
     }
 
     startTimerHz(15);
-    setSize(820, 520);
+    setSize(820, 590);
 }
 
 VLTSadalarasAudioProcessorEditor::~VLTSadalarasAudioProcessorEditor()
@@ -201,6 +213,27 @@ VLTSadalarasAudioProcessorEditor::~VLTSadalarasAudioProcessorEditor()
 void VLTSadalarasAudioProcessorEditor::timerCallback()
 {
     instrumentDisplay.setLastTriggeredText(audioProcessor.getLastTriggeredInfo());
+
+    const int triggeredMidi = audioProcessor.getLastTriggeredMidiNote();
+    if (triggeredMidi >= 0)
+    {
+        auto bank = audioProcessor.getActiveBankSnapshot();
+        if (bank != nullptr)
+        {
+            const auto it = bank->midiToSlotIndex.find(triggeredMidi);
+            if (it != bank->midiToSlotIndex.end())
+            {
+                const int slotIdx = static_cast<int>(it->second);
+                if (triggeredMidi != lastObservedMidiNote)
+                {
+                    lastObservedMidiNote = triggeredMidi;
+                    larasKeyboard.setSelectedSlotIndex(slotIdx);
+                    refreshVariationPanel(slotIdx);
+                }
+                variationPanel.setActiveVariationIndex(audioProcessor.getLastTriggeredVariationIndex());
+            }
+        }
+    }
 }
 
 void VLTSadalarasAudioProcessorEditor::refreshInstrumentView()
@@ -209,12 +242,31 @@ void VLTSadalarasAudioProcessorEditor::refreshInstrumentView()
     if (bank == nullptr)
         return;
 
+    lastObservedMidiNote = -1;
     instrumentDisplay.setInstrument(bank->instrument,
                                     bank->laras,
                                     audioProcessor.getActiveInstrumentImageFile(),
                                     bank->totalAudioFiles,
                                     static_cast<int>(bank->slots.size()));
     larasKeyboard.setBank(bank);
+    refreshVariationPanel(larasKeyboard.getSelectedSlotIndex());
+}
+
+void VLTSadalarasAudioProcessorEditor::refreshVariationPanel(int slotIndex)
+{
+    auto bank = audioProcessor.getActiveBankSnapshot();
+    if (bank == nullptr || slotIndex < 0 || slotIndex >= static_cast<int>(bank->slots.size()))
+    {
+        variationPanel.setSlot(nullptr, false, -1);
+        return;
+    }
+
+    const auto& slot = bank->slots[static_cast<size_t>(slotIndex)];
+    const bool usesLaras = InstrumentModel::getInfo(bank->instrument).usesLarasScale;
+    const int activeVar = (audioProcessor.getLastTriggeredMidiNote() == slot.midiNote)
+                              ? audioProcessor.getLastTriggeredVariationIndex()
+                              : audioProcessor.getManualVariationForNote(slot.midiNote);
+    variationPanel.setSlot(&slot, usesLaras, activeVar);
 }
 
 void VLTSadalarasAudioProcessorEditor::chooseLibraryFolder()
@@ -350,6 +402,9 @@ void VLTSadalarasAudioProcessorEditor::resized()
     placeKnob(sustainSlider, sustainLabel);
     placeKnob(releaseSlider, releaseLabel);
 
-    area.removeFromTop(12);
+    area.removeFromTop(10);
+    variationPanel.setBounds(area.removeFromTop(62));
+
+    area.removeFromTop(10);
     larasKeyboard.setBounds(area);
 }

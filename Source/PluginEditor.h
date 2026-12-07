@@ -4,6 +4,7 @@
 #include "PluginProcessor.h"
 #include "InstrumentDisplay.h"
 #include "LarasKeyboard.h"
+#include "VariationPanel.h"
 #include <array>
 
 class SadalarasLookAndFeel final : public juce::LookAndFeel_V4
@@ -36,6 +37,7 @@ private:
     void configureRotarySlider(juce::Slider& slider, juce::Label& label,
                                const juce::String& text, const juce::String& suffix);
     void refreshInstrumentView();
+    void refreshVariationPanel(int slotIndex);
     void chooseLibraryFolder();
 
     VLTSadalarasAudioProcessor& audioProcessor;
@@ -50,7 +52,9 @@ private:
     std::unique_ptr<juce::ParameterAttachment> instrumentAttachment;
 
     InstrumentDisplay instrumentDisplay;
+    VariationPanel variationPanel;
     LarasKeyboardComponent larasKeyboard;
+    int lastObservedMidiNote = -1;
 
     juce::ComboBox variationBox;
     juce::Label variationLabel;
