@@ -17,15 +17,20 @@ VLTSadalarasAudioProcessor::VLTSadalarasAudioProcessor()
     {
         juce::Array<juce::File> files;
         sessionsDir.findChildFiles(files, juce::File::findFiles, false, "*.xlsx;*.csv");
-        files.sort();
         if (!files.isEmpty())
         {
+            // Load the most recently modified session file (so saved user sessions take priority over template)
+            juce::File newest = files.getFirst();
+            for (const auto& f : files)
+            {
+                if (f.getLastModificationTime() > newest.getLastModificationTime())
+                    newest = f;
+            }
             juce::String err;
-            const auto& f = files.getFirst();
-            if (f.hasFileExtension(".xlsx"))
-                SessionTemplateIO::loadFromXlsx(f, samplingSession, err);
+            if (newest.hasFileExtension(".xlsx"))
+                SessionTemplateIO::loadFromXlsx(newest, samplingSession, err);
             else
-                SessionTemplateIO::loadFromCsv(f, samplingSession, err);
+                SessionTemplateIO::loadFromCsv(newest, samplingSession, err);
         }
     }
 

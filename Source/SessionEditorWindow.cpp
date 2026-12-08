@@ -338,9 +338,16 @@ void SessionEditorContent::quickSaveSessionCsv()
 
     juce::String err;
     if (SessionTemplateIO::saveToCsv(activeCsvFile, session, err))
-        statusLabel.setText("Tersimpan: " + activeCsvFile.getFileName(), juce::dontSendNotification);
+    {
+        statusLabel.setText("Tersimpan & pad diperbarui: " + activeCsvFile.getFileName(),
+                            juce::dontSendNotification);
+        if (onSessionChanged != nullptr)
+            onSessionChanged();
+    }
     else
+    {
         statusLabel.setText("Error: " + err, juce::dontSendNotification);
+    }
 }
 
 void SessionEditorContent::exportSessionCsvAs()
@@ -372,7 +379,10 @@ void SessionEditorContent::exportSessionCsvAs()
         if (SessionTemplateIO::saveToCsv(target, session, err))
         {
             activeCsvFile = target;
-            statusLabel.setText("Tersimpan: " + target.getFileName(), juce::dontSendNotification);
+            statusLabel.setText("Tersimpan & pad diperbarui: " + target.getFileName(),
+                                juce::dontSendNotification);
+            if (onSessionChanged != nullptr)
+                onSessionChanged();
         }
         else
         {
