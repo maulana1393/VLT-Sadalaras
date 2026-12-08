@@ -1,26 +1,27 @@
 ========================================================
-  VLT SADALARAS - PANDUAN PENGGUNAAN (FOR MAC OS)
+  VLT SADALARAS - PANDUAN INSTALASI (FOR MAC OS)
 ========================================================
 
-Mendukung macOS 11+ (Universal Binary: Apple Silicon M1/M2/M3/M4 & Intel).
+Diuji & di-build native untuk:
+- macOS Sequoia 15.6.1+ (mendukung macOS 11 hingga 15+)
+- Apple Silicon (M1 / M1 Pro / M2 / M3 / M4) & Intel (Universal Binary)
+- Layar Liquid Retina XDR (HiDPI)
 
-Format distribusi macOS:
-- VLT-Sadalaras-macOS-Universal.dmg (berisi VLT Sadalaras.app Standalone, VST3, AU .component,
-  Samples, Assets, Presets, Sessions, dan Install_Plugins_macOS.command).
+Cara Install Cepat di macOS Sequoia 15.6.1 (Apple M1 Pro):
+1. Klik 2x file "VLT-Sadalaras-macOS-Universal.dmg".
+2. Di dalam jendela DMG:
+   - Cara 1 (Paling Lengkap - Standalone + VST3 + AU + Library):
+     Jalankan "Install_Plugins_macOS.command".
+     (Jika Sequoia menampilkan peringatan keamanan pada file .command:
+     buka Pengaturan Sistem -> Privasi & Keamanan -> klik "Tetap Buka" / "Open Anyway",
+     atau buka Terminal lalu ketik: bash "/Volumes/VLT Sadalaras/Install_Plugins_macOS.command")
+   - Cara 2 (Standalone saja):
+     Drag "VLT Sadalaras.app" ke folder "Applications".
+     Jika muncul peringatan Sequoia saat pertama dibuka, buka:
+     Pengaturan Sistem -> Privasi & Keamanan -> klik "Tetap Buka" (cukup 1 kali).
 
-Cara Mencetak File .dmg macOS:
-1. OPSI OTOMATIS (Tanpa punya Mac):
-   Push repository ini ke GitHub (Public atau Private). GitHub Actions (.github/workflows/build.yml)
-   akan otomatis meng-compile & menghasilkan "VLT-Sadalaras-macOS-Universal.dmg" di tab Actions -> Artifacts.
-   Taruh file .dmg hasil unduhan ke folder "For Mac Os" ini untuk dibagikan.
-
-2. OPSI LANGSUNG DI KOMPUTER MAC:
-   Buka Terminal di folder root proyek, lalu jalankan:
-     cmake -B build -DCMAKE_BUILD_TYPE=Release
-     cmake --build build --config Release --parallel
-     ./installer/macos/create_dmg.sh
-   File jadi akan tersimpan di dist/VLT-Sadalaras-macOS-Universal.dmg.
-
-Catatan untuk Pengguna Mac (pertama kali buka):
-Jika macOS menampilkan peringatan developer tidak dikenal, klik kanan "VLT Sadalaras.app"
-lalu pilih "Open" (cukup 1 kali).
+Lokasi terpasang:
+- Standalone : /Applications/VLT Sadalaras.app
+- VST3       : ~/Library/Audio/Plug-Ins/VST3/VLT Sadalaras.vst3
+- AU         : ~/Library/Audio/Plug-Ins/Components/VLT Sadalaras.component
+- Library    : ~/Documents/VLT Sadalaras/ (Samples, Assets, Presets, Sessions)

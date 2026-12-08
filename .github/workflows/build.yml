@@ -19,7 +19,7 @@ jobs:
         include:
           - os: windows-latest
             name: Windows
-          - os: macos-latest
+          - os: macos-15
             name: macOS
           - os: ubuntu-latest
             name: Linux
