@@ -27,33 +27,43 @@ private:
     void selectedRowsChanged(int lastRowSelected) override;
 
     void rebuildFilterAndTable();
+    void updateQualityBanner();
     void loadRowIntoEditors(int filteredRowIndex);
     void applyEditorToSelectedRow();
     void importSessionFile();
-    void exportSessionCsv();
+    void quickSaveSessionCsv();
+    void exportSessionCsvAs();
+    void normalizeLanguageAction();
     void addNewRow();
+    void duplicateSelectedRow();
     void deleteSelectedRow();
     void assignWavToSelectedRow();
 
     SamplingSession& session;
     juce::File libraryRoot;
+    juce::File activeCsvFile;
     std::vector<size_t> filteredIndices;
     bool updatingEditors = false;
+    bool sessionComplete = false;
 
     juce::Label titleLabel;
     juce::TextEditor sessionTitleEdit;
-    juce::TextButton importButton { "Import Excel (.xlsx/.csv)" };
-    juce::TextButton saveButton   { "Simpan CSV" };
-    juce::TextButton addRowButton { "+ Baris" };
-    juce::TextButton delRowButton { "Hapus" };
+    juce::TextButton importButton    { "Import Excel" };
+    juce::TextButton quickSaveButton { "Simpan" };
+    juce::TextButton saveAsButton    { "Simpan Sbg..." };
+    juce::TextButton cleanTextButton { "Rapikan Bahasa" };
+    juce::TextButton addRowButton    { "+ Baris" };
+    juce::TextButton dupRowButton    { "Duplikat" };
+    juce::TextButton delRowButton    { "Hapus" };
 
     juce::Label filterLabel;
     juce::ComboBox instrumentFilter;
+    juce::TextEditor searchBox;
     juce::Label statusLabel;
+    juce::Label adviceLabel;
 
     juce::TableListBox table { "SessionTable", this };
 
-    // Inline row editor fields
     juce::Label lblNo, lblInst, lblLaras, lblMotif, lblTeknik, lblKet, lblMic, lblPlayer, lblWav;
     juce::TextEditor edNo, edInst, edLaras, edMotif, edTeknik, edKet, edMic, edPlayer, edWav;
     juce::TextButton pickWavButton { "Pilih .wav..." };

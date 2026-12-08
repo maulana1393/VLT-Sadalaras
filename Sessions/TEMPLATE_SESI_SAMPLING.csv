@@ -1,8 +1,8 @@
-DATA SAMPLING GAMELAN (TEMPLATE UNIVERSAL - GANTI JUDUL SESI DI SINI)
-NO,INTRUMEN,LARAS,MOTIF/RAGAM,TEKNIK / ARTIKULASI,KETERANGAN,MIC,PLAYER,FILE_WAV
-1,GONG,t= B,Obyog,GONG,"Ditabuh penuh pada pencon, sustain panjang",1 Dynamic Shure SM58,Nama Player,
-1,GONG,t= B,Obyog,JLUR PENDEK,"Ditabuh kemudian ditekan (sikep/pithet) setelah beberapa ms",1 Dynamic Shure SM58,Nama Player,
-2,KENONG,t= B,Ponoragan,PANJANG,"Ditabuh pada bagian pencon, sustain panjang",1 Dynamic Shure SM58,Nama Player,
-2,KENONG,t= B,Ponoragan,PITHET PENDEK,"Ditabuh pada bagian pencon tanpa sustain dengan pithet cepat",1 Dynamic Shure SM58,Nama Player,
-3,BONANG,Slendro,Umum,PANJANG,"Ditabuh pada bagian pencon, sustain panjang",1 Dynamic Shure SM58,Nama Player,
-4,KENDANG,Non-Laras,Obyog,DUNG,"Pukulan dasar kendang",1 Dynamic Shure SM58,Nama Player,
+DATA SAMPLING GAMELAN (TEMPLATE STANDAR STUDIO - GANTI JUDUL SESI DI SINI)
+NO,INSTRUMEN,LARAS / TUNING,MOTIF / RAGAM,TEKNIK / ARTIKULASI,DESKRIPSI TEKNIK,MIKROFON,PEMAIN,FILE AUDIO (.WAV)
+1,GONG,t = B,Obyog,Gong Penuh,"Ditabuh penuh pada bagian pencon dengan sustain panjang alami.",1x Shure SM58 (Dynamic),Nama Pemain,
+1,GONG,t = B,Obyog,Jlur Pendek,"Ditabuh lalu diredam (sikep/pithet) setelah beberapa ms; untuk komposisi Obyog.",1x Shure SM58 (Dynamic),Nama Pemain,
+2,KENONG,t = B,Ponoragan,Panjang,"Ditabuh pada bagian pencon dengan sustain panjang.",1x Shure SM58 (Dynamic),Nama Pemain,
+2,KENONG,t = B,Ponoragan,Pithet Pendek,"Ditabuh pada bagian pencon tanpa sustain dengan redaman cepat (sikep/pithet).",1x Shure SM58 (Dynamic),Nama Pemain,
+3,BONANG,Slendro,Umum,Panjang,"Ditabuh pada bagian pencon dengan resonansi penuh.",1x Shure SM58 (Dynamic),Nama Pemain,
+4,KENDANG,Non-Laras,Obyog,Dung,"Pukulan dasar kendang dengan pantulan terbuka.",1x Shure SM58 (Dynamic),Nama Pemain,

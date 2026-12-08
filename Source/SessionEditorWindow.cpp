@@ -7,6 +7,9 @@ SessionEditorContent::SessionEditorContent(SamplingSession& sessionRef,
 {
     using namespace SadalarasPalette;
 
+    if (session.sourceFile.hasFileExtension(".csv"))
+        activeCsvFile = session.sourceFile;
+
     titleLabel.setText("NAMA SESI:", juce::dontSendNotification);
     titleLabel.setFont(juce::FontOptions(11.0f, juce::Font::bold));
     addAndMakeVisible(titleLabel);
@@ -20,36 +23,57 @@ SessionEditorContent::SessionEditorContent(SamplingSession& sessionRef,
     };
     addAndMakeVisible(sessionTitleEdit);
 
-    importButton.onClick = [this]() { importSessionFile(); };
-    saveButton.onClick   = [this]() { exportSessionCsv(); };
-    addRowButton.onClick = [this]() { addNewRow(); };
-    delRowButton.onClick = [this]() { deleteSelectedRow(); };
+    importButton.onClick    = [this]() { importSessionFile(); };
+    quickSaveButton.onClick = [this]() { quickSaveSessionCsv(); };
+    saveAsButton.onClick    = [this]() { exportSessionCsvAs(); };
+    cleanTextButton.onClick = [this]() { normalizeLanguageAction(); };
+    addRowButton.onClick    = [this]() { addNewRow(); };
+    dupRowButton.onClick    = [this]() { duplicateSelectedRow(); };
+    delRowButton.onClick    = [this]() { deleteSelectedRow(); };
+
+    cleanTextButton.setTooltip("Merapikan spasi dan ejaan teknis (Dinamic -> Dynamic, shure -> Shure, milisecond -> ms)");
+    quickSaveButton.setTooltip("Simpan cepat perubahan CRUD ke file sesi CSV aktif");
+
     addAndMakeVisible(importButton);
-    addAndMakeVisible(saveButton);
+    addAndMakeVisible(quickSaveButton);
+    addAndMakeVisible(saveAsButton);
+    addAndMakeVisible(cleanTextButton);
     addAndMakeVisible(addRowButton);
+    addAndMakeVisible(dupRowButton);
     addAndMakeVisible(delRowButton);
 
-    filterLabel.setText("FILTER INSTRUMEN:", juce::dontSendNotification);
+    filterLabel.setText("FILTER:", juce::dontSendNotification);
     filterLabel.setFont(juce::FontOptions(10.5f, juce::Font::bold));
     addAndMakeVisible(filterLabel);
 
     instrumentFilter.onChange = [this]() { rebuildFilterAndTable(); };
     addAndMakeVisible(instrumentFilter);
 
+    searchBox.setTextToShowWhenEmpty("Cari teknik, deskripsi, pemain, atau mic...", textMuted);
+    searchBox.setColour(juce::TextEditor::backgroundColourId, background);
+    searchBox.setColour(juce::TextEditor::textColourId, textPrimary);
+    searchBox.setColour(juce::TextEditor::outlineColourId, border);
+    searchBox.onTextChange = [this]() { rebuildFilterAndTable(); };
+    addAndMakeVisible(searchBox);
+
     statusLabel.setJustificationType(juce::Justification::centredRight);
     statusLabel.setFont(juce::FontOptions(10.5f));
     addAndMakeVisible(statusLabel);
 
+    adviceLabel.setFont(juce::FontOptions(11.0f, juce::Font::bold));
+    adviceLabel.setJustificationType(juce::Justification::centredLeft);
+    addAndMakeVisible(adviceLabel);
+
     auto& hdr = table.getHeader();
     hdr.addColumn("NO",                  1,  44,  36,  70);
-    hdr.addColumn("INTRUMEN",            2,  96,  70, 160);
-    hdr.addColumn("LARAS",               3,  76,  55, 130);
-    hdr.addColumn("MOTIF/RAGAM",         4, 100,  70, 180);
-    hdr.addColumn("TEKNIK / ARTIKULASI", 5, 150, 100, 240);
-    hdr.addColumn("KETERANGAN",          6, 240, 120, 460);
-    hdr.addColumn("MIC",                 7, 130,  80, 220);
-    hdr.addColumn("PLAYER",              8,  95,  70, 160);
-    hdr.addColumn("FILE .WAV",           9, 130,  80, 240);
+    hdr.addColumn("INSTRUMEN",           2,  96,  70, 160);
+    hdr.addColumn("LARAS / TUNING",      3,  86,  60, 140);
+    hdr.addColumn("MOTIF / RAGAM",       4, 100,  70, 180);
+    hdr.addColumn("TEKNIK / ARTIKULASI", 5, 145, 100, 240);
+    hdr.addColumn("DESKRIPSI TEKNIK",    6, 235, 120, 460);
+    hdr.addColumn("MIKROFON",            7, 130,  80, 220);
+    hdr.addColumn("PEMAIN",              8,  95,  70, 160);
+    hdr.addColumn("FILE AUDIO (.WAV)",   9, 130,  80, 240);
     table.setColour(juce::ListBox::backgroundColourId, background);
     table.setRowHeight(24);
     addAndMakeVisible(table);
@@ -68,19 +92,27 @@ SessionEditorContent::SessionEditorContent(SamplingSession& sessionRef,
     };
 
     setupEditor(lblNo,     edNo,     "NO");
-    setupEditor(lblInst,   edInst,   "INTRUMEN");
-    setupEditor(lblLaras,  edLaras,  "LARAS");
+    setupEditor(lblInst,   edInst,   "INSTRUMEN");
+    setupEditor(lblLaras,  edLaras,  "LARAS / TUNING");
     setupEditor(lblMotif,  edMotif,  "MOTIF / RAGAM");
     setupEditor(lblTeknik, edTeknik, "TEKNIK / ARTIKULASI");
-    setupEditor(lblKet,    edKet,    "KETERANGAN");
-    setupEditor(lblMic,    edMic,    "MIC");
-    setupEditor(lblPlayer, edPlayer, "PLAYER");
-    setupEditor(lblWav,    edWav,    "FILE .WAV");
+    setupEditor(lblKet,    edKet,    "DESKRIPSI TEKNIK");
+    setupEditor(lblMic,    edMic,    "MIKROFON");
+    setupEditor(lblPlayer, edPlayer, "PEMAIN");
+    setupEditor(lblWav,    edWav,    "FILE AUDIO (.WAV)");
 
     pickWavButton.onClick = [this]() { assignWavToSelectedRow(); };
     addAndMakeVisible(pickWavButton);
 
     rebuildFilterAndTable();
+}
+
+void SessionEditorContent::updateQualityBanner()
+{
+    const juce::String msg = SessionTemplateIO::buildQualityAdvice(session, sessionComplete);
+    adviceLabel.setText(msg, juce::dontSendNotification);
+    adviceLabel.setColour(juce::Label::textColourId,
+                          sessionComplete ? juce::Colour(0xff52b788) : SadalarasPalette::accent);
 }
 
 void SessionEditorContent::rebuildFilterAndTable()
@@ -107,17 +139,36 @@ void SessionEditorContent::rebuildFilterAndTable()
 
     const bool filterAll = (selectedId == 1);
     const juce::String chosenInst = instrumentFilter.getText();
+    const juce::String query = searchBox.getText().trim();
 
     filteredIndices.clear();
     for (size_t i = 0; i < session.rows.size(); ++i)
     {
-        if (filterAll || session.rows[i].instrumen.equalsIgnoreCase(chosenInst))
-            filteredIndices.push_back(i);
+        const auto& r = session.rows[i];
+        if (!filterAll && !r.instrumen.equalsIgnoreCase(chosenInst))
+            continue;
+
+        if (query.isNotEmpty())
+        {
+            const bool match = r.instrumen.containsIgnoreCase(query)
+                            || r.laras.containsIgnoreCase(query)
+                            || r.motifRagam.containsIgnoreCase(query)
+                            || r.teknikArtikulasi.containsIgnoreCase(query)
+                            || r.keterangan.containsIgnoreCase(query)
+                            || r.mic.containsIgnoreCase(query)
+                            || r.player.containsIgnoreCase(query)
+                            || r.wavPath.containsIgnoreCase(query);
+            if (!match)
+                continue;
+        }
+
+        filteredIndices.push_back(i);
     }
 
     statusLabel.setText("Menampilkan " + juce::String(filteredIndices.size())
-                        + " dari " + juce::String(session.rows.size()) + " baris",
+                        + " / " + juce::String(session.rows.size()) + " baris",
                         juce::dontSendNotification);
+    updateQualityBanner();
 
     table.updateContent();
     if (!filteredIndices.empty())
@@ -225,6 +276,7 @@ void SessionEditorContent::applyEditorToSelectedRow()
     r.wavPath          = edWav.getText();
 
     table.repaintRow(sel);
+    updateQualityBanner();
     if (onSessionChanged != nullptr)
         onSessionChanged();
 }
@@ -254,8 +306,13 @@ void SessionEditorContent::importSessionFile()
         if (ok)
         {
             session = std::move(loaded);
+            activeCsvFile = file.hasFileExtension(".csv")
+                                ? file
+                                : libraryRoot.getChildFile("Sessions")
+                                      .getChildFile(file.getFileNameWithoutExtension() + ".csv");
             sessionTitleEdit.setText(session.sessionTitle, false);
             instrumentFilter.setSelectedId(1, juce::dontSendNotification);
+            searchBox.clear();
             rebuildFilterAndTable();
             if (onSessionChanged != nullptr)
                 onSessionChanged();
@@ -267,7 +324,26 @@ void SessionEditorContent::importSessionFile()
     });
 }
 
-void SessionEditorContent::exportSessionCsv()
+void SessionEditorContent::quickSaveSessionCsv()
+{
+    if (activeCsvFile == juce::File())
+    {
+        const juce::File sessionsDir = libraryRoot.getChildFile("Sessions");
+        sessionsDir.createDirectory();
+        const juce::String safeName = session.sessionTitle
+                                          .replaceCharacters(" /\\:*?\"<>|", "___________")
+                                          + ".csv";
+        activeCsvFile = sessionsDir.getChildFile(safeName);
+    }
+
+    juce::String err;
+    if (SessionTemplateIO::saveToCsv(activeCsvFile, session, err))
+        statusLabel.setText("Tersimpan: " + activeCsvFile.getFileName(), juce::dontSendNotification);
+    else
+        statusLabel.setText("Error: " + err, juce::dontSendNotification);
+}
+
+void SessionEditorContent::exportSessionCsvAs()
 {
     const juce::File sessionsDir = libraryRoot.getChildFile("Sessions");
     sessionsDir.createDirectory();
@@ -276,7 +352,7 @@ void SessionEditorContent::exportSessionCsv()
                                          + ".csv";
 
     fileChooser = std::make_unique<juce::FileChooser>(
-        "Simpan Sesi Sampling sebagai CSV (bisa dibuka langsung di Excel)",
+        "Simpan Sesi Sampling sebagai CSV (standar Excel)",
         sessionsDir.getChildFile(defaultName),
         "*.csv");
 
@@ -294,10 +370,26 @@ void SessionEditorContent::exportSessionCsv()
 
         juce::String err;
         if (SessionTemplateIO::saveToCsv(target, session, err))
+        {
+            activeCsvFile = target;
             statusLabel.setText("Tersimpan: " + target.getFileName(), juce::dontSendNotification);
+        }
         else
+        {
             statusLabel.setText("Error: " + err, juce::dontSendNotification);
+        }
     });
+}
+
+void SessionEditorContent::normalizeLanguageAction()
+{
+    const int fixed = SessionTemplateIO::normalizeProfessionalLanguage(session);
+    sessionTitleEdit.setText(session.sessionTitle, false);
+    rebuildFilterAndTable();
+    statusLabel.setText(fixed > 0
+                            ? ("Dirapikan: " + juce::String(fixed) + " kolom diperbarui")
+                            : "Bahasa & ejaan sudah rapi",
+                        juce::dontSendNotification);
 }
 
 void SessionEditorContent::addNewRow()
@@ -311,10 +403,29 @@ void SessionEditorContent::addNewRow()
         row.mic       = session.rows.back().mic;
         row.player    = session.rows.back().player;
     }
-    row.teknikArtikulasi = "BARU";
+    row.teknikArtikulasi = "Teknik Baru";
     session.rows.push_back(std::move(row));
     rebuildFilterAndTable();
     table.selectRow(getNumRows() - 1);
+    if (onSessionChanged != nullptr)
+        onSessionChanged();
+}
+
+void SessionEditorContent::duplicateSelectedRow()
+{
+    const int sel = table.getSelectedRow();
+    if (sel < 0 || sel >= static_cast<int>(filteredIndices.size()))
+    {
+        addNewRow();
+        return;
+    }
+
+    const size_t realIdx = filteredIndices[static_cast<size_t>(sel)];
+    SamplingSessionRow copy = session.rows[realIdx];
+    copy.teknikArtikulasi = copy.teknikArtikulasi + " (Variasi)";
+    session.rows.insert(session.rows.begin() + static_cast<ptrdiff_t>(realIdx + 1), std::move(copy));
+    rebuildFilterAndTable();
+    table.selectRow(juce::jmin(getNumRows() - 1, sel + 1));
     if (onSessionChanged != nullptr)
         onSessionChanged();
 }
@@ -350,42 +461,60 @@ void SessionEditorContent::assignWavToSelectedRow()
     {
         const auto file = fc.getResult();
         if (file.existsAsFile())
-        {
             edWav.setText(file.getFullPathName(), true);
-        }
     });
 }
 
 void SessionEditorContent::paint(juce::Graphics& g)
 {
-    g.fillAll(SadalarasPalette::surface);
+    using namespace SadalarasPalette;
+    g.fillAll(surface);
+
+    // Subtle advisor bar backdrop
+    auto adviceBg = adviceLabel.getBounds().expanded(6, 2).toFloat();
+    g.setColour(background);
+    g.fillRoundedRectangle(adviceBg, 5.0f);
+    g.setColour(border);
+    g.drawRoundedRectangle(adviceBg, 5.0f, 1.0f);
 }
 
 void SessionEditorContent::resized()
 {
     auto area = getLocalBounds().reduced(12);
 
-    // Top bar: Session title + actions
+    // Top bar: Session title + CRUD/IO actions
     auto topBar = area.removeFromTop(28);
-    titleLabel.setBounds(topBar.removeFromLeft(82));
-    delRowButton.setBounds(topBar.removeFromRight(66));
+    titleLabel.setBounds(topBar.removeFromLeft(78));
+    delRowButton.setBounds(topBar.removeFromRight(58));
+    topBar.removeFromRight(4);
+    dupRowButton.setBounds(topBar.removeFromRight(68));
+    topBar.removeFromRight(4);
+    addRowButton.setBounds(topBar.removeFromRight(64));
     topBar.removeFromRight(6);
-    addRowButton.setBounds(topBar.removeFromRight(68));
+    cleanTextButton.setBounds(topBar.removeFromRight(106));
     topBar.removeFromRight(6);
-    saveButton.setBounds(topBar.removeFromRight(92));
-    topBar.removeFromRight(6);
-    importButton.setBounds(topBar.removeFromRight(170));
+    saveAsButton.setBounds(topBar.removeFromRight(92));
+    topBar.removeFromRight(4);
+    quickSaveButton.setBounds(topBar.removeFromRight(64));
+    topBar.removeFromRight(4);
+    importButton.setBounds(topBar.removeFromRight(94));
     topBar.removeFromRight(8);
     sessionTitleEdit.setBounds(topBar);
 
     area.removeFromTop(8);
 
-    // Filter bar
+    // Filter + Search bar
     auto filterBar = area.removeFromTop(26);
-    filterLabel.setBounds(filterBar.removeFromLeft(126));
-    instrumentFilter.setBounds(filterBar.removeFromLeft(190));
+    filterLabel.setBounds(filterBar.removeFromLeft(54));
+    instrumentFilter.setBounds(filterBar.removeFromLeft(175));
+    filterBar.removeFromLeft(8);
+    searchBox.setBounds(filterBar.removeFromLeft(280));
     statusLabel.setBounds(filterBar);
 
+    area.removeFromTop(8);
+
+    // Quality advisor bar
+    adviceLabel.setBounds(area.removeFromTop(22).reduced(6, 0));
     area.removeFromTop(8);
 
     // Bottom inline editor panel (148 px)
@@ -394,14 +523,14 @@ void SessionEditorContent::resized()
 
     table.setBounds(area);
 
-    // Row 1 of editor: NO, INTRUMEN, LARAS, MOTIF/RAGAM, TEKNIK/ARTIKULASI
-    auto r1 = editorBox.removeFromTop(44);
     auto placeField = [](juce::Rectangle<int>& row, int w, juce::Label& lbl, juce::TextEditor& ed)
     {
         auto cell = row.removeFromLeft(w).reduced(3, 0);
         lbl.setBounds(cell.removeFromTop(15));
         ed.setBounds(cell.removeFromTop(24));
     };
+
+    auto r1 = editorBox.removeFromTop(44);
     const int totalW = r1.getWidth();
     placeField(r1, 56, lblNo, edNo);
     placeField(r1, static_cast<int>(totalW * 0.16f), lblInst, edInst);
@@ -411,13 +540,11 @@ void SessionEditorContent::resized()
 
     editorBox.removeFromTop(4);
 
-    // Row 2 of editor: KETERANGAN (full width)
     auto r2 = editorBox.removeFromTop(44);
     placeField(r2, r2.getWidth(), lblKet, edKet);
 
     editorBox.removeFromTop(4);
 
-    // Row 3 of editor: MIC, PLAYER, FILE .WAV + Pick button
     auto r3 = editorBox.removeFromTop(44);
     const int w3 = r3.getWidth();
     placeField(r3, static_cast<int>(w3 * 0.28f), lblMic, edMic);
@@ -434,7 +561,7 @@ void SessionEditorContent::resized()
 SessionEditorWindow::SessionEditorWindow(SamplingSession& sessionRef,
                                          const juce::File& libraryRootDir,
                                          std::function<void()> onChanged)
-    : DocumentWindow("VLT Sadalaras - Template & Editor Sesi Sampling (Excel)",
+    : DocumentWindow("VLT Sadalaras - Template & Editor Sesi Sampling (CRUD Excel)",
                      SadalarasPalette::surface,
                      DocumentWindow::closeButton | DocumentWindow::minimiseButton)
 {
@@ -443,8 +570,8 @@ SessionEditorWindow::SessionEditorWindow(SamplingSession& sessionRef,
     setContentOwned(content, true);
     setUsingNativeTitleBar(true);
     setResizable(true, true);
-    setResizeLimits(820, 480, 1440, 900);
-    centreWithSize(1020, 600);
+    setResizeLimits(860, 520, 1480, 940);
+    centreWithSize(1080, 640);
     setVisible(true);
 }
 

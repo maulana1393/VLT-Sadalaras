@@ -377,7 +377,7 @@ bool SessionTemplateIO::saveToCsv(const juce::File& csvFile,
 
     juce::String content;
     content << escapeCsvField(session.sessionTitle) << "\r\n";
-    content << "NO,INTRUMEN,LARAS,MOTIF/RAGAM,TEKNIK / ARTIKULASI,KETERANGAN,MIC,PLAYER,FILE_WAV\r\n";
+    content << "NO,INSTRUMEN,LARAS / TUNING,MOTIF / RAGAM,TEKNIK / ARTIKULASI,DESKRIPSI TEKNIK,MIKROFON,PEMAIN,FILE AUDIO (.WAV)\r\n";
 
     for (const auto& r : session.rows)
     {
@@ -399,4 +399,89 @@ bool SessionTemplateIO::saveToCsv(const juce::File& csvFile,
     }
 
     return true;
+}
+
+int SessionTemplateIO::normalizeProfessionalLanguage(SamplingSession& session)
+{
+    int changes = 0;
+
+    auto cleanText = [&changes](juce::String& s, bool fixAudioTerms)
+    {
+        juce::String cleaned = s.trim();
+        while (cleaned.contains("  "))
+            cleaned = cleaned.replace("  ", " ");
+
+        if (fixAudioTerms)
+        {
+            cleaned = cleaned.replace("Dinamic", "Dynamic")
+                             .replace("dinamic", "Dynamic")
+                             .replace("shure", "Shure")
+                             .replace("SM 58", "SM58")
+                             .replace("milisecond", "ms")
+                             .replace("Milisecond", "ms")
+                             .replace("pithet)tidak", "pithet) tidak");
+        }
+
+        if (cleaned != s)
+        {
+            s = cleaned;
+            ++changes;
+        }
+    };
+
+    cleanText(session.sessionTitle, false);
+    for (auto& r : session.rows)
+    {
+        cleanText(r.no, false);
+        cleanText(r.instrumen, false);
+        cleanText(r.laras, false);
+        cleanText(r.motifRagam, false);
+        cleanText(r.teknikArtikulasi, false);
+        cleanText(r.keterangan, true);
+        cleanText(r.mic, true);
+        cleanText(r.player, false);
+    }
+
+    return changes;
+}
+
+juce::String SessionTemplateIO::buildQualityAdvice(const SamplingSession& session, bool& isCompleteOut)
+{
+    if (session.rows.empty())
+    {
+        isCompleteOut = false;
+        return "Saran: Sesi masih kosong. Klik '+ Baris' atau 'Import Excel (.xlsx/.csv)' untuk memulai.";
+    }
+
+    int missingWav = 0;
+    int missingDesc = 0;
+    int missingMeta = 0;
+
+    for (const auto& r : session.rows)
+    {
+        if (r.wavPath.trim().isEmpty())
+            ++missingWav;
+        if (r.keterangan.trim().isEmpty())
+            ++missingDesc;
+        if (r.mic.trim().isEmpty() || r.player.trim().isEmpty() || r.player.trim() == "-")
+            ++missingMeta;
+    }
+
+    juce::StringArray tips;
+    if (missingWav > 0)
+        tips.add(juce::String(missingWav) + " baris belum ditautkan File .WAV");
+    if (missingDesc > 0)
+        tips.add(juce::String(missingDesc) + " baris belum ada Deskripsi Teknik");
+    if (missingMeta > 0)
+        tips.add(juce::String(missingMeta) + " baris belum lengkap Mikrofon/Pemain");
+
+    if (tips.isEmpty())
+    {
+        isCompleteOut = true;
+        return "Status Sesi: Lengkap & profesional (" + juce::String(session.rows.size())
+             + " baris siap arsip / distribusi).";
+    }
+
+    isCompleteOut = false;
+    return "Saran Kualitas: " + tips.joinIntoString("  |  ");
 }
