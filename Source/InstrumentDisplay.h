@@ -15,7 +15,9 @@ public:
                        int failedFileCount, const juce::String& errorMsg);
     void setLoading(bool isLoadingNow);
     void setLastTriggeredText(const juce::String& text);
+    void setSessionSummaryText(const juce::String& text);
     void setWaveformSample(std::shared_ptr<SampleVariation> var);
+    void updateOscilloscope(const float* samples, int numSamples);
 
     void paint(juce::Graphics& g) override;
     void resized() override;
@@ -32,5 +34,7 @@ private:
     bool loading = false;
     juce::String errorMessage;
     juce::String lastTriggered { "Belum ada nada dimainkan" };
+    juce::String sessionSummary;
     MiniWaveformDisplay waveformDisplay;
+    LiveOscilloscope oscilloscope;
 };

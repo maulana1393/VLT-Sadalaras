@@ -316,3 +316,52 @@ private:
 
     double value = 0.0;
 };
+
+class LiveOscilloscope final : public juce::Component
+{
+public:
+    void pushSamples(const float* samples, int numSamples)
+    {
+        const int n = juce::jmin(numSamples, kPoints);
+        for (int i = 0; i < n; ++i)
+            points[static_cast<size_t>(i)] = samples[i];
+        repaint();
+    }
+
+    void paint(juce::Graphics& g) override
+    {
+        using namespace SadalarasPalette;
+        auto bounds = getLocalBounds().toFloat();
+
+        g.setColour(background);
+        g.fillRoundedRectangle(bounds, 4.0f);
+        g.setColour(border);
+        g.drawRoundedRectangle(bounds, 4.0f, 1.0f);
+
+        auto area = bounds.reduced(5.0f, 3.0f);
+        const float midY = area.getCentreY();
+        const float halfH = area.getHeight() * 0.45f;
+
+        g.setColour(border.withAlpha(0.5f));
+        g.drawHorizontalLine(static_cast<int>(midY), area.getX(), area.getRight());
+
+        juce::Path wave;
+        const float dx = area.getWidth() / static_cast<float>(kPoints - 1);
+        for (int i = 0; i < kPoints; ++i)
+        {
+            const float x = area.getX() + static_cast<float>(i) * dx;
+            const float y = midY - juce::jlimit(-1.0f, 1.0f, points[static_cast<size_t>(i)] * 1.4f) * halfH;
+            if (i == 0) wave.startNewSubPath(x, y);
+            else        wave.lineTo(x, y);
+        }
+
+        g.setColour(accent.withAlpha(0.28f));
+        g.strokePath(wave, juce::PathStrokeType(3.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.setColour(focusRing);
+        g.strokePath(wave, juce::PathStrokeType(1.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
+
+private:
+    static constexpr int kPoints = 128;
+    std::array<float, kPoints> points {};
+};

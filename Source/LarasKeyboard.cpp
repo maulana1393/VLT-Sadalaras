@@ -220,20 +220,39 @@ void LarasKeyboardComponent::paint(juce::Graphics& g)
             cellW - 3.0f,
             static_cast<float>(area.getHeight()) - 4.0f);
 
-        g.setColour(isPressed ? keyAccent
-                              : (hasSamples ? knobBody : surfaceInner));
-        g.fillRoundedRectangle(cell, 4.0f);
+        // 3D metallic gamelan bilah surface gradient
+        if (isPressed)
+        {
+            juce::ColourGradient pressGrad(keyAccent.brighter(0.18f), cell.getTopLeft(),
+                                           keyAccent.darker(0.18f), cell.getBottomLeft(), false);
+            g.setGradientFill(pressGrad);
+        }
+        else if (hasSamples)
+        {
+            juce::ColourGradient bilahGrad(knobBody.brighter(0.16f), cell.getTopLeft(),
+                                           knobBody.darker(0.24f), cell.getBottomLeft(), false);
+            g.setGradientFill(bilahGrad);
+        }
+        else
+        {
+            juce::ColourGradient emptyGrad(surfaceInner.brighter(0.05f), cell.getTopLeft(),
+                                           background, cell.getBottomLeft(), false);
+            g.setGradientFill(emptyGrad);
+        }
+        g.fillRoundedRectangle(cell, 5.0f);
 
-        // Top color bar indicating octave (Oct 1 bronze, Oct 2 gold, Oct 3 bright amber)
+        // Top bevel highlight + octave color bar
         if (!isPressed)
         {
             g.setColour(hasSamples ? keyAccent : keyAccent.withAlpha(0.45f));
-            g.fillRoundedRectangle(cell.withHeight(3.5f), 2.0f);
+            g.fillRoundedRectangle(cell.withHeight(4.0f), 2.0f);
+            g.setColour(textPrimary.withAlpha(hasSamples ? 0.12f : 0.04f));
+            g.drawHorizontalLine(static_cast<int>(cell.getY() + 5.0f), cell.getX() + 3.0f, cell.getRight() - 3.0f);
         }
 
         const bool isSelected = (i == selectedSlotIndex);
         g.setColour(isSelected ? (hasKeyboardFocus(true) ? focusRing : keyAccent) : border);
-        g.drawRoundedRectangle(cell, 4.0f, isSelected ? 1.8f : 1.0f);
+        g.drawRoundedRectangle(cell, 5.0f, isSelected ? 1.8f : 1.0f);
 
         // Top-right QWERTY shortcut hint
         if (i < 21)

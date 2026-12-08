@@ -45,7 +45,8 @@ void SadalarasSamplerEngine::updateParameters(float attack, float decay,
                                               bool pitetEnabled,
                                               bool velocityLayeringEnabled,
                                               float finePitchCents,
-                                              float ombakCents)
+                                              float ombakCents,
+                                              int velocityCurveMode)
 {
     adsrParams.attack = attack;
     adsrParams.decay = decay;
@@ -54,6 +55,7 @@ void SadalarasSamplerEngine::updateParameters(float attack, float decay,
     variationMode = mode;
     pitetMode = pitetEnabled;
     velocityLayering = velocityLayeringEnabled;
+    velocityCurve = juce::jlimit(0, 2, velocityCurveMode);
     finePitchCentsTarget = static_cast<double>(finePitchCents);
     ombakCentsTarget = static_cast<double>(juce::jlimit(0.0f, 25.0f, ombakCents));
 
@@ -317,11 +319,15 @@ void SadalarasSamplerEngine::startVoice(int midiNote, float velocity, int forced
     if (target == nullptr)
         target = &voices[0];
 
+    float curvedVel = juce::jlimit(0.05f, 1.0f, velocity);
+    if (velocityCurve == 0)      curvedVel = std::sqrt(curvedVel);          // Soft (sensitive)
+    else if (velocityCurve == 2) curvedVel = curvedVel * curvedVel;         // Hard (punchy dynamics)
+
     target->active = true;
     target->pitetDamping = false;
     target->pitetGain = 1.0f;
     target->midiNote = midiNote;
-    target->velocity = juce::jlimit(0.08f, 1.0f, velocity);
+    target->velocity = juce::jlimit(0.08f, 1.0f, curvedVel);
     target->readPosLeft = 0.0;
     target->readPosRight = 0.0;
     target->sampleRateRatio = chosen->sampleRate / hostSampleRate;

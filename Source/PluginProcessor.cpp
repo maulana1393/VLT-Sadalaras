@@ -28,7 +28,14 @@ VLTSadalarasAudioProcessor::VLTSadalarasAudioProcessor()
         }
     }
 
+    recorderThread.startThread();
     reloadActiveBank();
+}
+
+VLTSadalarasAudioProcessor::~VLTSadalarasAudioProcessor()
+{
+    stopRecordingWav();
+    recorderThread.stopThread(1500);
 }
 
 juce::File VLTSadalarasAudioProcessor::detectDefaultLibraryRoot()
@@ -153,6 +160,45 @@ VLTSadalarasAudioProcessor::createParameterLayout()
         "Warna Nada",
         juce::NormalisableRange<float>(-1.0f, 1.0f, 0.01f),
         0.0f));
+
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { "eqLow", 1 },
+        "EQ Low",
+        juce::NormalisableRange<float>(-12.0f, 12.0f, 0.5f),
+        0.0f,
+        juce::AudioParameterFloatAttributes().withLabel("dB")));
+
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { "eqMid", 1 },
+        "EQ Mid",
+        juce::NormalisableRange<float>(-12.0f, 12.0f, 0.5f),
+        0.0f,
+        juce::AudioParameterFloatAttributes().withLabel("dB")));
+
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { "eqHigh", 1 },
+        "EQ High",
+        juce::NormalisableRange<float>(-12.0f, 12.0f, 0.5f),
+        0.0f,
+        juce::AudioParameterFloatAttributes().withLabel("dB")));
+
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { "warmth", 1 },
+        "Analog Warmth",
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
+        0.0f));
+
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { "pan", 1 },
+        "Stereo Pan",
+        juce::NormalisableRange<float>(-1.0f, 1.0f, 0.01f),
+        0.0f));
+
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID { "velCurve", 1 },
+        "Velocity Curve",
+        juce::StringArray { "Soft", "Normal", "Hard" },
+        1));
 
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID { "reverbRoom", 1 },
@@ -308,6 +354,81 @@ void VLTSadalarasAudioProcessor::setVirtualPitchBend(double normalizedMinusOneTo
     samplerEngine.setVirtualPitchBend(normalizedMinusOneToOne);
 }
 
+void VLTSadalarasAudioProcessor::copyScopeSamples(float* dest, int numSamples) const
+{
+    const int n = juce::jmin(numSamples, kScopeSize);
+    const int writeIdx = scopeWriteIndex.load();
+    for (int i = 0; i < n; ++i)
+    {
+        const int idx = (writeIdx - n + i + kScopeSize) % kScopeSize;
+        dest[i] = scopeBuffer[static_cast<size_t>(idx)];
+    }
+}
+
+bool VLTSadalarasAudioProcessor::startRecordingWav(const juce::File& targetFile)
+{
+    stopRecordingWav();
+    if (targetFile == juce::File())
+        return false;
+
+    targetFile.getParentDirectory().createDirectory();
+    targetFile.deleteFile();
+
+    if (auto fileStream = std::unique_ptr<juce::FileOutputStream>(targetFile.createOutputStream()))
+    {
+        juce::WavAudioFormat wavFormat;
+        if (auto* writer = wavFormat.createWriterFor(fileStream.get(), currentSampleRate, 2, 24, {}, 0))
+        {
+            fileStream.release(); // writer takes ownership
+            const juce::ScopedLock lock(recorderLock);
+            threadedWriter = std::make_unique<juce::AudioFormatWriter::ThreadedWriter>(
+                writer, recorderThread, 32768);
+            recordingActive.store(true);
+            return true;
+        }
+    }
+    return false;
+}
+
+void VLTSadalarasAudioProcessor::stopRecordingWav()
+{
+    recordingActive.store(false);
+    const juce::ScopedLock lock(recorderLock);
+    threadedWriter.reset();
+}
+
+juce::String VLTSadalarasAudioProcessor::getActiveSessionSummaryForInstrument(InstrumentId inst) const
+{
+    const auto& info = InstrumentModel::getInfo(inst);
+    const juce::String targetName = juce::String(info.displayName);
+
+    int matchCount = 0;
+    juce::String player, mic;
+    for (const auto& r : samplingSession.rows)
+    {
+        const bool match = r.instrumen.containsIgnoreCase(targetName)
+                        || (inst == InstrumentId::Kethuk && r.instrumen.containsIgnoreCase("kethuk"));
+        if (match)
+        {
+            ++matchCount;
+            if (player.isEmpty() && r.player.isNotEmpty() && r.player != "-")
+                player = r.player;
+            if (mic.isEmpty() && r.mic.isNotEmpty())
+                mic = r.mic;
+        }
+    }
+
+    juce::String summary = "Sesi: " + samplingSession.sessionTitle;
+    if (matchCount > 0)
+    {
+        summary += " (" + juce::String(matchCount) + " teknik";
+        if (player.isNotEmpty()) summary += ", Player: " + player;
+        if (mic.isNotEmpty())    summary += ", Mic: " + mic;
+        summary += ")";
+    }
+    return summary;
+}
+
 void VLTSadalarasAudioProcessor::prepareToPlay(double sampleRate, int)
 {
     const juce::ScopedLock lock(bankLock);
@@ -318,7 +439,11 @@ void VLTSadalarasAudioProcessor::prepareToPlay(double sampleRate, int)
 
     toneFilterL.reset();
     toneFilterR.reset();
+    eqLowL.reset();  eqLowR.reset();
+    eqMidL.reset();  eqMidR.reset();
+    eqHighL.reset(); eqHighR.reset();
     lastToneColor = -999.0f;
+    lastEqLow = lastEqMid = lastEqHigh = -999.0f;
 
     reverb.setSampleRate(currentSampleRate);
     reverb.reset();
@@ -358,6 +483,11 @@ void VLTSadalarasAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     const float pitchCents = apvts.getRawParameterValue("pitchCents")->load();
     const float ombakCents = apvts.getRawParameterValue("ombakCents")->load();
     const float toneColor  = apvts.getRawParameterValue("toneColor")->load();
+    const float eqLowDb    = apvts.getRawParameterValue("eqLow")->load();
+    const float eqMidDb    = apvts.getRawParameterValue("eqMid")->load();
+    const float eqHighDb   = apvts.getRawParameterValue("eqHigh")->load();
+    const float warmth     = apvts.getRawParameterValue("warmth")->load();
+    const float pan        = apvts.getRawParameterValue("pan")->load();
     const float reverbRoom = apvts.getRawParameterValue("reverbRoom")->load();
     const float reverbMix  = apvts.getRawParameterValue("reverbMix")->load();
     const bool pitet       = apvts.getRawParameterValue("pitetMode")->load() > 0.5f;
@@ -367,11 +497,15 @@ void VLTSadalarasAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
         varModeIdx = p->getIndex();
     const auto varMode = static_cast<VariationMode>(juce::jlimit(0, 2, varModeIdx));
 
+    int velCurveIdx = 1;
+    if (auto* p = dynamic_cast<juce::AudioParameterChoice*>(apvts.getParameter("velCurve")))
+        velCurveIdx = p->getIndex();
+
     const juce::ScopedTryLock tryLock(bankLock);
     if (tryLock.isLocked())
     {
         samplerEngine.updateParameters(attack, decay, sustain, release,
-                                       varMode, pitet, velLayer, pitchCents, ombakCents);
+                                       varMode, pitet, velLayer, pitchCents, ombakCents, velCurveIdx);
         samplerEngine.renderBlock(buffer, midiMessages);
     }
 
@@ -400,6 +534,50 @@ void VLTSadalarasAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
         }
     }
 
+    // 3-Band Musical EQ (Low 180 Hz, Mid 1100 Hz, High 5500 Hz)
+    auto applyEqBand = [&](float db, float& lastDb, juce::IIRFilter& fl, juce::IIRFilter& fr,
+                           int bandType, double freq)
+    {
+        if (std::abs(db) <= 0.05f)
+            return;
+        if (std::abs(db - lastDb) > 0.05f)
+        {
+            const float linGain = juce::Decibels::decibelsToGain(db);
+            juce::IIRCoefficients c;
+            if (bandType == 0)      c = juce::IIRCoefficients::makeLowShelf(currentSampleRate, freq, 0.707, linGain);
+            else if (bandType == 1) c = juce::IIRCoefficients::makePeakFilter(currentSampleRate, freq, 1.0, linGain);
+            else                    c = juce::IIRCoefficients::makeHighShelf(currentSampleRate, freq, 0.707, linGain);
+            fl.setCoefficients(c);
+            fr.setCoefficients(c);
+            lastDb = db;
+        }
+        if (buffer.getNumChannels() >= 2)
+        {
+            fl.processSamples(buffer.getWritePointer(0), buffer.getNumSamples());
+            fr.processSamples(buffer.getWritePointer(1), buffer.getNumSamples());
+        }
+        else if (buffer.getNumChannels() == 1)
+        {
+            fl.processSamples(buffer.getWritePointer(0), buffer.getNumSamples());
+        }
+    };
+    applyEqBand(eqLowDb,  lastEqLow,  eqLowL,  eqLowR,  0, 180.0);
+    applyEqBand(eqMidDb,  lastEqMid,  eqMidL,  eqMidR,  1, 1100.0);
+    applyEqBand(eqHighDb, lastEqHigh, eqHighL, eqHighR, 2, 5500.0);
+
+    // Analog Warmth (gentle tanh preamp saturation)
+    if (warmth > 0.01f)
+    {
+        const float drive = 1.0f + warmth * 3.2f;
+        const float norm  = 1.0f / std::tanh(drive);
+        for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+        {
+            float* ptr = buffer.getWritePointer(ch);
+            for (int s = 0; s < buffer.getNumSamples(); ++s)
+                ptr[s] = std::tanh(ptr[s] * drive) * norm;
+        }
+    }
+
     if (reverbMix > 0.001f)
     {
         juce::Reverb::Parameters rp;
@@ -417,6 +595,14 @@ void VLTSadalarasAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
             reverb.processMono(buffer.getWritePointer(0), buffer.getNumSamples());
     }
 
+    // Constant-power Stereo Pan
+    if (buffer.getNumChannels() >= 2 && std::abs(pan) > 0.005f)
+    {
+        const float angle = (pan + 1.0f) * 0.25f * juce::MathConstants<float>::pi;
+        buffer.applyGain(0, 0, buffer.getNumSamples(), std::cos(angle) * 1.4142135f);
+        buffer.applyGain(1, 0, buffer.getNumSamples(), std::sin(angle) * 1.4142135f);
+    }
+
     gainSmoothed.setTargetValue(gain);
     gainSmoothed.applyGain(buffer, buffer.getNumSamples());
 
@@ -431,6 +617,28 @@ void VLTSadalarasAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
         const float mag = buffer.getMagnitude(0, 0, n);
         outputLevelL.store(mag);
         outputLevelR.store(mag);
+    }
+
+    // Push decimated samples into live oscilloscope ring buffer
+    if (n > 0 && buffer.getNumChannels() >= 1)
+    {
+        const float* ch0 = buffer.getReadPointer(0);
+        int wIdx = scopeWriteIndex.load();
+        const int stride = juce::jmax(1, n / 32);
+        for (int s = 0; s < n; s += stride)
+        {
+            scopeBuffer[static_cast<size_t>(wIdx)] = ch0[s];
+            wIdx = (wIdx + 1) % kScopeSize;
+        }
+        scopeWriteIndex.store(wIdx);
+    }
+
+    // Real-time safe WAV recording
+    if (recordingActive.load())
+    {
+        const juce::ScopedTryLock recLock(recorderLock);
+        if (recLock.isLocked() && threadedWriter != nullptr)
+            threadedWriter->write(buffer.getArrayOfReadPointers(), n);
     }
 }
 

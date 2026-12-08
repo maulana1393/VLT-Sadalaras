@@ -17,7 +17,7 @@ public:
     void setBank(std::shared_ptr<LoadedInstrumentBank> newBank);
     void updateParameters(float attack, float decay, float sustain, float release,
                           VariationMode mode, bool pitetEnabled, bool velocityLayeringEnabled,
-                          float finePitchCents, float ombakCents);
+                          float finePitchCents, float ombakCents, int velocityCurveMode = 1);
 
     void setManualVariationForNote(int midiNote, int variationIndex);
     int getManualVariationForNote(int midiNote) const;
@@ -62,6 +62,7 @@ private:
     VariationMode variationMode = VariationMode::RoundRobin;
     bool pitetMode = false;
     bool velocityLayering = true;
+    int velocityCurve = 1; // 0 = Soft, 1 = Normal, 2 = Hard
 
     double finePitchCentsTarget = 0.0;
     double pitchBendCents = 0.0; // +/- 200 ct from MIDI pitch wheel

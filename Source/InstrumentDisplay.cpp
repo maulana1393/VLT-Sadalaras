@@ -4,6 +4,7 @@
 InstrumentDisplay::InstrumentDisplay()
 {
     addAndMakeVisible(waveformDisplay);
+    addAndMakeVisible(oscilloscope);
 }
 
 void InstrumentDisplay::setWaveformSample(std::shared_ptr<SampleVariation> var)
@@ -11,12 +12,30 @@ void InstrumentDisplay::setWaveformSample(std::shared_ptr<SampleVariation> var)
     waveformDisplay.setSampleVariation(std::move(var));
 }
 
+void InstrumentDisplay::updateOscilloscope(const float* samples, int numSamples)
+{
+    oscilloscope.pushSamples(samples, numSamples);
+}
+
+void InstrumentDisplay::setSessionSummaryText(const juce::String& text)
+{
+    if (sessionSummary != text)
+    {
+        sessionSummary = text;
+        repaint();
+    }
+}
+
 void InstrumentDisplay::resized()
 {
     auto content = getLocalBounds().reduced(12);
     content.removeFromTop(30);
-    content.removeFromBottom(36);
-    waveformDisplay.setBounds(content.removeFromBottom(28));
+    content.removeFromBottom(48);
+    auto visRow = content.removeFromBottom(28);
+    const int halfW = (visRow.getWidth() - 6) / 2;
+    waveformDisplay.setBounds(visRow.removeFromLeft(halfW));
+    visRow.removeFromLeft(6);
+    oscilloscope.setBounds(visRow);
 }
 
 void InstrumentDisplay::setInstrument(InstrumentId newInstrument, Laras newLaras,
@@ -64,8 +83,14 @@ void InstrumentDisplay::paint(juce::Graphics& g)
 
     g.setColour(surface);
     g.fillRoundedRectangle(bounds, 8.0f);
-    g.setColour(border);
-    g.drawRoundedRectangle(bounds, 8.0f, 1.0f);
+    g.setColour(brassBorder);
+    g.drawRoundedRectangle(bounds, 8.0f, 1.2f);
+
+    // Subtle Nusantara corner brass ornaments
+    g.setColour(accent.withAlpha(0.55f));
+    const float cLen = 10.0f;
+    g.drawLine(bounds.getX() + 6.0f, bounds.getY() + 2.0f, bounds.getX() + 6.0f + cLen, bounds.getY() + 2.0f, 1.6f);
+    g.drawLine(bounds.getRight() - 6.0f - cLen, bounds.getY() + 2.0f, bounds.getRight() - 6.0f, bounds.getY() + 2.0f, 1.6f);
 
     auto content = bounds.reduced(12.0f);
     const auto& info = InstrumentModel::getInfo(instrument);
@@ -73,7 +98,7 @@ void InstrumentDisplay::paint(juce::Graphics& g)
     // Top metadata row
     auto topBar = content.removeFromTop(24.0f);
     g.setColour(textPrimary);
-    g.setFont(juce::FontOptions(15.0f, juce::Font::bold));
+    g.setFont(juce::FontOptions(15.5f, juce::Font::bold));
     g.drawText(juce::String(info.displayName).toUpperCase(),
                topBar.removeFromLeft(160.0f).toNearestInt(),
                juce::Justification::centredLeft);
@@ -86,13 +111,13 @@ void InstrumentDisplay::paint(juce::Graphics& g)
 
     content.removeFromTop(6.0f);
 
-    // Bottom status bar + waveform space
-    auto footer = content.removeFromBottom(32.0f);
+    // Bottom status bar (3 rows: sample count, last triggered, active Excel session) + visualizer space
+    auto footer = content.removeFromBottom(44.0f);
     content.removeFromBottom(38.0f);
 
-    // Visual showcase frame with subtle studio spotlight
-    juce::ColourGradient spotlight(surface.brighter(0.08f), content.getCentreX(), content.getCentreY(),
-                                   background, content.getX(), content.getY(), true);
+    // Visual showcase frame with warm stage spotlight
+    juce::ColourGradient spotlight(accent.withAlpha(0.14f), content.getCentreX(), content.getCentreY() - 8.0f,
+                                   background, content.getX(), content.getBottom(), true);
     g.setGradientFill(spotlight);
     g.fillRoundedRectangle(content, 6.0f);
     g.setColour(border);
@@ -157,7 +182,14 @@ void InstrumentDisplay::paint(juce::Graphics& g)
 
     g.setColour(textMuted);
     g.setFont(juce::FontOptions(10.5f));
-    g.drawText(lastTriggered, footer.toNearestInt(), juce::Justification::centredLeft, true);
+    g.drawText(lastTriggered, footer.removeFromTop(14.0f).toNearestInt(), juce::Justification::centredLeft, true);
+
+    if (sessionSummary.isNotEmpty())
+    {
+        g.setColour(accent.withAlpha(0.9f));
+        g.setFont(juce::FontOptions(10.0f));
+        g.drawText(sessionSummary, footer.toNearestInt(), juce::Justification::centredLeft, true);
+    }
 }
 
 void InstrumentDisplay::drawFallbackIllustration(juce::Graphics& g, juce::Rectangle<float> area) const

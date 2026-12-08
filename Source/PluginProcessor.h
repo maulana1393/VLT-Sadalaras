@@ -13,7 +13,7 @@ class VLTSadalarasAudioProcessor final : public juce::AudioProcessor
 {
 public:
     VLTSadalarasAudioProcessor();
-    ~VLTSadalarasAudioProcessor() override = default;
+    ~VLTSadalarasAudioProcessor() override;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;
@@ -66,6 +66,13 @@ public:
     int getManualVariationForNote(int midiNote) const;
     void setVirtualPitchBend(double normalizedMinusOneToOne);
 
+    // Live Oscilloscope & Direct WAV Recorder
+    void copyScopeSamples(float* dest, int numSamples) const;
+    bool startRecordingWav(const juce::File& targetFile);
+    void stopRecordingWav();
+    bool isRecordingWav() const noexcept { return recordingActive.load(); }
+    juce::String getActiveSessionSummaryForInstrument(InstrumentId inst) const;
+
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
 private:
@@ -77,12 +84,26 @@ private:
     juce::MidiKeyboardState keyboardState;
     SampleBankLoader bankLoader;
     SadalarasSamplerEngine samplerEngine;
-    juce::IIRFilter toneFilterL;
-    juce::IIRFilter toneFilterR;
+    juce::IIRFilter toneFilterL, toneFilterR;
+    juce::IIRFilter eqLowL, eqLowR;
+    juce::IIRFilter eqMidL, eqMidR;
+    juce::IIRFilter eqHighL, eqHighR;
     double currentSampleRate = 44100.0;
-    float lastToneColor = 0.0f;
+    float lastToneColor = -999.0f;
+    float lastEqLow = -999.0f, lastEqMid = -999.0f, lastEqHigh = -999.0f;
     juce::Reverb reverb;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> gainSmoothed;
+
+    // Live Oscilloscope ring buffer (lock-free UI read)
+    static constexpr int kScopeSize = 256;
+    std::array<float, kScopeSize> scopeBuffer {};
+    std::atomic<int> scopeWriteIndex { 0 };
+
+    // Real-time safe WAV recorder
+    juce::TimeSliceThread recorderThread { "SadalarasWavRecorder" };
+    juce::CriticalSection recorderLock;
+    std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> threadedWriter;
+    std::atomic<bool> recordingActive { false };
 
     mutable juce::CriticalSection bankLock;
     juce::File libraryRoot;

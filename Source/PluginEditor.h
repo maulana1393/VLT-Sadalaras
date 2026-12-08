@@ -33,18 +33,21 @@ public:
 
     void paint(juce::Graphics&) override;
     void resized() override;
+    bool keyPressed(const juce::KeyPress& key) override;
 
 private:
     void timerCallback() override;
     void configureRotarySlider(juce::Slider& slider, juce::Label& label,
                                const juce::String& text, const juce::String& suffix,
                                double defaultValue);
+    void setActiveRackTab(int tabIndex);
     void refreshInstrumentView();
     void refreshVariationPanel(int slotIndex);
     void refreshPresetList();
     void chooseLibraryFolder();
     void saveCurrentPreset();
     void openSessionEditor();
+    void toggleWavRecording();
 
     VLTSadalarasAudioProcessor& audioProcessor;
     SadalarasLookAndFeel lookAndFeel;
@@ -72,48 +75,44 @@ private:
     int lastObservedMidiNote = -1;
     int displayedVoices = 0;
 
-    juce::ComboBox variationBox;
-    juce::TextButton pitetButton    { "PITET / MUTE" };
-    juce::TextButton velLayerButton { "VEL. LAYER" };
+    // Tabbed Studio Rack selector
+    int activeRackTab = 0; // 0 = Suara & Pitch, 1 = Efek & Ruang
+    juce::TextButton tabSoundButton { "SUARA & PITCH" };
+    juce::TextButton tabFxButton    { "EFEK & RUANG" };
     juce::Label voiceBadgeLabel;
 
+    // Tab 0 controls
+    juce::ComboBox variationBox;
+    juce::ComboBox velCurveBox;
+    juce::TextButton pitetButton    { "PITET" };
+    juce::TextButton velLayerButton { "VEL. LAYER" };
+
+    // Tab 1 controls
+    juce::TextButton recordWavButton { "REC .WAV" };
+    juce::Label fxHintLabel;
+
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> variationAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> velCurveAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> pitetAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> velLayerAttachment;
 
-    juce::Slider pitchSlider;
-    juce::Slider ombakSlider;
-    juce::Slider toneSlider;
-    juce::Slider reverbRoomSlider;
-    juce::Slider reverbMixSlider;
-    juce::Slider gainSlider;
-    juce::Slider attackSlider;
-    juce::Slider decaySlider;
-    juce::Slider sustainSlider;
-    juce::Slider releaseSlider;
+    // Tab 0 sliders
+    juce::Slider pitchSlider, ombakSlider, toneSlider, gainSlider;
+    juce::Slider attackSlider, decaySlider, sustainSlider, releaseSlider;
+    juce::Label  pitchLabel, ombakLabel, toneLabel, gainLabel;
+    juce::Label  attackLabel, decayLabel, sustainLabel, releaseLabel;
 
-    juce::Label pitchLabel;
-    juce::Label ombakLabel;
-    juce::Label toneLabel;
-    juce::Label reverbRoomLabel;
-    juce::Label reverbMixLabel;
-    juce::Label gainLabel;
-    juce::Label attackLabel;
-    juce::Label decayLabel;
-    juce::Label sustainLabel;
-    juce::Label releaseLabel;
+    // Tab 1 sliders (3-Band EQ, Warmth, Pan, Reverb Room & Mix)
+    juce::Slider eqLowSlider, eqMidSlider, eqHighSlider, warmthSlider;
+    juce::Slider panSlider, reverbRoomSlider, reverbMixSlider;
+    juce::Label  eqLowLabel, eqMidLabel, eqHighLabel, warmthLabel;
+    juce::Label  panLabel, reverbRoomLabel, reverbMixLabel;
 
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
-    std::unique_ptr<SliderAttachment> pitchAttachment;
-    std::unique_ptr<SliderAttachment> ombakAttachment;
-    std::unique_ptr<SliderAttachment> toneAttachment;
-    std::unique_ptr<SliderAttachment> reverbRoomAttachment;
-    std::unique_ptr<SliderAttachment> reverbMixAttachment;
-    std::unique_ptr<SliderAttachment> gainAttachment;
-    std::unique_ptr<SliderAttachment> attackAttachment;
-    std::unique_ptr<SliderAttachment> decayAttachment;
-    std::unique_ptr<SliderAttachment> sustainAttachment;
-    std::unique_ptr<SliderAttachment> releaseAttachment;
+    std::unique_ptr<SliderAttachment> pitchAttachment, ombakAttachment, toneAttachment, gainAttachment;
+    std::unique_ptr<SliderAttachment> attackAttachment, decayAttachment, sustainAttachment, releaseAttachment;
+    std::unique_ptr<SliderAttachment> eqLowAttachment, eqMidAttachment, eqHighAttachment, warmthAttachment;
+    std::unique_ptr<SliderAttachment> panAttachment, reverbRoomAttachment, reverbMixAttachment;
 
     std::unique_ptr<juce::FileChooser> fileChooser;
     std::unique_ptr<SessionEditorWindow> sessionWindow;
