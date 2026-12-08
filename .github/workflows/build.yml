@@ -57,7 +57,8 @@ jobs:
       - name: Package macOS Universal DMG
         if: runner.os == 'macOS'
         run: |
-          chmod +x installer/macos/create_dmg.sh
+          sed -i '' 's/\r$//' installer/macos/create_dmg.sh installer/macos/Install_Plugins_macOS.command
+          chmod +x installer/macos/create_dmg.sh installer/macos/Install_Plugins_macOS.command
           ./installer/macos/create_dmg.sh
 
       - name: Package Windows Portable ZIP and Setup EXE

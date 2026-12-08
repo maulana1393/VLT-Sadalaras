@@ -1,5 +1,6 @@
 #include "PluginEditor.h"
 #include "SadalarasPalette.h"
+#include <cmath>
 
 SadalarasLookAndFeel::SadalarasLookAndFeel()
 {

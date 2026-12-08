@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include <cmath>
 
 VLTSadalarasAudioProcessor::VLTSadalarasAudioProcessor()
     : AudioProcessor(BusesProperties()

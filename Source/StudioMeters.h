@@ -4,7 +4,9 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "SadalarasPalette.h"
 #include "SampleBank.h"
+#include <array>
 #include <cmath>
+#include <functional>
 #include <memory>
 #include <vector>
 
