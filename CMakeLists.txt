@@ -62,6 +62,10 @@ target_sources(VLTSadalaras
         Source/SampleBank.h
         Source/SamplerEngine.cpp
         Source/SamplerEngine.h
+        Source/SessionEditorWindow.cpp
+        Source/SessionEditorWindow.h
+        Source/SessionTemplate.cpp
+        Source/SessionTemplate.h
         Source/StudioMeters.h
         Source/VariationPanel.cpp
         Source/VariationPanel.h

@@ -15,6 +15,9 @@ Copy-Item -Recurse (Join-Path $artefacts "VST3\VLT Sadalaras.vst3") $stage
 Copy-Item -Recurse (Join-Path $root "Samples") $stage
 Copy-Item -Recurse (Join-Path $root "Assets") $stage
 Copy-Item -Recurse (Join-Path $root "Presets") $stage
+if (Test-Path (Join-Path $root "Sessions")) {
+    Copy-Item -Recurse (Join-Path $root "Sessions") $stage
+}
 Copy-Item (Join-Path $root "README.md") $stage
 Copy-Item (Join-Path $PSScriptRoot "Install_VST3.bat") $stage
 

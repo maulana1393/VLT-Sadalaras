@@ -3,6 +3,14 @@ build/
 cmake-build-*/
 out/
 dist/
+For Windows/*.exe
+For Windows/*.zip
+For Windows/*.vst3/
+For Windows/Samples/
+For Windows/Assets/
+For Windows/Presets/
+For Windows/Sessions/
+For Mac Os/*.dmg
 
 # IDE / Editor
 .vs/

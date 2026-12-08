@@ -1,0 +1,15 @@
+========================================================
+  VLT SADALARAS - PANDUAN PENGGUNAAN (FOR WINDOWS)
+========================================================
+
+Isi folder ini:
+1. VLT Sadalaras.exe                -> Aplikasi Standalone (langsung klik 2x tanpa DAW)
+2. VLT Sadalaras.vst3\              -> Plugin VST3 untuk DAW (FL Studio, Ableton, Cubase, Reaper)
+3. Install_VST3.bat                 -> Klik kanan -> Run as Administrator untuk memasang VST3 ke sistem
+4. VLT-Sadalaras-Windows-Portable.zip -> Paket ZIP siap kirim ke komputer Windows lain
+5. Samples\, Assets\, Presets\, Sessions\ -> Library rekaman .wav, foto instrumen, preset, & template Excel/CSV
+
+Cara Pakai Cepat:
+- Klik 2x "VLT Sadalaras.exe" untuk langsung memainkan instrumen.
+- Klik tombol "Sesi Excel" di bagian atas aplikasi untuk mengimpor & mengedit file Excel (.xlsx / .csv)
+  berformat: NO | INTRUMEN | LARAS | MOTIF/RAGAM | TEKNIK / ARTIKULASI | KETERANGAN | MIC | PLAYER.

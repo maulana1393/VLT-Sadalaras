@@ -1,0 +1,402 @@
+#include "SessionTemplate.h"
+
+SamplingSession SessionTemplateIO::createEmptyTemplate(const juce::String& title)
+{
+    SamplingSession session;
+    session.sessionTitle = title;
+    SamplingSessionRow row;
+    row.no = "1";
+    row.instrumen = "KENDANG";
+    row.laras = "Non-Laras";
+    row.motifRagam = "Obyog";
+    row.teknikArtikulasi = "DUNG";
+    row.keterangan = "Pukulan dasar kendang";
+    row.mic = "Shure SM58";
+    row.player = "-";
+    session.rows.push_back(row);
+    return session;
+}
+
+juce::String SessionTemplateIO::extractSharedStringText(const juce::XmlElement& siElement)
+{
+    juce::String result;
+    for (auto* child : siElement.getChildIterator())
+    {
+        if (child->hasTagName("t"))
+        {
+            result += child->getAllSubText();
+        }
+        else if (child->hasTagName("r"))
+        {
+            if (auto* t = child->getChildByName("t"))
+                result += t->getAllSubText();
+        }
+    }
+    return result.trim();
+}
+
+int SessionTemplateIO::columnLettersToIndex(const juce::String& cellRef)
+{
+    int col = 0;
+    for (int i = 0; i < cellRef.length(); ++i)
+    {
+        const auto ch = juce::CharacterFunctions::toUpperCase(cellRef[i]);
+        if (ch >= 'A' && ch <= 'Z')
+            col = col * 26 + (static_cast<int>(ch) - static_cast<int>('A') + 1);
+        else
+            break;
+    }
+    return col - 1; // 0-based (A=0 .. H=7, I=8)
+}
+
+bool SessionTemplateIO::loadFromXlsx(const juce::File& xlsxFile,
+                                     SamplingSession& outSession,
+                                     juce::String& errorOut)
+{
+    if (!xlsxFile.existsAsFile())
+    {
+        errorOut = "File Excel tidak ditemukan.";
+        return false;
+    }
+
+    juce::ZipFile zip(xlsxFile);
+    if (zip.getNumEntries() == 0)
+    {
+        errorOut = "File .xlsx tidak valid atau sedang terkunci.";
+        return false;
+    }
+
+    // 1. Parse xl/sharedStrings.xml
+    juce::StringArray sharedStrings;
+    const int ssIndex = zip.getIndexOfFileName("xl/sharedStrings.xml", true);
+    if (ssIndex >= 0)
+    {
+        std::unique_ptr<juce::InputStream> stream(zip.createStreamForEntry(ssIndex));
+        if (stream != nullptr)
+        {
+            const juce::String xmlText = stream->readEntireStreamAsString();
+            if (auto xml = juce::XmlDocument::parse(xmlText))
+            {
+                for (auto* si : xml->getChildIterator())
+                {
+                    if (si->hasTagName("si"))
+                        sharedStrings.add(extractSharedStringText(*si));
+                }
+            }
+        }
+    }
+
+    // 2. Parse xl/worksheets/sheet1.xml (only columns A..I to ignore stray far-right cells)
+    const int sheetIndex = zip.getIndexOfFileName("xl/worksheets/sheet1.xml", true);
+    if (sheetIndex < 0)
+    {
+        errorOut = "Sheet1 tidak ditemukan di dalam file .xlsx.";
+        return false;
+    }
+
+    std::unique_ptr<juce::InputStream> sheetStream(zip.createStreamForEntry(sheetIndex));
+    if (sheetStream == nullptr)
+    {
+        errorOut = "Gagal membaca Sheet1 dari file .xlsx.";
+        return false;
+    }
+
+    auto sheetXml = juce::XmlDocument::parse(sheetStream->readEntireStreamAsString());
+    if (sheetXml == nullptr)
+    {
+        errorOut = "XML Sheet1 tidak valid.";
+        return false;
+    }
+
+    auto* sheetData = sheetXml->getChildByName("sheetData");
+    if (sheetData == nullptr)
+    {
+        errorOut = "sheetData kosong.";
+        return false;
+    }
+
+    SamplingSession parsed;
+    parsed.sourceFile = xlsxFile;
+    parsed.sessionTitle = xlsxFile.getFileNameWithoutExtension();
+
+    bool headerFound = false;
+    juce::String activeNo, activeInstrumen, activeLaras, activeMotif, activeMic, activePlayer;
+
+    for (auto* rowEl : sheetData->getChildIterator())
+    {
+        if (!rowEl->hasTagName("row"))
+            continue;
+
+        juce::String cols[9];
+        bool anyNonEmpty = false;
+
+        for (auto* cellEl : rowEl->getChildIterator())
+        {
+            if (!cellEl->hasTagName("c"))
+                continue;
+
+            const int colIdx = columnLettersToIndex(cellEl->getStringAttribute("r"));
+            if (colIdx < 0 || colIdx >= 9)
+                continue;
+
+            const juce::String cellType = cellEl->getStringAttribute("t");
+            juce::String val;
+
+            if (cellType == "s")
+            {
+                if (auto* v = cellEl->getChildByName("v"))
+                {
+                    const int idx = v->getAllSubText().trim().getIntValue();
+                    if (idx >= 0 && idx < sharedStrings.size())
+                        val = sharedStrings[idx];
+                }
+            }
+            else if (cellType == "inlineStr")
+            {
+                if (auto* isEl = cellEl->getChildByName("is"))
+                    val = extractSharedStringText(*isEl);
+            }
+            else if (auto* v = cellEl->getChildByName("v"))
+            {
+                val = v->getAllSubText().trim();
+            }
+
+            val = val.trim();
+            if (val.isNotEmpty())
+            {
+                cols[colIdx] = val;
+                anyNonEmpty = true;
+            }
+        }
+
+        if (!anyNonEmpty)
+            continue;
+
+        const juce::String col0Upper = cols[0].toUpperCase();
+        const juce::String col1Upper = cols[1].toUpperCase();
+
+        if (!headerFound)
+        {
+            // Detect session title row above header (e.g. "DATA SAMPLING GAMELAN REYOG KYAI LODRA")
+            if (cols[0].containsIgnoreCase("DATA SAMPLING") || cols[0].containsIgnoreCase("GAMELAN"))
+                parsed.sessionTitle = cols[0];
+
+            if (col0Upper == "NO" && (col1Upper.contains("INTRUMEN") || col1Upper.contains("INSTRUMEN")))
+                headerFound = true;
+
+            continue;
+        }
+
+        // Skip section-divider rows where only column A has an instrument heading (e.g. "GONG", "KETHUK", "BONANG")
+        const bool isSectionHeading = cols[0].isNotEmpty() && !cols[0].containsOnly("0123456789")
+                                   && cols[1].isEmpty() && cols[4].isEmpty() && cols[5].isEmpty();
+        if (isSectionHeading)
+        {
+            activeInstrumen = cols[0];
+            continue;
+        }
+
+        if (cols[0].isNotEmpty()) activeNo        = cols[0];
+        if (cols[1].isNotEmpty()) activeInstrumen = cols[1];
+        if (cols[2].isNotEmpty()) activeLaras     = cols[2];
+        if (cols[3].isNotEmpty()) activeMotif     = cols[3];
+        if (cols[6].isNotEmpty()) activeMic       = cols[6];
+        if (cols[7].isNotEmpty()) activePlayer    = cols[7];
+
+        // Only add meaningful sampling entries (must have at least technique/articulation or description)
+        if (cols[4].isNotEmpty() || cols[5].isNotEmpty())
+        {
+            SamplingSessionRow row;
+            row.no               = activeNo;
+            row.instrumen        = activeInstrumen;
+            row.laras            = activeLaras;
+            row.motifRagam       = cols[3].isNotEmpty() ? cols[3] : activeMotif;
+            row.teknikArtikulasi = cols[4];
+            row.keterangan       = cols[5];
+            row.mic              = activeMic;
+            row.player           = activePlayer;
+            row.wavPath          = cols[8];
+            parsed.rows.push_back(std::move(row));
+        }
+    }
+
+    if (parsed.rows.empty())
+    {
+        errorOut = "Tidak ditemukan baris data sampling (pastikan header NO | INTRUMEN | LARAS | MOTIF/RAGAM | TEKNIK / ARTIKULASI | KETERANGAN | MIC | PLAYER ada).";
+        return false;
+    }
+
+    outSession = std::move(parsed);
+    return true;
+}
+
+juce::String SessionTemplateIO::escapeCsvField(const juce::String& field)
+{
+    if (field.containsAnyOf(",\"\r\n"))
+        return "\"" + field.replace("\"", "\"\"") + "\"";
+    return field;
+}
+
+juce::StringArray SessionTemplateIO::parseCsvLine(const juce::String& line)
+{
+    juce::StringArray fields;
+    juce::String current;
+    bool inQuotes = false;
+
+    for (int i = 0; i < line.length(); ++i)
+    {
+        const auto ch = line[i];
+        if (inQuotes)
+        {
+            if (ch == '"')
+            {
+                if (i + 1 < line.length() && line[i + 1] == '"')
+                {
+                    current += '"';
+                    ++i;
+                }
+                else
+                {
+                    inQuotes = false;
+                }
+            }
+            else
+            {
+                current += ch;
+            }
+        }
+        else
+        {
+            if (ch == '"')
+            {
+                inQuotes = true;
+            }
+            else if (ch == ',')
+            {
+                fields.add(current.trim());
+                current.clear();
+            }
+            else
+            {
+                current += ch;
+            }
+        }
+    }
+    fields.add(current.trim());
+    return fields;
+}
+
+bool SessionTemplateIO::loadFromCsv(const juce::File& csvFile,
+                                    SamplingSession& outSession,
+                                    juce::String& errorOut)
+{
+    if (!csvFile.existsAsFile())
+    {
+        errorOut = "File CSV tidak ditemukan.";
+        return false;
+    }
+
+    juce::StringArray lines;
+    csvFile.readLines(lines);
+
+    SamplingSession parsed;
+    parsed.sourceFile = csvFile;
+    parsed.sessionTitle = csvFile.getFileNameWithoutExtension();
+
+    bool headerFound = false;
+    juce::String activeNo, activeInstrumen, activeLaras, activeMotif, activeMic, activePlayer;
+
+    for (const auto& rawLine : lines)
+    {
+        const auto line = rawLine.trim();
+        if (line.isEmpty())
+            continue;
+
+        const auto fields = parseCsvLine(line);
+        if (fields.isEmpty())
+            continue;
+
+        if (!headerFound)
+        {
+            if (fields[0].startsWithIgnoreCase("SESI:") || fields[0].containsIgnoreCase("DATA SAMPLING"))
+                parsed.sessionTitle = fields[0].fromFirstOccurrenceOf(":", false, false).trim().isNotEmpty()
+                                          ? fields[0].fromFirstOccurrenceOf(":", false, false).trim()
+                                          : fields[0];
+
+            if (fields.size() >= 2 && fields[0].equalsIgnoreCase("NO")
+                && (fields[1].containsIgnoreCase("INTRUMEN") || fields[1].containsIgnoreCase("INSTRUMEN")))
+            {
+                headerFound = true;
+            }
+            continue;
+        }
+
+        auto getField = [&fields](int idx) -> juce::String
+        {
+            return (idx >= 0 && idx < fields.size()) ? fields[idx] : juce::String();
+        };
+
+        if (getField(0).isNotEmpty()) activeNo        = getField(0);
+        if (getField(1).isNotEmpty()) activeInstrumen = getField(1);
+        if (getField(2).isNotEmpty()) activeLaras     = getField(2);
+        if (getField(3).isNotEmpty()) activeMotif     = getField(3);
+        if (getField(6).isNotEmpty()) activeMic       = getField(6);
+        if (getField(7).isNotEmpty()) activePlayer    = getField(7);
+
+        if (getField(4).isNotEmpty() || getField(5).isNotEmpty() || getField(1).isNotEmpty())
+        {
+            SamplingSessionRow row;
+            row.no               = activeNo;
+            row.instrumen        = activeInstrumen;
+            row.laras            = activeLaras;
+            row.motifRagam       = getField(3).isNotEmpty() ? getField(3) : activeMotif;
+            row.teknikArtikulasi = getField(4);
+            row.keterangan       = getField(5);
+            row.mic              = activeMic;
+            row.player           = activePlayer;
+            row.wavPath          = getField(8);
+            parsed.rows.push_back(std::move(row));
+        }
+    }
+
+    if (parsed.rows.empty())
+    {
+        errorOut = "CSV tidak memiliki baris data sampling.";
+        return false;
+    }
+
+    outSession = std::move(parsed);
+    return true;
+}
+
+bool SessionTemplateIO::saveToCsv(const juce::File& csvFile,
+                                  const SamplingSession& session,
+                                  juce::String& errorOut)
+{
+    csvFile.getParentDirectory().createDirectory();
+
+    juce::String content;
+    content << escapeCsvField(session.sessionTitle) << "\r\n";
+    content << "NO,INTRUMEN,LARAS,MOTIF/RAGAM,TEKNIK / ARTIKULASI,KETERANGAN,MIC,PLAYER,FILE_WAV\r\n";
+
+    for (const auto& r : session.rows)
+    {
+        content << escapeCsvField(r.no) << ","
+                << escapeCsvField(r.instrumen) << ","
+                << escapeCsvField(r.laras) << ","
+                << escapeCsvField(r.motifRagam) << ","
+                << escapeCsvField(r.teknikArtikulasi) << ","
+                << escapeCsvField(r.keterangan) << ","
+                << escapeCsvField(r.mic) << ","
+                << escapeCsvField(r.player) << ","
+                << escapeCsvField(r.wavPath) << "\r\n";
+    }
+
+    if (!csvFile.replaceWithText(content))
+    {
+        errorOut = "Gagal menyimpan file CSV ke " + csvFile.getFullPathName();
+        return false;
+    }
+
+    return true;
+}

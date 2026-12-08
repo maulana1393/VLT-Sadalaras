@@ -6,6 +6,7 @@
 #include "PresetManager.h"
 #include "SampleBank.h"
 #include "SamplerEngine.h"
+#include "SessionTemplate.h"
 #include <atomic>
 
 class VLTSadalarasAudioProcessor final : public juce::AudioProcessor
@@ -48,6 +49,7 @@ public:
     juce::Array<juce::File> getAvailablePresets() const;
     bool savePresetToFile(const juce::File& presetFile) const;
     bool loadPresetFromFile(const juce::File& presetFile);
+    SamplingSession& getSamplingSession() noexcept { return samplingSession; }
     void reloadActiveBank();
 
     std::shared_ptr<LoadedInstrumentBank> getActiveBankSnapshot() const;
@@ -70,6 +72,7 @@ private:
 
     juce::AudioProcessorValueTreeState apvts;
     PresetManager presetManager;
+    SamplingSession samplingSession;
     juce::MidiKeyboardState keyboardState;
     SampleBankLoader bankLoader;
     SadalarasSamplerEngine samplerEngine;

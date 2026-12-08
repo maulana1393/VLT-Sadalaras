@@ -23,11 +23,13 @@ mkdir -p "$APP_RES"
 cp -R "$ROOT_DIR/Samples" "$APP_RES/"
 cp -R "$ROOT_DIR/Assets" "$APP_RES/"
 cp -R "$ROOT_DIR/Presets" "$APP_RES/"
+cp -R "$ROOT_DIR/Sessions" "$APP_RES/"
 
-# Also include top-level Samples/Assets/Presets for VST3 & AU via Install_Plugins_macOS.command
+# Also include top-level Samples/Assets/Presets/Sessions for VST3 & AU via Install_Plugins_macOS.command
 cp -R "$ROOT_DIR/Samples" "$STAGE_DIR/"
 cp -R "$ROOT_DIR/Assets" "$STAGE_DIR/"
 cp -R "$ROOT_DIR/Presets" "$STAGE_DIR/"
+cp -R "$ROOT_DIR/Sessions" "$STAGE_DIR/"
 cp "$ROOT_DIR/README.md" "$STAGE_DIR/"
 
 cp "$ROOT_DIR/installer/macos/Install_Plugins_macOS.command" "$STAGE_DIR/"

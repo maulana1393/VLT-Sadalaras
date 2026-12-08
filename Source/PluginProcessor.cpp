@@ -6,9 +6,28 @@ VLTSadalarasAudioProcessor::VLTSadalarasAudioProcessor()
                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       apvts(*this, nullptr, "Parameters", createParameterLayout()),
       presetManager(apvts),
+      samplingSession(SessionTemplateIO::createEmptyTemplate()),
       libraryRoot(detectDefaultLibraryRoot())
 {
     presetManager.ensureFactoryPresets(getPresetsDirectory());
+
+    const juce::File sessionsDir = getLibraryRoot().getChildFile("Sessions");
+    if (sessionsDir.isDirectory())
+    {
+        juce::Array<juce::File> files;
+        sessionsDir.findChildFiles(files, juce::File::findFiles, false, "*.xlsx;*.csv");
+        files.sort();
+        if (!files.isEmpty())
+        {
+            juce::String err;
+            const auto& f = files.getFirst();
+            if (f.hasFileExtension(".xlsx"))
+                SessionTemplateIO::loadFromXlsx(f, samplingSession, err);
+            else
+                SessionTemplateIO::loadFromCsv(f, samplingSession, err);
+        }
+    }
+
     reloadActiveBank();
 }
 

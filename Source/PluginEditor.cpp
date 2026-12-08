@@ -142,6 +142,10 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
     addAndMakeVisible(slendroButton);
     addAndMakeVisible(pelogButton);
 
+    sessionButton.setTooltip("Buka Template & Editor Sesi Sampling Excel (.xlsx / .csv)");
+    sessionButton.onClick = [this]() { openSessionEditor(); };
+    addAndMakeVisible(sessionButton);
+
     reloadButton.setTooltip("Muat ulang semua file .wav & gambar dari folder library");
     reloadButton.onClick = [this]()
     {
@@ -278,6 +282,7 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
 VLTSadalarasAudioProcessorEditor::~VLTSadalarasAudioProcessorEditor()
 {
     stopTimer();
+    sessionWindow.reset();
     setLookAndFeel(nullptr);
 }
 
@@ -428,6 +433,19 @@ void VLTSadalarasAudioProcessorEditor::saveCurrentPreset()
     });
 }
 
+void VLTSadalarasAudioProcessorEditor::openSessionEditor()
+{
+    if (sessionWindow == nullptr)
+    {
+        sessionWindow = std::make_unique<SessionEditorWindow>(
+            audioProcessor.getSamplingSession(),
+            audioProcessor.getLibraryRoot(),
+            [this]() { repaint(); });
+    }
+    sessionWindow->setVisible(true);
+    sessionWindow->toFront(true);
+}
+
 void VLTSadalarasAudioProcessorEditor::configureRotarySlider(juce::Slider& slider,
                                                              juce::Label& label,
                                                              const juce::String& text,
@@ -488,17 +506,19 @@ void VLTSadalarasAudioProcessorEditor::resized()
     auto header = area.removeFromTop(36);
     header.removeFromLeft(182);
 
-    folderButton.setBounds(header.removeFromRight(96).reduced(0, 4));
+    folderButton.setBounds(header.removeFromRight(94).reduced(0, 4));
     header.removeFromRight(5);
-    reloadButton.setBounds(header.removeFromRight(62).reduced(0, 4));
+    reloadButton.setBounds(header.removeFromRight(58).reduced(0, 4));
+    header.removeFromRight(5);
+    sessionButton.setBounds(header.removeFromRight(78).reduced(0, 4));
     header.removeFromRight(6);
-    pelogButton.setBounds(header.removeFromRight(72).reduced(0, 4));
+    pelogButton.setBounds(header.removeFromRight(68).reduced(0, 4));
     header.removeFromRight(4);
-    slendroButton.setBounds(header.removeFromRight(80).reduced(0, 4));
-    header.removeFromRight(10);
+    slendroButton.setBounds(header.removeFromRight(76).reduced(0, 4));
+    header.removeFromRight(8);
 
-    savePresetButton.setBounds(header.removeFromRight(66).reduced(0, 4));
-    header.removeFromRight(6);
+    savePresetButton.setBounds(header.removeFromRight(62).reduced(0, 4));
+    header.removeFromRight(5);
     presetBox.setBounds(header.reduced(0, 4));
 
     area.removeFromTop(10);

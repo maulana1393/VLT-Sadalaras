@@ -4,6 +4,7 @@
 #include "PluginProcessor.h"
 #include "InstrumentDisplay.h"
 #include "LarasKeyboard.h"
+#include "SessionEditorWindow.h"
 #include "StudioMeters.h"
 #include "VariationPanel.h"
 #include <array>
@@ -43,6 +44,7 @@ private:
     void refreshPresetList();
     void chooseLibraryFolder();
     void saveCurrentPreset();
+    void openSessionEditor();
 
     VLTSadalarasAudioProcessor& audioProcessor;
     SadalarasLookAndFeel lookAndFeel;
@@ -53,6 +55,7 @@ private:
 
     juce::TextButton slendroButton { "SLENDRO" };
     juce::TextButton pelogButton   { "PELOG" };
+    juce::TextButton sessionButton { "Sesi Excel" };
     juce::TextButton reloadButton  { "Reload" };
     juce::TextButton folderButton  { "Folder WAV..." };
     std::unique_ptr<juce::ParameterAttachment> larasAttachment;
@@ -109,6 +112,7 @@ private:
     std::unique_ptr<SliderAttachment> releaseAttachment;
 
     std::unique_ptr<juce::FileChooser> fileChooser;
+    std::unique_ptr<SessionEditorWindow> sessionWindow;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VLTSadalarasAudioProcessorEditor)
 };
