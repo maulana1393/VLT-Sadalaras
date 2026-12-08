@@ -177,7 +177,14 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
     addAndMakeVisible(stereoMeter);
     addAndMakeVisible(adsrCurve);
     addAndMakeVisible(variationPanel);
+    addAndMakeVisible(pitchWheel);
     addAndMakeVisible(larasKeyboard);
+
+    pitchWheel.setTooltip("Virtual Pitch Bend (+/-200 ct, otomatis kembali ke 0 saat dilepas)");
+    pitchWheel.onPitchBendChanged = [this](double norm)
+    {
+        audioProcessor.setVirtualPitchBend(norm);
+    };
 
     larasKeyboard.onSlotSelected = [this](int slotIndex)
     {
@@ -211,6 +218,7 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
 
     configureRotarySlider(pitchSlider,      pitchLabel,      "PITCH",   " ct", 0.0);
     configureRotarySlider(ombakSlider,      ombakLabel,      "OMBAK",   " ct", 0.0);
+    configureRotarySlider(toneSlider,       toneLabel,       "WARNA",   "",    0.0);
     configureRotarySlider(reverbRoomSlider, reverbRoomLabel, "RUANG",   "",    0.48);
     configureRotarySlider(reverbMixSlider,  reverbMixLabel,  "REVERB",  "",    0.22);
     configureRotarySlider(gainSlider,       gainLabel,       "GAIN",    "",    0.80);
@@ -221,6 +229,7 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
 
     pitchSlider.setTooltip("Fine tuning halus (+/-100 cents, 0 ct = pitch asli rekaman). Klik ganda untuk reset.");
     ombakSlider.setTooltip("Efek ombak / detune stereo khas pengumbang-pengisep gamelan (0-25 cents).");
+    toneSlider.setTooltip("Warna Nada: kiri = hangat/gelap, 0 = asli rekaman, kanan = terang/nyaring.");
 
     auto& apvts = audioProcessor.getAPVTS();
     variationAttachment  = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
@@ -232,6 +241,7 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
 
     pitchAttachment      = std::make_unique<SliderAttachment>(apvts, "pitchCents", pitchSlider);
     ombakAttachment      = std::make_unique<SliderAttachment>(apvts, "ombakCents", ombakSlider);
+    toneAttachment       = std::make_unique<SliderAttachment>(apvts, "toneColor",  toneSlider);
     reverbRoomAttachment = std::make_unique<SliderAttachment>(apvts, "reverbRoom", reverbRoomSlider);
     reverbMixAttachment  = std::make_unique<SliderAttachment>(apvts, "reverbMix",  reverbMixSlider);
     gainAttachment       = std::make_unique<SliderAttachment>(apvts, "gain",       gainSlider);
@@ -563,18 +573,19 @@ void VLTSadalarasAudioProcessorEditor::resized()
 
     ctrl.removeFromTop(8);
 
-    // Row 2: 5 precision knobs (Pitch, Ombak, Ruang, Reverb, Gain)
-    const int topRowH = juce::jmax(92, static_cast<int>(ctrl.getHeight() * 0.39f));
+    // Row 2: 6 precision knobs (Pitch, Ombak, Warna, Ruang, Reverb, Gain)
+    const int topRowH = juce::jmax(90, static_cast<int>(ctrl.getHeight() * 0.39f));
     auto spaceRow = ctrl.removeFromTop(topRowH);
-    const int topKnobW = spaceRow.getWidth() / 5;
+    const int topKnobW = spaceRow.getWidth() / 6;
     auto placeTopKnob = [&](juce::Slider& slider, juce::Label& label)
     {
-        auto cell = spaceRow.removeFromLeft(topKnobW).reduced(2, 0);
+        auto cell = spaceRow.removeFromLeft(topKnobW).reduced(1, 0);
         label.setBounds(cell.removeFromTop(14));
         slider.setBounds(cell);
     };
     placeTopKnob(pitchSlider,      pitchLabel);
     placeTopKnob(ombakSlider,      ombakLabel);
+    placeTopKnob(toneSlider,       toneLabel);
     placeTopKnob(reverbRoomSlider, reverbRoomLabel);
     placeTopKnob(reverbMixSlider,  reverbMixLabel);
     placeTopKnob(gainSlider,       gainLabel);
@@ -602,5 +613,7 @@ void VLTSadalarasAudioProcessorEditor::resized()
     variationPanel.setBounds(area.removeFromTop(64));
 
     area.removeFromTop(10);
+    pitchWheel.setBounds(area.removeFromLeft(42));
+    area.removeFromLeft(8);
     larasKeyboard.setBounds(area);
 }

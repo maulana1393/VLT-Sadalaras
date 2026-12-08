@@ -1,6 +1,46 @@
 #include "LarasKeyboard.h"
 #include "SadalarasPalette.h"
 
+namespace
+{
+    // Computer keyboard shortcuts for direct playability without external MIDI controller
+    constexpr const char* kQwertyKeys = "ASDFGHJKL;QWERTYUIOPZ";
+
+    juce::String larasDegreeToJavanese(const juce::String& degree)
+    {
+        if (degree == "1") return "Ji";
+        if (degree == "2") return "Ro";
+        if (degree == "3") return "Lu";
+        if (degree == "4") return "Pat";
+        if (degree == "5") return "Ma";
+        if (degree == "6") return "Nem";
+        if (degree == "7") return "Pi";
+        return {};
+    }
+
+    juce::Colour octaveAccentColour(int octave)
+    {
+        using namespace SadalarasPalette;
+        if (octave == 1) return octave1;
+        if (octave == 2) return octave2;
+        return octave3;
+    }
+
+    int keyPressToSlotIndex(const juce::KeyPress& key)
+    {
+        const auto ch = juce::CharacterFunctions::toUpperCase(key.getTextCharacter());
+        if (ch == 0)
+            return -1;
+
+        for (int i = 0; kQwertyKeys[i] != '\0'; ++i)
+        {
+            if (static_cast<juce::juce_wchar>(kQwertyKeys[i]) == ch)
+                return i;
+        }
+        return -1;
+    }
+}
+
 LarasKeyboardComponent::LarasKeyboardComponent(juce::MidiKeyboardState& state)
     : keyboardState(state)
 {
@@ -123,6 +163,14 @@ bool LarasKeyboardComponent::keyPressed(const juce::KeyPress& key)
         return true;
     }
 
+    const int qwertyIdx = keyPressToSlotIndex(key);
+    if (qwertyIdx >= 0 && qwertyIdx < count)
+    {
+        triggerSlot(qwertyIdx);
+        releaseCurrentSlot();
+        return true;
+    }
+
     return false;
 }
 
@@ -164,6 +212,7 @@ void LarasKeyboardComponent::paint(juce::Graphics& g)
         const auto& slot = currentBank->slots[static_cast<size_t>(i)];
         const bool isPressed = (i == pressedSlotIndex);
         const bool hasSamples = !slot.variations.empty();
+        const juce::Colour keyAccent = usesLaras ? octaveAccentColour(slot.octave) : octave2;
 
         juce::Rectangle<float> cell(
             static_cast<float>(area.getX()) + static_cast<float>(i) * cellW + 1.5f,
@@ -171,42 +220,69 @@ void LarasKeyboardComponent::paint(juce::Graphics& g)
             cellW - 3.0f,
             static_cast<float>(area.getHeight()) - 4.0f);
 
-        g.setColour(isPressed ? accent
+        g.setColour(isPressed ? keyAccent
                               : (hasSamples ? knobBody : surfaceInner));
         g.fillRoundedRectangle(cell, 4.0f);
 
+        // Top color bar indicating octave (Oct 1 bronze, Oct 2 gold, Oct 3 bright amber)
+        if (!isPressed)
+        {
+            g.setColour(hasSamples ? keyAccent : keyAccent.withAlpha(0.45f));
+            g.fillRoundedRectangle(cell.withHeight(3.5f), 2.0f);
+        }
+
         const bool isSelected = (i == selectedSlotIndex);
-        g.setColour(isSelected ? (hasKeyboardFocus(true) ? focusRing : accent) : border);
+        g.setColour(isSelected ? (hasKeyboardFocus(true) ? focusRing : keyAccent) : border);
         g.drawRoundedRectangle(cell, 4.0f, isSelected ? 1.8f : 1.0f);
+
+        // Top-right QWERTY shortcut hint
+        if (i < 21)
+        {
+            g.setColour(isPressed ? textDark.withAlpha(0.75f) : textMuted.withAlpha(0.7f));
+            g.setFont(juce::FontOptions(8.5f));
+            g.drawText(juce::String::charToString(static_cast<juce::juce_wchar>(kQwertyKeys[i])),
+                       cell.reduced(3.0f, 4.0f).withHeight(12.0f).toNearestInt(),
+                       juce::Justification::centredRight);
+        }
 
         if (usesLaras)
         {
-            g.setColour(isPressed ? textDark : textMuted);
-            g.setFont(juce::FontOptions(10.0f));
+            // Octave tag (top-left)
+            g.setColour(isPressed ? textDark : keyAccent);
+            g.setFont(juce::FontOptions(9.0f, juce::Font::bold));
             g.drawText("O" + juce::String(slot.octave),
-                       cell.withHeight(16.0f).toNearestInt(),
-                       juce::Justification::centred);
+                       cell.reduced(3.0f, 4.0f).withHeight(12.0f).toNearestInt(),
+                       juce::Justification::centredLeft);
 
+            // Center Laras number
+            auto centerArea = cell.reduced(2.0f, 16.0f);
             g.setColour(isPressed ? textDark
                                   : (hasSamples ? textPrimary : textMuted));
-            g.setFont(juce::FontOptions(16.0f, juce::Font::bold));
-            g.drawText(slot.label, cell.toNearestInt(), juce::Justification::centred);
+            g.setFont(juce::FontOptions(15.5f, juce::Font::bold));
+            g.drawText(slot.label, centerArea.removeFromTop(centerArea.getHeight() * 0.62f).toNearestInt(),
+                       juce::Justification::centred);
+
+            // Traditional Javanese solfege name (Ji, Ro, Lu, Pat, Ma, Nem, Pi)
+            g.setColour(isPressed ? textDark.withAlpha(0.85f) : textMuted);
+            g.setFont(juce::FontOptions(9.5f));
+            g.drawText(larasDegreeToJavanese(slot.label), centerArea.toNearestInt(),
+                       juce::Justification::centred);
         }
         else
         {
             g.setColour(isPressed ? textDark
                                   : (hasSamples ? textPrimary : textMuted));
             g.setFont(juce::FontOptions(11.5f, juce::Font::bold));
-            g.drawFittedText(slot.label, cell.reduced(4.0f).toNearestInt(),
+            g.drawFittedText(slot.label, cell.reduced(4.0f, 14.0f).toNearestInt(),
                              juce::Justification::centred, 2);
         }
 
         if (hasSamples)
         {
-            g.setColour(isPressed ? textDark : accent);
-            g.setFont(juce::FontOptions(9.5f, juce::Font::bold));
+            g.setColour(isPressed ? textDark : keyAccent);
+            g.setFont(juce::FontOptions(9.0f, juce::Font::bold));
             g.drawText(juce::String(slot.variations.size()) + "v",
-                       cell.removeFromBottom(15.0f).toNearestInt(),
+                       cell.removeFromBottom(14.0f).toNearestInt(),
                        juce::Justification::centred);
         }
     }

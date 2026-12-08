@@ -25,4 +25,9 @@ namespace SadalarasPalette
     inline const juce::Colour woodLight    { 0xff9e6b43 };
     inline const juce::Colour woodDark     { 0xff5e3a21 };
     inline const juce::Colour bamboo       { 0xffc7a96b };
+
+    // Octave visual color accents (Octave 1 Low -> Octave 2 Mid -> Octave 3 High)
+    inline const juce::Colour octave1      { 0xffc26d3a }; // Deep bronze
+    inline const juce::Colour octave2      { 0xffe59a3c }; // Gamelan gold
+    inline const juce::Colour octave3      { 0xfff3cf7a }; // Bright amber
 }

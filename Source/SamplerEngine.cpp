@@ -57,7 +57,8 @@ void SadalarasSamplerEngine::updateParameters(float attack, float decay,
     finePitchCentsTarget = static_cast<double>(finePitchCents);
     ombakCentsTarget = static_cast<double>(juce::jlimit(0.0f, 25.0f, ombakCents));
 
-    const double totalCents = finePitchCentsTarget + pitchBendCents;
+    const double totalCents = finePitchCentsTarget + pitchBendCents
+                            + (virtualPitchBendNorm.load() * 200.0);
     pitchRatioSmoothed.setTargetValue(std::pow(2.0, totalCents / 1200.0));
 
     const double halfOmbakRatio = std::pow(2.0, (ombakCentsTarget * 0.5) / 1200.0) - 1.0;
@@ -84,6 +85,11 @@ void SadalarasSamplerEngine::queuePreviewVariation(int midiNote, int variationIn
 {
     pendingPreviewVariation.store(variationIndex);
     pendingPreviewNote.store(midiNote);
+}
+
+void SadalarasSamplerEngine::setVirtualPitchBend(double normalizedMinusOneToOne)
+{
+    virtualPitchBendNorm.store(juce::jlimit(-1.0, 1.0, normalizedMinusOneToOne));
 }
 
 void SadalarasSamplerEngine::allNotesOff()
@@ -180,7 +186,9 @@ void SadalarasSamplerEngine::handleMidiMessage(const juce::MidiMessage& msg)
         // Smooth +/- 200 cents (2 semitones) expressive pitch bend
         const double norm = (static_cast<double>(msg.getPitchWheelValue()) - 8192.0) / 8192.0;
         pitchBendCents = norm * 200.0;
-        pitchRatioSmoothed.setTargetValue(std::pow(2.0, (finePitchCentsTarget + pitchBendCents) / 1200.0));
+        const double totalCents = finePitchCentsTarget + pitchBendCents
+                                + (virtualPitchBendNorm.load() * 200.0);
+        pitchRatioSmoothed.setTargetValue(std::pow(2.0, totalCents / 1200.0));
     }
     else if (msg.isAllNotesOff() || msg.isAllSoundOff())
         allNotesOff();

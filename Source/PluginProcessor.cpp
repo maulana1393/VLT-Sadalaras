@@ -149,6 +149,12 @@ VLTSadalarasAudioProcessor::createParameterLayout()
         juce::AudioParameterFloatAttributes().withLabel("ct")));
 
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { "toneColor", 1 },
+        "Warna Nada",
+        juce::NormalisableRange<float>(-1.0f, 1.0f, 0.01f),
+        0.0f));
+
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID { "reverbRoom", 1 },
         "Reverb Room",
         juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
@@ -297,17 +303,27 @@ int VLTSadalarasAudioProcessor::getManualVariationForNote(int midiNote) const
     return samplerEngine.getManualVariationForNote(midiNote);
 }
 
+void VLTSadalarasAudioProcessor::setVirtualPitchBend(double normalizedMinusOneToOne)
+{
+    samplerEngine.setVirtualPitchBend(normalizedMinusOneToOne);
+}
+
 void VLTSadalarasAudioProcessor::prepareToPlay(double sampleRate, int)
 {
     const juce::ScopedLock lock(bankLock);
-    samplerEngine.prepareToPlay(sampleRate);
+    currentSampleRate = sampleRate > 0.0 ? sampleRate : 44100.0;
+    samplerEngine.prepareToPlay(currentSampleRate);
     if (activeBank != nullptr)
         samplerEngine.setBank(activeBank);
 
-    reverb.setSampleRate(sampleRate);
+    toneFilterL.reset();
+    toneFilterR.reset();
+    lastToneColor = -999.0f;
+
+    reverb.setSampleRate(currentSampleRate);
     reverb.reset();
 
-    gainSmoothed.reset(sampleRate, 0.02);
+    gainSmoothed.reset(currentSampleRate, 0.02);
     gainSmoothed.setCurrentAndTargetValue(apvts.getRawParameterValue("gain")->load());
 }
 
@@ -341,6 +357,7 @@ void VLTSadalarasAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     const float gain       = apvts.getRawParameterValue("gain")->load();
     const float pitchCents = apvts.getRawParameterValue("pitchCents")->load();
     const float ombakCents = apvts.getRawParameterValue("ombakCents")->load();
+    const float toneColor  = apvts.getRawParameterValue("toneColor")->load();
     const float reverbRoom = apvts.getRawParameterValue("reverbRoom")->load();
     const float reverbMix  = apvts.getRawParameterValue("reverbMix")->load();
     const bool pitet       = apvts.getRawParameterValue("pitetMode")->load() > 0.5f;
@@ -356,6 +373,31 @@ void VLTSadalarasAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
         samplerEngine.updateParameters(attack, decay, sustain, release,
                                        varMode, pitet, velLayer, pitchCents, ombakCents);
         samplerEngine.renderBlock(buffer, midiMessages);
+    }
+
+    // Tone Color (Warna Nada): warm dark shelf (-1..0) to bright metallic shelf (0..+1); bypassed at 0.
+    if (std::abs(toneColor) > 0.015f)
+    {
+        if (std::abs(toneColor - lastToneColor) > 0.005f)
+        {
+            const double shelfFreq = toneColor < 0.0f ? 2100.0 : 2800.0;
+            const float gainDb = toneColor < 0.0f ? (toneColor * 9.0f) : (toneColor * 7.0f);
+            const auto coeffs = juce::IIRCoefficients::makeHighShelf(
+                currentSampleRate, shelfFreq, 0.707, juce::Decibels::decibelsToGain(gainDb));
+            toneFilterL.setCoefficients(coeffs);
+            toneFilterR.setCoefficients(coeffs);
+            lastToneColor = toneColor;
+        }
+
+        if (buffer.getNumChannels() >= 2)
+        {
+            toneFilterL.processSamples(buffer.getWritePointer(0), buffer.getNumSamples());
+            toneFilterR.processSamples(buffer.getWritePointer(1), buffer.getNumSamples());
+        }
+        else if (buffer.getNumChannels() == 1)
+        {
+            toneFilterL.processSamples(buffer.getWritePointer(0), buffer.getNumSamples());
+        }
     }
 
     if (reverbMix > 0.001f)

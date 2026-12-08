@@ -64,6 +64,7 @@ public:
     float getOutputLevelR() const noexcept { return outputLevelR.load(); }
     void selectAndPreviewVariation(int midiNote, int variationIndex);
     int getManualVariationForNote(int midiNote) const;
+    void setVirtualPitchBend(double normalizedMinusOneToOne);
 
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
@@ -76,6 +77,10 @@ private:
     juce::MidiKeyboardState keyboardState;
     SampleBankLoader bankLoader;
     SadalarasSamplerEngine samplerEngine;
+    juce::IIRFilter toneFilterL;
+    juce::IIRFilter toneFilterR;
+    double currentSampleRate = 44100.0;
+    float lastToneColor = 0.0f;
     juce::Reverb reverb;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> gainSmoothed;
 

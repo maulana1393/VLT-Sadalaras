@@ -22,6 +22,7 @@ public:
     void setManualVariationForNote(int midiNote, int variationIndex);
     int getManualVariationForNote(int midiNote) const;
     void queuePreviewVariation(int midiNote, int variationIndex);
+    void setVirtualPitchBend(double normalizedMinusOneToOne);
 
     void renderBlock(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midiMessages);
     void allNotesOff();
@@ -64,6 +65,7 @@ private:
 
     double finePitchCentsTarget = 0.0;
     double pitchBendCents = 0.0; // +/- 200 ct from MIDI pitch wheel
+    std::atomic<double> virtualPitchBendNorm { 0.0 }; // +/- 1.0 from on-screen Pitch Wheel
     double ombakCentsTarget = 0.0;
     juce::SmoothedValue<double, juce::ValueSmoothingTypes::Multiplicative> pitchRatioSmoothed;
     juce::SmoothedValue<double, juce::ValueSmoothingTypes::Linear> ombakRatioOffsetSmoothed;

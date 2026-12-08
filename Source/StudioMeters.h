@@ -242,3 +242,77 @@ private:
     std::shared_ptr<SampleVariation> currentVariation;
     std::vector<float> peaks;
 };
+
+class PitchWheelComponent final : public juce::Component,
+                                  public juce::SettableTooltipClient
+{
+public:
+    std::function<void(double normalizedMinusOneToOne)> onPitchBendChanged;
+
+    void paint(juce::Graphics& g) override
+    {
+        using namespace SadalarasPalette;
+        auto bounds = getLocalBounds().toFloat();
+
+        g.setColour(surface);
+        g.fillRoundedRectangle(bounds, 6.0f);
+        g.setColour(border);
+        g.drawRoundedRectangle(bounds, 6.0f, 1.0f);
+
+        auto inner = bounds.reduced(5.0f, 4.0f);
+        auto labelArea = inner.removeFromBottom(14.0f);
+        inner.removeFromBottom(2.0f);
+
+        // Wheel recessed track
+        g.setColour(background);
+        g.fillRoundedRectangle(inner, 4.0f);
+        g.setColour(border);
+        g.drawRoundedRectangle(inner, 4.0f, 1.0f);
+
+        // Center zero notch
+        const float midY = inner.getCentreY();
+        g.setColour(textMuted.withAlpha(0.55f));
+        g.drawHorizontalLine(static_cast<int>(midY), inner.getX() + 3.0f, inner.getRight() - 3.0f);
+
+        // Thumb indicator (value +1 at top, -1 at bottom)
+        const float travel = (inner.getHeight() - 16.0f) * 0.5f;
+        const float thumbY = midY - static_cast<float>(value) * travel;
+        juce::Rectangle<float> thumb(inner.getX() + 3.0f, thumbY - 6.0f,
+                                     inner.getWidth() - 6.0f, 12.0f);
+
+        g.setColour(std::abs(value) > 0.02 ? accent : knobBody.brighter(0.2f));
+        g.fillRoundedRectangle(thumb, 3.0f);
+        g.setColour(textPrimary);
+        g.drawHorizontalLine(static_cast<int>(thumb.getCentreY()), thumb.getX() + 3.0f, thumb.getRight() - 3.0f);
+
+        g.setColour(textMuted);
+        g.setFont(juce::FontOptions(8.5f, juce::Font::bold));
+        g.drawText("BEND", labelArea.toNearestInt(), juce::Justification::centred);
+    }
+
+    void mouseDown(const juce::MouseEvent& e) override { updateFromY(e.position.y); }
+    void mouseDrag(const juce::MouseEvent& e) override { updateFromY(e.position.y); }
+
+    void mouseUp(const juce::MouseEvent&) override
+    {
+        // Spring-return to center (0 ct) on release
+        value = 0.0;
+        if (onPitchBendChanged != nullptr)
+            onPitchBendChanged(0.0);
+        repaint();
+    }
+
+private:
+    void updateFromY(float y)
+    {
+        auto inner = getLocalBounds().toFloat().reduced(5.0f, 4.0f);
+        inner.removeFromBottom(16.0f);
+        const float norm = 1.0f - 2.0f * ((y - inner.getY()) / juce::jmax(1.0f, inner.getHeight()));
+        value = juce::jlimit(-1.0, 1.0, static_cast<double>(norm));
+        if (onPitchBendChanged != nullptr)
+            onPitchBendChanged(value);
+        repaint();
+    }
+
+    double value = 0.0;
+};

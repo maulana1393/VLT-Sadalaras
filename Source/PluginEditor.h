@@ -67,6 +67,7 @@ private:
     StereoLevelMeter stereoMeter;
     AdsrCurveDisplay adsrCurve;
     VariationPanel variationPanel;
+    PitchWheelComponent pitchWheel;
     LarasKeyboardComponent larasKeyboard;
     int lastObservedMidiNote = -1;
     int displayedVoices = 0;
@@ -82,6 +83,7 @@ private:
 
     juce::Slider pitchSlider;
     juce::Slider ombakSlider;
+    juce::Slider toneSlider;
     juce::Slider reverbRoomSlider;
     juce::Slider reverbMixSlider;
     juce::Slider gainSlider;
@@ -92,6 +94,7 @@ private:
 
     juce::Label pitchLabel;
     juce::Label ombakLabel;
+    juce::Label toneLabel;
     juce::Label reverbRoomLabel;
     juce::Label reverbMixLabel;
     juce::Label gainLabel;
@@ -103,6 +106,7 @@ private:
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
     std::unique_ptr<SliderAttachment> pitchAttachment;
     std::unique_ptr<SliderAttachment> ombakAttachment;
+    std::unique_ptr<SliderAttachment> toneAttachment;
     std::unique_ptr<SliderAttachment> reverbRoomAttachment;
     std::unique_ptr<SliderAttachment> reverbMixAttachment;
     std::unique_ptr<SliderAttachment> gainAttachment;
