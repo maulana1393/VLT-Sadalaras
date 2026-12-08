@@ -95,6 +95,16 @@ std::shared_ptr<LoadedInstrumentBank> SampleBankLoader::loadBank(const juce::Fil
                                           .getChildFile(info.folderName);
         if (hasAnyWavRecursive(commonDir))
             samplesDir = commonDir;
+        else if (instrument == InstrumentId::Kethuk)
+        {
+            // Backward compatibility for earlier "kethuk" folders
+            juce::File legacyLaras = libraryRoot.getChildFile("Samples").getChildFile(larasDirName).getChildFile("kethuk");
+            juce::File legacyCommon = libraryRoot.getChildFile("Samples").getChildFile("common").getChildFile("kethuk");
+            if (hasAnyWavRecursive(legacyLaras))
+                samplesDir = legacyLaras;
+            else if (hasAnyWavRecursive(legacyCommon))
+                samplesDir = legacyCommon;
+        }
     }
 
     if (info.usesLarasScale)
@@ -269,7 +279,7 @@ std::shared_ptr<LoadedInstrumentBank> SampleBankLoader::loadBank(const juce::Fil
                 case InstrumentId::Kendang:  defaults = { "Dung", "Tak", "Dang", "Tong", "Ket", "Dlang" }; break;
                 case InstrumentId::Ketipung: defaults = { "Dung", "Tak", "Tong", "Plak" }; break;
                 case InstrumentId::Gong:     defaults = { "Gong Ageng", "Gong Suwukan", "Kempul" }; break;
-                case InstrumentId::Kethuk:   defaults = { "Kethuk", "Kempyang" }; break;
+                case InstrumentId::Kethuk:   defaults = { "Kenong 1", "Kenong 2", "Kethuk" }; break;
                 case InstrumentId::Senggak:  defaults = { "Senggak 1", "Senggak 2", "Senggak 3", "Senggak 4" }; break;
                 default: break;
             }
@@ -314,7 +324,7 @@ juce::File SampleBankLoader::findInstrumentImage(const juce::File& libraryRoot,
     juce::StringArray aliases;
     aliases.add(target);
     if (instrument == InstrumentId::Kethuk)
-        aliases.add("kenong");
+        aliases.add("kethuk");
 
     for (const auto& f : allImages)
     {

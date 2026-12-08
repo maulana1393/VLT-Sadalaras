@@ -14,8 +14,29 @@ VLTSadalarasAudioProcessor::VLTSadalarasAudioProcessor()
 
 juce::File VLTSadalarasAudioProcessor::detectDefaultLibraryRoot()
 {
+    const juce::File exeFile = juce::File::getSpecialLocation(juce::File::currentExecutableFile);
+
+   #if JUCE_MAC
+    // 1. Self-contained macOS .app / plugin bundle Resources folder
+    const juce::File bundleResources = exeFile.getParentDirectory().getSiblingFile("Resources");
+    if (bundleResources.getChildFile("Samples").isDirectory()
+        || bundleResources.getChildFile("Assets").isDirectory())
+    {
+        return bundleResources;
+    }
+
+    // 2. Standard macOS user library location installed by Install_Plugins_macOS.command
+    const juce::File macDocsLib = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
+                                      .getChildFile("VLT Sadalaras");
+    if (macDocsLib.getChildFile("Samples").isDirectory()
+        || macDocsLib.getChildFile("Assets").isDirectory())
+    {
+        return macDocsLib;
+    }
+   #endif
+
     // Search upward from executable/plugin location for a folder containing "Samples".
-    juce::File dir = juce::File::getSpecialLocation(juce::File::currentExecutableFile).getParentDirectory();
+    juce::File dir = exeFile.getParentDirectory();
     for (int depth = 0; depth < 6; ++depth)
     {
         if (dir.getChildFile("Samples").isDirectory())
@@ -98,6 +119,13 @@ VLTSadalarasAudioProcessor::createParameterLayout()
         juce::ParameterID { "pitchCents", 1 },
         "Fine Pitch",
         juce::NormalisableRange<float>(-100.0f, 100.0f, 1.0f),
+        0.0f,
+        juce::AudioParameterFloatAttributes().withLabel("ct")));
+
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { "ombakCents", 1 },
+        "Ombak Detune",
+        juce::NormalisableRange<float>(0.0f, 25.0f, 0.5f),
         0.0f,
         juce::AudioParameterFloatAttributes().withLabel("ct")));
 
@@ -229,6 +257,16 @@ int VLTSadalarasAudioProcessor::getLastTriggeredVariationIndex() const
     return samplerEngine.getLastTriggeredVariationIndex();
 }
 
+int VLTSadalarasAudioProcessor::getActiveVoiceCount() const
+{
+    return samplerEngine.getActiveVoiceCount();
+}
+
+std::shared_ptr<SampleVariation> VLTSadalarasAudioProcessor::getLastTriggeredVariation() const
+{
+    return samplerEngine.getLastTriggeredVariation();
+}
+
 void VLTSadalarasAudioProcessor::selectAndPreviewVariation(int midiNote, int variationIndex)
 {
     samplerEngine.setManualVariationForNote(midiNote, variationIndex);
@@ -283,6 +321,7 @@ void VLTSadalarasAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     const float release    = apvts.getRawParameterValue("release")->load();
     const float gain       = apvts.getRawParameterValue("gain")->load();
     const float pitchCents = apvts.getRawParameterValue("pitchCents")->load();
+    const float ombakCents = apvts.getRawParameterValue("ombakCents")->load();
     const float reverbRoom = apvts.getRawParameterValue("reverbRoom")->load();
     const float reverbMix  = apvts.getRawParameterValue("reverbMix")->load();
     const bool pitet       = apvts.getRawParameterValue("pitetMode")->load() > 0.5f;
@@ -295,7 +334,8 @@ void VLTSadalarasAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     const juce::ScopedTryLock tryLock(bankLock);
     if (tryLock.isLocked())
     {
-        samplerEngine.updateParameters(attack, decay, sustain, release, varMode, pitet, velLayer, pitchCents);
+        samplerEngine.updateParameters(attack, decay, sustain, release,
+                                       varMode, pitet, velLayer, pitchCents, ombakCents);
         samplerEngine.renderBlock(buffer, midiMessages);
     }
 
@@ -318,6 +358,19 @@ void VLTSadalarasAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
 
     gainSmoothed.setTargetValue(gain);
     gainSmoothed.applyGain(buffer, buffer.getNumSamples());
+
+    const int n = buffer.getNumSamples();
+    if (buffer.getNumChannels() >= 2)
+    {
+        outputLevelL.store(buffer.getMagnitude(0, 0, n));
+        outputLevelR.store(buffer.getMagnitude(1, 0, n));
+    }
+    else if (buffer.getNumChannels() == 1)
+    {
+        const float mag = buffer.getMagnitude(0, 0, n);
+        outputLevelL.store(mag);
+        outputLevelR.store(mag);
+    }
 }
 
 juce::AudioProcessorEditor* VLTSadalarasAudioProcessor::createEditor()

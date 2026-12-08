@@ -5,8 +5,13 @@
 void SadalarasSamplerEngine::prepareToPlay(double sampleRate)
 {
     hostSampleRate = sampleRate > 0.0 ? sampleRate : 44100.0;
-    // Natural ~18 ms pitet/mute damping ramp to avoid clicks.
     pitetDecayPerSample = static_cast<float>(1.0 / juce::jmax(1.0, hostSampleRate * 0.018));
+
+    pitchRatioSmoothed.reset(hostSampleRate, 0.015);
+    pitchRatioSmoothed.setCurrentAndTargetValue(1.0);
+    ombakRatioOffsetSmoothed.reset(hostSampleRate, 0.020);
+    ombakRatioOffsetSmoothed.setCurrentAndTargetValue(0.0);
+    pitchBendCents = 0.0;
 
     for (auto& voice : voices)
     {
@@ -16,6 +21,7 @@ void SadalarasSamplerEngine::prepareToPlay(double sampleRate)
         voice.pitetGain = 1.0f;
         voice.variation.reset();
     }
+    activeVoiceCount.store(0);
 }
 
 void SadalarasSamplerEngine::setBank(std::shared_ptr<LoadedInstrumentBank> newBank)
@@ -27,6 +33,10 @@ void SadalarasSamplerEngine::setBank(std::shared_ptr<LoadedInstrumentBank> newBa
         v.store(0);
     lastTriggeredMidiNote.store(-1);
     lastTriggeredVariationIndex.store(-1);
+    {
+        const juce::SpinLock::ScopedLockType lock(infoLock);
+        lastTriggeredVariation.reset();
+    }
 }
 
 void SadalarasSamplerEngine::updateParameters(float attack, float decay,
@@ -34,7 +44,8 @@ void SadalarasSamplerEngine::updateParameters(float attack, float decay,
                                               VariationMode mode,
                                               bool pitetEnabled,
                                               bool velocityLayeringEnabled,
-                                              float finePitchCents)
+                                              float finePitchCents,
+                                              float ombakCents)
 {
     adsrParams.attack = attack;
     adsrParams.decay = decay;
@@ -43,7 +54,14 @@ void SadalarasSamplerEngine::updateParameters(float attack, float decay,
     variationMode = mode;
     pitetMode = pitetEnabled;
     velocityLayering = velocityLayeringEnabled;
-    pitchMultiplier = std::pow(2.0, static_cast<double>(finePitchCents) / 1200.0);
+    finePitchCentsTarget = static_cast<double>(finePitchCents);
+    ombakCentsTarget = static_cast<double>(juce::jlimit(0.0f, 25.0f, ombakCents));
+
+    const double totalCents = finePitchCentsTarget + pitchBendCents;
+    pitchRatioSmoothed.setTargetValue(std::pow(2.0, totalCents / 1200.0));
+
+    const double halfOmbakRatio = std::pow(2.0, (ombakCentsTarget * 0.5) / 1200.0) - 1.0;
+    ombakRatioOffsetSmoothed.setTargetValue(halfOmbakRatio);
 
     for (auto& voice : voices)
         voice.adsr.setParameters(adsrParams);
@@ -78,6 +96,7 @@ void SadalarasSamplerEngine::allNotesOff()
         voice.adsr.reset();
         voice.variation.reset();
     }
+    activeVoiceCount.store(0);
 }
 
 void SadalarasSamplerEngine::dampActiveVoicesForPitet()
@@ -116,12 +135,53 @@ juce::String SadalarasSamplerEngine::getLastTriggeredInfo() const
     return lastTriggeredInfo;
 }
 
+std::shared_ptr<SampleVariation> SadalarasSamplerEngine::getLastTriggeredVariation() const
+{
+    const juce::SpinLock::ScopedLockType lock(infoLock);
+    return lastTriggeredVariation;
+}
+
+float SadalarasSamplerEngine::readHermiteSample(const juce::AudioBuffer<float>& buf,
+                                                int channel, double pos) noexcept
+{
+    const int len = buf.getNumSamples();
+    const int i1 = static_cast<int>(pos);
+    if (i1 < 0 || i1 >= len)
+        return 0.0f;
+
+    const float* data = buf.getReadPointer(channel);
+    const int i0 = juce::jmax(0, i1 - 1);
+    const int i2 = juce::jmin(len - 1, i1 + 1);
+    const int i3 = juce::jmin(len - 1, i1 + 2);
+
+    const float y0 = data[i0];
+    const float y1 = data[i1];
+    const float y2 = data[i2];
+    const float y3 = data[i3];
+    const float t = static_cast<float>(pos - static_cast<double>(i1));
+
+    // 4-point, 3rd-order Hermite (Catmull-Rom) interpolation
+    const float c0 = y1;
+    const float c1 = 0.5f * (y2 - y0);
+    const float c2 = y0 - 2.5f * y1 + 2.0f * y2 - 0.5f * y3;
+    const float c3 = 0.5f * (y3 - y0) + 1.5f * (y1 - y2);
+
+    return ((c3 * t + c2) * t + c1) * t + c0;
+}
+
 void SadalarasSamplerEngine::handleMidiMessage(const juce::MidiMessage& msg)
 {
     if (msg.isNoteOn())
         startVoice(msg.getNoteNumber(), msg.getFloatVelocity(), -1);
     else if (msg.isNoteOff())
         stopVoice(msg.getNoteNumber());
+    else if (msg.isPitchWheel())
+    {
+        // Smooth +/- 200 cents (2 semitones) expressive pitch bend
+        const double norm = (static_cast<double>(msg.getPitchWheelValue()) - 8192.0) / 8192.0;
+        pitchBendCents = norm * 200.0;
+        pitchRatioSmoothed.setTargetValue(std::pow(2.0, (finePitchCentsTarget + pitchBendCents) / 1200.0));
+    }
     else if (msg.isAllNotesOff() || msg.isAllSoundOff())
         allNotesOff();
 }
@@ -143,6 +203,7 @@ void SadalarasSamplerEngine::startVoice(int midiNote, float velocity, int forced
         lastTriggeredVariationIndex.store(-1);
         const juce::SpinLock::ScopedLockType lock(infoLock);
         lastTriggeredInfo = slot.label + " (belum ada variasi .wav di folder " + slot.keyId + "/)";
+        lastTriggeredVariation.reset();
         return;
     }
 
@@ -155,7 +216,6 @@ void SadalarasSamplerEngine::startVoice(int midiNote, float velocity, int forced
     }
     else
     {
-        // Build candidate list filtered by velocity layer if enabled and velocity-tagged files exist.
         std::vector<int> candidates;
         if (velocityLayering)
         {
@@ -171,7 +231,6 @@ void SadalarasSamplerEngine::startVoice(int midiNote, float velocity, int forced
                 }
             }
 
-            // If tagged files exist but this specific layer is empty, fall back to nearest layer.
             if (hasAnyTagged && candidates.empty())
             {
                 int bestDist = 99;
@@ -255,7 +314,8 @@ void SadalarasSamplerEngine::startVoice(int midiNote, float velocity, int forced
     target->pitetGain = 1.0f;
     target->midiNote = midiNote;
     target->velocity = juce::jlimit(0.08f, 1.0f, velocity);
-    target->readPosition = 0.0;
+    target->readPosLeft = 0.0;
+    target->readPosRight = 0.0;
     target->sampleRateRatio = chosen->sampleRate / hostSampleRate;
     target->variation = chosen;
     target->adsr.setSampleRate(hostSampleRate);
@@ -269,6 +329,7 @@ void SadalarasSamplerEngine::startVoice(int midiNote, float velocity, int forced
         const juce::SpinLock::ScopedLockType lock(infoLock);
         lastTriggeredInfo = slot.label + "  V" + juce::String(varIdx + 1) + velSuffix
                           + "  [" + chosen->fileName + "]";
+        lastTriggeredVariation = chosen;
     }
 }
 
@@ -311,6 +372,10 @@ void SadalarasSamplerEngine::renderBlock(juce::AudioBuffer<float>& buffer,
 
         for (int s = currentSample; s < nextEventSample; ++s)
         {
+            const double pitchRatio = pitchRatioSmoothed.getNextValue();
+            const double ombakOffset = ombakRatioOffsetSmoothed.getNextValue();
+            const bool ombakActive = (ombakOffset > 0.00001);
+
             for (auto& voice : voices)
             {
                 if (!voice.active || voice.variation == nullptr)
@@ -318,9 +383,9 @@ void SadalarasSamplerEngine::renderBlock(juce::AudioBuffer<float>& buffer,
 
                 const auto& src = voice.variation->buffer;
                 const int srcLen = src.getNumSamples();
-                const int idx0 = static_cast<int>(voice.readPosition);
 
-                if (idx0 >= srcLen - 1)
+                if (voice.readPosLeft >= static_cast<double>(srcLen - 1)
+                    && voice.readPosRight >= static_cast<double>(srcLen - 1))
                 {
                     voice.active = false;
                     voice.variation.reset();
@@ -339,21 +404,34 @@ void SadalarasSamplerEngine::renderBlock(juce::AudioBuffer<float>& buffer,
                     }
                 }
 
-                const float frac = static_cast<float>(voice.readPosition - static_cast<double>(idx0));
                 const float env = voice.adsr.getNextSample();
                 const float gain = voice.velocity * env * voice.pitetGain;
                 const int srcChannels = src.getNumChannels();
 
-                for (int ch = 0; ch < numOutChannels; ++ch)
+                const double baseStep = voice.sampleRateRatio * pitchRatio;
+                const double stepL = ombakActive ? baseStep * (1.0 - ombakOffset) : baseStep;
+                const double stepR = ombakActive ? baseStep * (1.0 + ombakOffset) : baseStep;
+
+                if (numOutChannels >= 2)
                 {
-                    const int srcCh = juce::jmin(ch, srcChannels - 1);
-                    const float y0 = src.getSample(srcCh, idx0);
-                    const float y1 = src.getSample(srcCh, idx0 + 1);
-                    const float sample = (y0 + frac * (y1 - y0)) * gain;
-                    buffer.addSample(ch, s, sample);
+                    const int chL = 0;
+                    const int chR = juce::jmin(1, srcChannels - 1);
+                    const float sampleL = readHermiteSample(src, chL, voice.readPosLeft) * gain;
+                    const float sampleR = readHermiteSample(src, chR, ombakActive ? voice.readPosRight : voice.readPosLeft) * gain;
+                    buffer.addSample(0, s, sampleL);
+                    buffer.addSample(1, s, sampleR);
+                }
+                else if (numOutChannels == 1)
+                {
+                    const float sampleL = readHermiteSample(src, 0, voice.readPosLeft) * gain;
+                    const float sampleM = ombakActive
+                        ? 0.5f * (sampleL + readHermiteSample(src, 0, voice.readPosRight) * gain)
+                        : sampleL;
+                    buffer.addSample(0, s, sampleM);
                 }
 
-                voice.readPosition += voice.sampleRateRatio * pitchMultiplier;
+                voice.readPosLeft += stepL;
+                voice.readPosRight += stepR;
 
                 if (!voice.adsr.isActive())
                 {
@@ -365,4 +443,12 @@ void SadalarasSamplerEngine::renderBlock(juce::AudioBuffer<float>& buffer,
 
         currentSample = nextEventSample;
     }
+
+    int running = 0;
+    for (const auto& voice : voices)
+    {
+        if (voice.active)
+            ++running;
+    }
+    activeVoiceCount.store(running);
 }

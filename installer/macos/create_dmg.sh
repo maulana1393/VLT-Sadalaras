@@ -16,6 +16,15 @@ cp -R "$ARTEFACTS_DIR/Standalone/VLT Sadalaras.app" "$STAGE_DIR/"
 cp -R "$ARTEFACTS_DIR/VST3/VLT Sadalaras.vst3" "$STAGE_DIR/"
 cp -R "$ARTEFACTS_DIR/AU/VLT Sadalaras.component" "$STAGE_DIR/"
 
+# Embed Samples, Assets, and Presets inside Standalone .app/Contents/Resources
+# so macOS users can drag VLT Sadalaras.app directly to /Applications and play immediately.
+APP_RES="$STAGE_DIR/VLT Sadalaras.app/Contents/Resources"
+mkdir -p "$APP_RES"
+cp -R "$ROOT_DIR/Samples" "$APP_RES/"
+cp -R "$ROOT_DIR/Assets" "$APP_RES/"
+cp -R "$ROOT_DIR/Presets" "$APP_RES/"
+
+# Also include top-level Samples/Assets/Presets for VST3 & AU via Install_Plugins_macOS.command
 cp -R "$ROOT_DIR/Samples" "$STAGE_DIR/"
 cp -R "$ROOT_DIR/Assets" "$STAGE_DIR/"
 cp -R "$ROOT_DIR/Presets" "$STAGE_DIR/"
@@ -24,6 +33,12 @@ cp "$ROOT_DIR/README.md" "$STAGE_DIR/"
 cp "$ROOT_DIR/installer/macos/Install_Plugins_macOS.command" "$STAGE_DIR/"
 chmod +x "$STAGE_DIR/Install_Plugins_macOS.command"
 ln -s /Applications "$STAGE_DIR/Applications"
+
+# Ad-hoc code sign all bundles so Apple Silicon (M1/M2/M3/M4) accepts the Universal Binary cleanly.
+echo "Applying ad-hoc codesign for Apple Silicon & Intel..."
+codesign --force --deep --sign - "$STAGE_DIR/VLT Sadalaras.app"
+codesign --force --deep --sign - "$STAGE_DIR/VLT Sadalaras.vst3"
+codesign --force --deep --sign - "$STAGE_DIR/VLT Sadalaras.component"
 
 rm -f "$DIST_DIR/$DMG_NAME"
 hdiutil create \

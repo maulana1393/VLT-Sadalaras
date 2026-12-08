@@ -65,7 +65,7 @@ namespace InstrumentModel
             { InstrumentId::Kendang,  "Kendang",  "kendang",  "Perkusi Kulit",     false },
             { InstrumentId::Slompret, "Slompret", "slompret", "Tiup Melodis",      true  },
             { InstrumentId::Gong,     "Gong",     "gong",     "Kolotomis",         false },
-            { InstrumentId::Kethuk,   "Kethuk",   "kethuk",   "Kolotomis",         false },
+            { InstrumentId::Kethuk,   "Kenong",   "kenong",   "Kolotomis",         false },
             { InstrumentId::Angklung, "Angklung", "angklung", "Bambu Melodis",     true  },
             { InstrumentId::Bonang,   "Bonang",   "bonang",   "Pencon Melodis",    true  },
             { InstrumentId::Ketipung, "Ketipung", "ketipung", "Perkusi Kulit",     false },

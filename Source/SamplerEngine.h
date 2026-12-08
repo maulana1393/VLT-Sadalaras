@@ -17,7 +17,7 @@ public:
     void setBank(std::shared_ptr<LoadedInstrumentBank> newBank);
     void updateParameters(float attack, float decay, float sustain, float release,
                           VariationMode mode, bool pitetEnabled, bool velocityLayeringEnabled,
-                          float finePitchCents);
+                          float finePitchCents, float ombakCents);
 
     void setManualVariationForNote(int midiNote, int variationIndex);
     int getManualVariationForNote(int midiNote) const;
@@ -29,6 +29,8 @@ public:
     juce::String getLastTriggeredInfo() const;
     int getLastTriggeredMidiNote() const noexcept { return lastTriggeredMidiNote.load(); }
     int getLastTriggeredVariationIndex() const noexcept { return lastTriggeredVariationIndex.load(); }
+    int getActiveVoiceCount() const noexcept { return activeVoiceCount.load(); }
+    std::shared_ptr<SampleVariation> getLastTriggeredVariation() const;
 
 private:
     struct Voice
@@ -38,12 +40,14 @@ private:
         float pitetGain = 1.0f;
         int midiNote = -1;
         float velocity = 1.0f;
-        double readPosition = 0.0;
-        double sampleRateRatio = 1.0; // Only compensates WAV vs host sample rate; never 12-TET pitch-shifted.
+        double readPosLeft = 0.0;
+        double readPosRight = 0.0;
+        double sampleRateRatio = 1.0; // Compensates WAV vs host sample rate; never 12-TET pitch-shifted.
         std::shared_ptr<SampleVariation> variation;
         juce::ADSR adsr;
     };
 
+    static float readHermiteSample(const juce::AudioBuffer<float>& buf, int channel, double pos) noexcept;
     void handleMidiMessage(const juce::MidiMessage& msg);
     void startVoice(int midiNote, float velocity, int forcedVariationIndex = -1);
     void stopVoice(int midiNote);
@@ -57,7 +61,12 @@ private:
     VariationMode variationMode = VariationMode::RoundRobin;
     bool pitetMode = false;
     bool velocityLayering = true;
-    double pitchMultiplier = 1.0;
+
+    double finePitchCentsTarget = 0.0;
+    double pitchBendCents = 0.0; // +/- 200 ct from MIDI pitch wheel
+    double ombakCentsTarget = 0.0;
+    juce::SmoothedValue<double, juce::ValueSmoothingTypes::Multiplicative> pitchRatioSmoothed;
+    juce::SmoothedValue<double, juce::ValueSmoothingTypes::Linear> ombakRatioOffsetSmoothed;
 
     std::shared_ptr<LoadedInstrumentBank> activeBank;
     std::array<Voice, kMaxVoices> voices;
@@ -70,6 +79,8 @@ private:
 
     mutable juce::SpinLock infoLock;
     juce::String lastTriggeredInfo { "Belum ada nada dimainkan" };
+    std::shared_ptr<SampleVariation> lastTriggeredVariation;
     std::atomic<int> lastTriggeredMidiNote { -1 };
     std::atomic<int> lastTriggeredVariationIndex { -1 };
+    std::atomic<int> activeVoiceCount { 0 };
 };

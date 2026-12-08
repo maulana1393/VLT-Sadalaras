@@ -4,6 +4,7 @@
 #include "PluginProcessor.h"
 #include "InstrumentDisplay.h"
 #include "LarasKeyboard.h"
+#include "StudioMeters.h"
 #include "VariationPanel.h"
 #include <array>
 
@@ -35,7 +36,8 @@ public:
 private:
     void timerCallback() override;
     void configureRotarySlider(juce::Slider& slider, juce::Label& label,
-                               const juce::String& text, const juce::String& suffix);
+                               const juce::String& text, const juce::String& suffix,
+                               double defaultValue);
     void refreshInstrumentView();
     void refreshVariationPanel(int slotIndex);
     void refreshPresetList();
@@ -51,6 +53,7 @@ private:
 
     juce::TextButton slendroButton { "SLENDRO" };
     juce::TextButton pelogButton   { "PELOG" };
+    juce::TextButton reloadButton  { "Reload" };
     juce::TextButton folderButton  { "Folder WAV..." };
     std::unique_ptr<juce::ParameterAttachment> larasAttachment;
 
@@ -58,19 +61,24 @@ private:
     std::unique_ptr<juce::ParameterAttachment> instrumentAttachment;
 
     InstrumentDisplay instrumentDisplay;
+    StereoLevelMeter stereoMeter;
+    AdsrCurveDisplay adsrCurve;
     VariationPanel variationPanel;
     LarasKeyboardComponent larasKeyboard;
     int lastObservedMidiNote = -1;
+    int displayedVoices = 0;
 
     juce::ComboBox variationBox;
     juce::TextButton pitetButton    { "PITET / MUTE" };
     juce::TextButton velLayerButton { "VEL. LAYER" };
+    juce::Label voiceBadgeLabel;
 
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> variationAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> pitetAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> velLayerAttachment;
 
     juce::Slider pitchSlider;
+    juce::Slider ombakSlider;
     juce::Slider reverbRoomSlider;
     juce::Slider reverbMixSlider;
     juce::Slider gainSlider;
@@ -80,6 +88,7 @@ private:
     juce::Slider releaseSlider;
 
     juce::Label pitchLabel;
+    juce::Label ombakLabel;
     juce::Label reverbRoomLabel;
     juce::Label reverbMixLabel;
     juce::Label gainLabel;
@@ -90,6 +99,7 @@ private:
 
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
     std::unique_ptr<SliderAttachment> pitchAttachment;
+    std::unique_ptr<SliderAttachment> ombakAttachment;
     std::unique_ptr<SliderAttachment> reverbRoomAttachment;
     std::unique_ptr<SliderAttachment> reverbMixAttachment;
     std::unique_ptr<SliderAttachment> gainAttachment;

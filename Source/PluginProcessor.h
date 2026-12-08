@@ -56,6 +56,10 @@ public:
     juce::String getLastTriggeredInfo() const;
     int getLastTriggeredMidiNote() const;
     int getLastTriggeredVariationIndex() const;
+    int getActiveVoiceCount() const;
+    std::shared_ptr<SampleVariation> getLastTriggeredVariation() const;
+    float getOutputLevelL() const noexcept { return outputLevelL.load(); }
+    float getOutputLevelR() const noexcept { return outputLevelR.load(); }
     void selectAndPreviewVariation(int midiNote, int variationIndex);
     int getManualVariationForNote(int midiNote) const;
 
@@ -79,6 +83,8 @@ private:
     Laras loadedLaras = Laras::Slendro;
     std::atomic<bool> loadingBank { false };
     std::atomic<bool> bankReloadNeeded { true };
+    std::atomic<float> outputLevelL { 0.0f };
+    std::atomic<float> outputLevelR { 0.0f };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VLTSadalarasAudioProcessor)
 };

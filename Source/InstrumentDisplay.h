@@ -2,11 +2,12 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "InstrumentModel.h"
+#include "StudioMeters.h"
 
 class InstrumentDisplay final : public juce::Component
 {
 public:
-    InstrumentDisplay() = default;
+    InstrumentDisplay();
 
     void setInstrument(InstrumentId newInstrument, Laras newLaras,
                        const juce::File& customImageFile,
@@ -14,8 +15,10 @@ public:
                        int failedFileCount, const juce::String& errorMsg);
     void setLoading(bool isLoadingNow);
     void setLastTriggeredText(const juce::String& text);
+    void setWaveformSample(std::shared_ptr<SampleVariation> var);
 
     void paint(juce::Graphics& g) override;
+    void resized() override;
 
 private:
     void drawFallbackIllustration(juce::Graphics& g, juce::Rectangle<float> area) const;
@@ -29,4 +32,5 @@ private:
     bool loading = false;
     juce::String errorMessage;
     juce::String lastTriggered { "Belum ada nada dimainkan" };
+    MiniWaveformDisplay waveformDisplay;
 };

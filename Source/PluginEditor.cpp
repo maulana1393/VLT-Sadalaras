@@ -24,37 +24,58 @@ void SadalarasLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int
     using namespace SadalarasPalette;
     const auto bounds = juce::Rectangle<float>(static_cast<float>(x), static_cast<float>(y),
                                                static_cast<float>(width), static_cast<float>(height))
-                            .reduced(6.0f);
+                            .reduced(4.0f);
     const float radius = juce::jmin(bounds.getWidth(), bounds.getHeight()) * 0.5f;
     const auto centre = bounds.getCentre();
-    const float arcRadius = radius - 3.0f;
+    const float tickOuter = radius - 1.0f;
+    const float tickInner = radius - 4.0f;
+    const float arcRadius = radius - 6.5f;
     const float angle = rotaryStartAngle + sliderPosProportional * (rotaryEndAngle - rotaryStartAngle);
 
+    // Precision tick marks around dial
+    g.setColour(border.brighter(0.25f));
+    constexpr int numTicks = 11;
+    for (int i = 0; i < numTicks; ++i)
+    {
+        const float t = static_cast<float>(i) / static_cast<float>(numTicks - 1);
+        const float a = rotaryStartAngle + t * (rotaryEndAngle - rotaryStartAngle);
+        const float sinA = std::sin(a);
+        const float cosA = -std::cos(a);
+        g.drawLine(centre.x + sinA * tickInner, centre.y + cosA * tickInner,
+                   centre.x + sinA * tickOuter, centre.y + cosA * tickOuter, 1.0f);
+    }
+
+    // Track arc
     juce::Path bgArc;
     bgArc.addCentredArc(centre.x, centre.y, arcRadius, arcRadius, 0.0f,
                         rotaryStartAngle, rotaryEndAngle, true);
     g.setColour(trackOff);
-    g.strokePath(bgArc, juce::PathStrokeType(3.5f, juce::PathStrokeType::curved,
+    g.strokePath(bgArc, juce::PathStrokeType(3.0f, juce::PathStrokeType::curved,
                                              juce::PathStrokeType::rounded));
 
+    // Active value arc
     juce::Path valueArc;
     valueArc.addCentredArc(centre.x, centre.y, arcRadius, arcRadius, 0.0f,
                            rotaryStartAngle, angle, true);
     g.setColour(accent);
-    g.strokePath(valueArc, juce::PathStrokeType(3.5f, juce::PathStrokeType::curved,
+    g.strokePath(valueArc, juce::PathStrokeType(3.0f, juce::PathStrokeType::curved,
                                                 juce::PathStrokeType::rounded));
 
-    const float dialRadius = radius * 0.68f;
-    g.setColour(knobBody);
+    // Brushed metallic dial cap
+    const float dialRadius = juce::jmax(8.0f, arcRadius - 5.0f);
+    juce::ColourGradient capGrad(knobBody.brighter(0.16f), centre.x, centre.y - dialRadius,
+                                 knobBody.darker(0.22f), centre.x, centre.y + dialRadius, false);
+    g.setGradientFill(capGrad);
     g.fillEllipse(centre.x - dialRadius, centre.y - dialRadius,
                   dialRadius * 2.0f, dialRadius * 2.0f);
-    g.setColour(border);
+    g.setColour(border.brighter(0.15f));
     g.drawEllipse(centre.x - dialRadius, centre.y - dialRadius,
-                  dialRadius * 2.0f, dialRadius * 2.0f, 1.2f);
+                  dialRadius * 2.0f, dialRadius * 2.0f, 1.1f);
 
+    // Indicator pointer
     juce::Path pointer;
     const float pointerLength = dialRadius * 0.65f;
-    pointer.addRoundedRectangle(-1.5f, -dialRadius + 4.0f, 3.0f, pointerLength, 1.5f);
+    pointer.addRoundedRectangle(-1.4f, -dialRadius + 3.0f, 2.8f, pointerLength, 1.4f);
     pointer.applyTransform(juce::AffineTransform::rotation(angle).translated(centre.x, centre.y));
     g.setColour(textPrimary);
     g.fillPath(pointer);
@@ -105,7 +126,7 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
     savePresetButton.onClick = [this]() { saveCurrentPreset(); };
     addAndMakeVisible(savePresetButton);
 
-    // Laras selector (Slendro / Pelog)
+    // Laras selector (Slendro / Pelog) + Reload + Folder
     slendroButton.setClickingTogglesState(false);
     pelogButton.setClickingTogglesState(false);
     slendroButton.onClick = [this]()
@@ -120,6 +141,15 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
     };
     addAndMakeVisible(slendroButton);
     addAndMakeVisible(pelogButton);
+
+    reloadButton.setTooltip("Muat ulang semua file .wav & gambar dari folder library");
+    reloadButton.onClick = [this]()
+    {
+        audioProcessor.reloadActiveBank();
+        refreshPresetList();
+        refreshInstrumentView();
+    };
+    addAndMakeVisible(reloadButton);
 
     folderButton.onClick = [this]() { chooseLibraryFolder(); };
     addAndMakeVisible(folderButton);
@@ -140,6 +170,8 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
     }
 
     addAndMakeVisible(instrumentDisplay);
+    addAndMakeVisible(stereoMeter);
+    addAndMakeVisible(adsrCurve);
     addAndMakeVisible(variationPanel);
     addAndMakeVisible(larasKeyboard);
 
@@ -153,7 +185,7 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
         audioProcessor.selectAndPreviewVariation(midiNote, variationIndex);
     };
 
-    // Controls: Variation mode + Pitet/Mute + Velocity Layering
+    // Controls: Variation mode + Pitet/Mute + Velocity Layer + Voice badge
     variationBox.addItem("Round-Robin", 1);
     variationBox.addItem("Random", 2);
     variationBox.addItem("Pilih Manual", 3);
@@ -167,14 +199,24 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
     velLayerButton.setTooltip("Memilih rekaman .wav Pelan/Sedang/Keras sesuai kekuatan pukul MIDI");
     addAndMakeVisible(velLayerButton);
 
-    configureRotarySlider(pitchSlider,      pitchLabel,      "PITCH",   " ct");
-    configureRotarySlider(reverbRoomSlider, reverbRoomLabel, "RUANG",   "");
-    configureRotarySlider(reverbMixSlider,  reverbMixLabel,  "REVERB",  "");
-    configureRotarySlider(gainSlider,       gainLabel,       "GAIN",    "");
-    configureRotarySlider(attackSlider,     attackLabel,     "ATTACK",  " s");
-    configureRotarySlider(decaySlider,      decayLabel,      "DECAY",   " s");
-    configureRotarySlider(sustainSlider,    sustainLabel,    "SUSTAIN", "");
-    configureRotarySlider(releaseSlider,    releaseLabel,    "RELEASE", " s");
+    voiceBadgeLabel.setText("0/16", juce::dontSendNotification);
+    voiceBadgeLabel.setJustificationType(juce::Justification::centredRight);
+    voiceBadgeLabel.setFont(juce::FontOptions(10.5f, juce::Font::bold));
+    voiceBadgeLabel.setTooltip("Jumlah suara (polyphonic voices) aktif");
+    addAndMakeVisible(voiceBadgeLabel);
+
+    configureRotarySlider(pitchSlider,      pitchLabel,      "PITCH",   " ct", 0.0);
+    configureRotarySlider(ombakSlider,      ombakLabel,      "OMBAK",   " ct", 0.0);
+    configureRotarySlider(reverbRoomSlider, reverbRoomLabel, "RUANG",   "",    0.48);
+    configureRotarySlider(reverbMixSlider,  reverbMixLabel,  "REVERB",  "",    0.22);
+    configureRotarySlider(gainSlider,       gainLabel,       "GAIN",    "",    0.80);
+    configureRotarySlider(attackSlider,     attackLabel,     "ATTACK",  " s",  0.005);
+    configureRotarySlider(decaySlider,      decayLabel,      "DECAY",   " s",  0.50);
+    configureRotarySlider(sustainSlider,    sustainLabel,    "SUSTAIN", "",    1.0);
+    configureRotarySlider(releaseSlider,    releaseLabel,    "RELEASE", " s",  0.80);
+
+    pitchSlider.setTooltip("Fine tuning halus (+/-100 cents, 0 ct = pitch asli rekaman). Klik ganda untuk reset.");
+    ombakSlider.setTooltip("Efek ombak / detune stereo khas pengumbang-pengisep gamelan (0-25 cents).");
 
     auto& apvts = audioProcessor.getAPVTS();
     variationAttachment  = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
@@ -185,6 +227,7 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
         apvts, "velocityLayer", velLayerButton);
 
     pitchAttachment      = std::make_unique<SliderAttachment>(apvts, "pitchCents", pitchSlider);
+    ombakAttachment      = std::make_unique<SliderAttachment>(apvts, "ombakCents", ombakSlider);
     reverbRoomAttachment = std::make_unique<SliderAttachment>(apvts, "reverbRoom", reverbRoomSlider);
     reverbMixAttachment  = std::make_unique<SliderAttachment>(apvts, "reverbMix",  reverbMixSlider);
     gainAttachment       = std::make_unique<SliderAttachment>(apvts, "gain",       gainSlider);
@@ -226,8 +269,10 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
     }
 
     refreshPresetList();
-    startTimerHz(15);
-    setSize(860, 610);
+    setResizable(true, true);
+    setResizeLimits(860, 600, 1380, 940);
+    setSize(940, 650);
+    startTimerHz(30);
 }
 
 VLTSadalarasAudioProcessorEditor::~VLTSadalarasAudioProcessorEditor()
@@ -238,8 +283,24 @@ VLTSadalarasAudioProcessorEditor::~VLTSadalarasAudioProcessorEditor()
 
 void VLTSadalarasAudioProcessorEditor::timerCallback()
 {
+    stereoMeter.setLevels(audioProcessor.getOutputLevelL(), audioProcessor.getOutputLevelR());
+
+    auto& apvts = audioProcessor.getAPVTS();
+    adsrCurve.setParameters(apvts.getRawParameterValue("attack")->load(),
+                            apvts.getRawParameterValue("decay")->load(),
+                            apvts.getRawParameterValue("sustain")->load(),
+                            apvts.getRawParameterValue("release")->load());
+
+    const int voicesNow = audioProcessor.getActiveVoiceCount();
+    if (voicesNow != displayedVoices)
+    {
+        displayedVoices = voicesNow;
+        voiceBadgeLabel.setText(juce::String(voicesNow) + "/16", juce::dontSendNotification);
+    }
+
     instrumentDisplay.setLoading(audioProcessor.isLoadingBank());
     instrumentDisplay.setLastTriggeredText(audioProcessor.getLastTriggeredInfo());
+    instrumentDisplay.setWaveformSample(audioProcessor.getLastTriggeredVariation());
 
     const int triggeredMidi = audioProcessor.getLastTriggeredMidiNote();
     if (triggeredMidi >= 0)
@@ -285,6 +346,7 @@ void VLTSadalarasAudioProcessorEditor::refreshInstrumentView()
                                     static_cast<int>(bank->slots.size()),
                                     bank->failedAudioFiles,
                                     bank->lastErrorMessage);
+    instrumentDisplay.setWaveformSample(audioProcessor.getLastTriggeredVariation());
     larasKeyboard.setBank(bank);
     refreshVariationPanel(larasKeyboard.getSelectedSlotIndex());
 }
@@ -369,16 +431,18 @@ void VLTSadalarasAudioProcessorEditor::saveCurrentPreset()
 void VLTSadalarasAudioProcessorEditor::configureRotarySlider(juce::Slider& slider,
                                                              juce::Label& label,
                                                              const juce::String& text,
-                                                             const juce::String& suffix)
+                                                             const juce::String& suffix,
+                                                             double defaultValue)
 {
     slider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-    slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 58, 17);
+    slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 56, 16);
     slider.setTextValueSuffix(suffix);
+    slider.setDoubleClickReturnValue(true, defaultValue);
     addAndMakeVisible(slider);
 
     label.setText(text, juce::dontSendNotification);
     label.setJustificationType(juce::Justification::centred);
-    label.setFont(juce::FontOptions(10.5f, juce::Font::bold));
+    label.setFont(juce::FontOptions(10.0f, juce::Font::bold));
     addAndMakeVisible(label);
 }
 
@@ -395,12 +459,14 @@ void VLTSadalarasAudioProcessorEditor::paint(juce::Graphics& g)
     g.setFont(juce::FontOptions(19.0f, juce::Font::bold));
     g.drawText("VLT SADALARAS", header.removeFromLeft(175), juce::Justification::centredLeft);
 
-    area.removeFromTop(48);
+    area.removeFromTop(50);
 
     // Right controls panel card
-    auto mainStage = area.removeFromTop(286);
-    mainStage.removeFromLeft(390);
-    mainStage.removeFromLeft(12);
+    const int stageHeight = juce::jmax(300, static_cast<int>(area.getHeight() * 0.57f));
+    auto mainStage = area.removeFromTop(stageHeight);
+    const int leftStageW = juce::jmax(340, static_cast<int>(mainStage.getWidth() * 0.42f));
+    mainStage.removeFromLeft(leftStageW + 12);
+    mainStage.removeFromRight(36); // Stereo meter space
 
     g.setColour(surface);
     g.fillRoundedRectangle(mainStage.toFloat(), 8.0f);
@@ -409,7 +475,7 @@ void VLTSadalarasAudioProcessorEditor::paint(juce::Graphics& g)
 
     g.setColour(textMuted);
     g.setFont(juce::FontOptions(10.5f, juce::Font::bold));
-    g.drawText("KONTROL PERMAINAN, RUANG & AMPLITUDO",
+    g.drawText("PITCH, RUANG & AMPLITUDO",
                mainStage.reduced(12, 8).removeFromTop(15),
                juce::Justification::centredLeft);
 }
@@ -422,14 +488,16 @@ void VLTSadalarasAudioProcessorEditor::resized()
     auto header = area.removeFromTop(36);
     header.removeFromLeft(182);
 
-    folderButton.setBounds(header.removeFromRight(102).reduced(0, 4));
+    folderButton.setBounds(header.removeFromRight(96).reduced(0, 4));
+    header.removeFromRight(5);
+    reloadButton.setBounds(header.removeFromRight(62).reduced(0, 4));
     header.removeFromRight(6);
-    pelogButton.setBounds(header.removeFromRight(76).reduced(0, 4));
+    pelogButton.setBounds(header.removeFromRight(72).reduced(0, 4));
     header.removeFromRight(4);
-    slendroButton.setBounds(header.removeFromRight(84).reduced(0, 4));
+    slendroButton.setBounds(header.removeFromRight(80).reduced(0, 4));
     header.removeFromRight(10);
 
-    savePresetButton.setBounds(header.removeFromRight(68).reduced(0, 4));
+    savePresetButton.setBounds(header.removeFromRight(66).reduced(0, 4));
     header.removeFromRight(6);
     presetBox.setBounds(header.reduced(0, 4));
 
@@ -446,48 +514,63 @@ void VLTSadalarasAudioProcessorEditor::resized()
         instBar.removeFromLeft(gap);
     }
 
-    area.removeFromTop(12);
+    area.removeFromTop(10);
 
-    // Main stage: InstrumentDisplay (left) + Controls (right)
-    auto mainStage = area.removeFromTop(286);
-    instrumentDisplay.setBounds(mainStage.removeFromLeft(390));
+    // Main stage: InstrumentDisplay (left) + Controls (center-right) + StereoMeter (far right)
+    const int stageHeight = juce::jmax(300, static_cast<int>(area.getHeight() * 0.57f));
+    auto mainStage = area.removeFromTop(stageHeight);
+    const int leftStageW = juce::jmax(340, static_cast<int>(mainStage.getWidth() * 0.42f));
+
+    instrumentDisplay.setBounds(mainStage.removeFromLeft(leftStageW));
     mainStage.removeFromLeft(12);
 
-    auto ctrl = mainStage.reduced(12, 10);
-    ctrl.removeFromTop(20);
+    stereoMeter.setBounds(mainStage.removeFromRight(28));
+    mainStage.removeFromRight(8);
+
+    auto ctrl = mainStage.reduced(12, 8);
+    auto titleRow = ctrl.removeFromTop(18);
+    voiceBadgeLabel.setBounds(titleRow.removeFromRight(60));
+    ctrl.removeFromTop(4);
 
     // Row 1: Variation mode + Pitet/Mute + Velocity Layer
-    auto modeRow = ctrl.removeFromTop(28);
-    variationBox.setBounds(modeRow.removeFromLeft(142));
-    modeRow.removeFromLeft(8);
-    pitetButton.setBounds(modeRow.removeFromLeft(122));
-    modeRow.removeFromLeft(8);
+    auto modeRow = ctrl.removeFromTop(26);
+    const int modeW = (modeRow.getWidth() - 12) / 3;
+    variationBox.setBounds(modeRow.removeFromLeft(modeW + 8));
+    modeRow.removeFromLeft(6);
+    pitetButton.setBounds(modeRow.removeFromLeft(modeW - 4));
+    modeRow.removeFromLeft(6);
     velLayerButton.setBounds(modeRow);
 
-    ctrl.removeFromTop(10);
+    ctrl.removeFromTop(8);
 
-    // Row 2: Fine Pitch, Reverb Room, Reverb Mix, Master Gain
-    auto spaceRow = ctrl.removeFromTop(104);
-    const int topKnobW = spaceRow.getWidth() / 4;
+    // Row 2: 5 precision knobs (Pitch, Ombak, Ruang, Reverb, Gain)
+    const int topRowH = juce::jmax(92, static_cast<int>(ctrl.getHeight() * 0.39f));
+    auto spaceRow = ctrl.removeFromTop(topRowH);
+    const int topKnobW = spaceRow.getWidth() / 5;
     auto placeTopKnob = [&](juce::Slider& slider, juce::Label& label)
     {
-        auto cell = spaceRow.removeFromLeft(topKnobW).reduced(4, 0);
-        label.setBounds(cell.removeFromTop(15));
+        auto cell = spaceRow.removeFromLeft(topKnobW).reduced(2, 0);
+        label.setBounds(cell.removeFromTop(14));
         slider.setBounds(cell);
     };
     placeTopKnob(pitchSlider,      pitchLabel);
+    placeTopKnob(ombakSlider,      ombakLabel);
     placeTopKnob(reverbRoomSlider, reverbRoomLabel);
     placeTopKnob(reverbMixSlider,  reverbMixLabel);
     placeTopKnob(gainSlider,       gainLabel);
 
     ctrl.removeFromTop(6);
 
-    // Row 3: ADSR knobs
+    // ADSR Visual Curve
+    adsrCurve.setBounds(ctrl.removeFromTop(40));
+    ctrl.removeFromTop(6);
+
+    // Row 3: 4 ADSR knobs
     const int adsrKnobW = ctrl.getWidth() / 4;
     auto placeAdsrKnob = [&](juce::Slider& slider, juce::Label& label)
     {
         auto cell = ctrl.removeFromLeft(adsrKnobW).reduced(4, 0);
-        label.setBounds(cell.removeFromTop(15));
+        label.setBounds(cell.removeFromTop(14));
         slider.setBounds(cell);
     };
     placeAdsrKnob(attackSlider,  attackLabel);

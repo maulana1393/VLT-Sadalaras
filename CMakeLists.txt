@@ -62,6 +62,7 @@ target_sources(VLTSadalaras
         Source/SampleBank.h
         Source/SamplerEngine.cpp
         Source/SamplerEngine.h
+        Source/StudioMeters.h
         Source/VariationPanel.cpp
         Source/VariationPanel.h
 )

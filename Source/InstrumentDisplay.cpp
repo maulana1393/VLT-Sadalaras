@@ -1,6 +1,24 @@
 #include "InstrumentDisplay.h"
 #include "SadalarasPalette.h"
 
+InstrumentDisplay::InstrumentDisplay()
+{
+    addAndMakeVisible(waveformDisplay);
+}
+
+void InstrumentDisplay::setWaveformSample(std::shared_ptr<SampleVariation> var)
+{
+    waveformDisplay.setSampleVariation(std::move(var));
+}
+
+void InstrumentDisplay::resized()
+{
+    auto content = getLocalBounds().reduced(12);
+    content.removeFromTop(30);
+    content.removeFromBottom(36);
+    waveformDisplay.setBounds(content.removeFromBottom(28));
+}
+
 void InstrumentDisplay::setInstrument(InstrumentId newInstrument, Laras newLaras,
                                       const juce::File& customImageFile,
                                       int loadedFileCount, int totalSlotCount,
@@ -68,12 +86,14 @@ void InstrumentDisplay::paint(juce::Graphics& g)
 
     content.removeFromTop(6.0f);
 
-    // Bottom status bar
+    // Bottom status bar + waveform space
     auto footer = content.removeFromBottom(32.0f);
-    content.removeFromBottom(6.0f);
+    content.removeFromBottom(38.0f);
 
-    // Visual showcase frame
-    g.setColour(background);
+    // Visual showcase frame with subtle studio spotlight
+    juce::ColourGradient spotlight(surface.brighter(0.08f), content.getCentreX(), content.getCentreY(),
+                                   background, content.getX(), content.getY(), true);
+    g.setGradientFill(spotlight);
     g.fillRoundedRectangle(content, 6.0f);
     g.setColour(border);
     g.drawRoundedRectangle(content, 6.0f, 1.0f);
