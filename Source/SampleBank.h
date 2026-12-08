@@ -3,6 +3,7 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_core/juce_core.h>
 #include "InstrumentModel.h"
+#include "SessionTemplate.h"
 #include <map>
 #include <memory>
 #include <vector>
@@ -42,7 +43,8 @@ public:
 
     std::shared_ptr<LoadedInstrumentBank> loadBank(const juce::File& libraryRoot,
                                                    InstrumentId instrument,
-                                                   Laras laras);
+                                                   Laras laras,
+                                                   const SamplingSession* session = nullptr);
 
     static juce::File findInstrumentImage(const juce::File& libraryRoot,
                                           InstrumentId instrument);

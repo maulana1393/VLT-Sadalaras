@@ -69,14 +69,22 @@ int LarasKeyboardComponent::findSlotIndexAt(juce::Point<int> pos) const
     if (currentBank == nullptr || currentBank->slots.empty())
         return -1;
 
-    const auto area = getLocalBounds().reduced(2);
+    const auto area = getLocalBounds().reduced(3);
     if (!area.contains(pos))
         return -1;
 
     const int count = static_cast<int>(currentBank->slots.size());
-    const float cellW = static_cast<float>(area.getWidth()) / static_cast<float>(count);
-    const int idx = static_cast<int>((pos.x - area.getX()) / cellW);
-    return juce::jlimit(0, count - 1, idx);
+    const bool usesLaras = InstrumentModel::getInfo(currentBank->instrument).usesLarasScale;
+    const int numRows = (!usesLaras && count > 8) ? 2 : 1;
+    const int numCols = (count + numRows - 1) / numRows;
+
+    const float cellW = static_cast<float>(area.getWidth()) / static_cast<float>(numCols);
+    const float cellH = static_cast<float>(area.getHeight()) / static_cast<float>(numRows);
+
+    const int col = juce::jlimit(0, numCols - 1, static_cast<int>((pos.x - area.getX()) / cellW));
+    const int row = juce::jlimit(0, numRows - 1, static_cast<int>((pos.y - area.getY()) / cellH));
+    const int idx = row * numCols + col;
+    return (idx >= 0 && idx < count) ? idx : -1;
 }
 
 void LarasKeyboardComponent::triggerSlot(int slotIndex)
@@ -204,8 +212,11 @@ void LarasKeyboardComponent::paint(juce::Graphics& g)
 
     const auto area = getLocalBounds().reduced(3);
     const int count = static_cast<int>(currentBank->slots.size());
-    const float cellW = static_cast<float>(area.getWidth()) / static_cast<float>(count);
     const bool usesLaras = InstrumentModel::getInfo(currentBank->instrument).usesLarasScale;
+    const int numRows = (!usesLaras && count > 8) ? 2 : 1;
+    const int numCols = (count + numRows - 1) / numRows;
+    const float cellW = static_cast<float>(area.getWidth()) / static_cast<float>(numCols);
+    const float cellH = static_cast<float>(area.getHeight()) / static_cast<float>(numRows);
 
     for (int i = 0; i < count; ++i)
     {
@@ -214,11 +225,14 @@ void LarasKeyboardComponent::paint(juce::Graphics& g)
         const bool hasSamples = !slot.variations.empty();
         const juce::Colour keyAccent = usesLaras ? octaveAccentColour(slot.octave) : octave2;
 
+        const int row = i / numCols;
+        const int col = i % numCols;
+
         juce::Rectangle<float> cell(
-            static_cast<float>(area.getX()) + static_cast<float>(i) * cellW + 1.5f,
-            static_cast<float>(area.getY()) + 2.0f,
+            static_cast<float>(area.getX()) + static_cast<float>(col) * cellW + 1.5f,
+            static_cast<float>(area.getY()) + static_cast<float>(row) * cellH + 1.5f,
             cellW - 3.0f,
-            static_cast<float>(area.getHeight()) - 4.0f);
+            cellH - 3.0f);
 
         // 3D metallic gamelan bilah surface gradient
         if (isPressed)

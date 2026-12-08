@@ -69,7 +69,8 @@ std::shared_ptr<SampleVariation> SampleBankLoader::loadWavFile(const juce::File&
 
 std::shared_ptr<LoadedInstrumentBank> SampleBankLoader::loadBank(const juce::File& libraryRoot,
                                                                  InstrumentId instrument,
-                                                                 Laras laras)
+                                                                 Laras laras,
+                                                                 const SamplingSession* session)
 {
     auto bank = std::make_shared<LoadedInstrumentBank>();
     bank->instrument = instrument;
@@ -77,6 +78,18 @@ std::shared_ptr<LoadedInstrumentBank> SampleBankLoader::loadBank(const juce::Fil
 
     const auto& info = InstrumentModel::getInfo(instrument);
     const juce::String larasDirName = (laras == Laras::Slendro) ? "slendro" : "pelog";
+
+    auto rowMatchesInstrument = [instrument, &info](const SamplingSessionRow& r)
+    {
+        if (r.instrumen.trim().isEmpty())
+            return false;
+        if (r.instrumen.containsIgnoreCase(info.displayName)
+            || r.instrumen.containsIgnoreCase(info.folderName))
+            return true;
+        if (instrument == InstrumentId::Kethuk && r.instrumen.containsIgnoreCase("kethuk"))
+            return true;
+        return false;
+    };
 
     juce::File samplesDir = libraryRoot.getChildFile("Samples")
                                        .getChildFile(larasDirName)
@@ -196,6 +209,36 @@ std::shared_ptr<LoadedInstrumentBank> SampleBankLoader::loadBank(const juce::Fil
                 ++fallbackIdx;
             }
         }
+
+        // 3. Also load any WAVs linked via Sesi Excel matching melodic keyId or technique name
+        if (session != nullptr)
+        {
+            for (const auto& row : session->rows)
+            {
+                if (!rowMatchesInstrument(row) || row.wavPath.trim().isEmpty())
+                    continue;
+
+                const juce::File wavFile(row.wavPath.trim());
+                if (!wavFile.existsAsFile())
+                    continue;
+
+                const juce::String rowKey = row.teknikArtikulasi.trim();
+                for (auto& slot : bank->slots)
+                {
+                    if (rowKey.equalsIgnoreCase(slot.keyId)
+                        || rowKey.startsWithIgnoreCase(slot.keyId + "_")
+                        || rowKey.equalsIgnoreCase(slot.label))
+                    {
+                        if (auto var = loadWavFile(wavFile))
+                        {
+                            slot.variations.push_back(std::move(var));
+                            bank->totalAudioFiles++;
+                        }
+                        break;
+                    }
+                }
+            }
+        }
     }
     else
     {
@@ -267,6 +310,42 @@ std::shared_ptr<LoadedInstrumentBank> SampleBankLoader::loadBank(const juce::Fil
                     auto& slot = getOrCreateSlot(key, stem.replaceCharacter('_', ' '));
                     slot.variations.push_back(std::move(var));
                     bank->totalAudioFiles++;
+                }
+            }
+        }
+
+        // 3. Merge rows from Sesi Excel (automatically adds new pads for every Teknik/Artikulasi
+        //    and loads any linked .wav files into that pad's variation list!)
+        if (session != nullptr)
+        {
+            for (const auto& row : session->rows)
+            {
+                if (!rowMatchesInstrument(row))
+                    continue;
+
+                const juce::String label = row.teknikArtikulasi.trim();
+                if (label.isEmpty())
+                    continue;
+
+                const juce::String key = label.toLowerCase().replaceCharacter(' ', '_');
+                auto& slot = getOrCreateSlot(key, label);
+
+                if (row.wavPath.trim().isNotEmpty())
+                {
+                    const juce::File wavFile(row.wavPath.trim());
+                    if (wavFile.existsAsFile())
+                    {
+                        if (auto var = loadWavFile(wavFile))
+                        {
+                            slot.variations.push_back(std::move(var));
+                            bank->totalAudioFiles++;
+                        }
+                        else
+                        {
+                            bank->failedAudioFiles++;
+                            bank->lastErrorMessage = "Gagal membaca: " + wavFile.getFileName();
+                        }
+                    }
                 }
             }
         }

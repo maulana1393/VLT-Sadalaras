@@ -288,7 +288,7 @@ void VLTSadalarasAudioProcessor::reloadActiveBank()
         root = libraryRoot;
     }
 
-    auto newBank = bankLoader.loadBank(root, inst, laras);
+    auto newBank = bankLoader.loadBank(root, inst, laras, &samplingSession);
 
     {
         const juce::ScopedLock lock(bankLock);

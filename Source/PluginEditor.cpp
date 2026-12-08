@@ -534,7 +534,11 @@ void VLTSadalarasAudioProcessorEditor::openSessionEditor()
         sessionWindow = std::make_unique<SessionEditorWindow>(
             audioProcessor.getSamplingSession(),
             audioProcessor.getLibraryRoot(),
-            [this]() { refreshInstrumentView(); });
+            [this]()
+            {
+                audioProcessor.reloadActiveBank();
+                refreshInstrumentView();
+            });
     }
     sessionWindow->setVisible(true);
     sessionWindow->toFront(true);
