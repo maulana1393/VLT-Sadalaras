@@ -77,6 +77,10 @@ public:
     juce::String renameAlat(const juce::String& newName);
     juce::String deleteAlat();
 
+    // Paket alat (.vltalat, berkas zip): foto + semua rekaman + daftar pad satu alat tambahan, untuk dibagikan.
+    juce::String exportAlatPackage(const juce::File& packageFile);
+    juce::String importAlatPackage(const juce::File& packageFile);
+
     // Urungkan perubahan pad/alat (sampai 30 langkah terakhir).
     bool canUndoPadEdit() const;
     juce::String undoPadEdit();

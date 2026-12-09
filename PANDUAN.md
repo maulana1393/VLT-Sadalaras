@@ -48,7 +48,10 @@ Unduh versi terbaru di https://github.com/maulana1393/VLT-Sadalaras/releases/lat
 9. **Ganti foto:** menu **Rekaman... > Ganti foto instrumen ini** berlaku untuk instrumen bawaan maupun alat tambahan. **Kembalikan foto bawaan** membatalkannya.
 10. **Urungkan:** `Ctrl+Z` (Windows) atau `Cmd+Z` (Mac), atau menu Rekaman..., mengurungkan sampai 30 perubahan pad, alat, atau rekaman terakhir.
 11. **Pesan singkat** muncul di atas papan pad setelah setiap perubahan. Pad kosong menampilkan tulisan "seret .wav". **Bantuan dan pintasan...** di menu Rekaman... merangkum semua ini.
-12. Semua perubahan pad ikut tersimpan di sesi dan terbaca di Sesi Excel.
+12. **Paket alat:** **Rekaman... > Ekspor alat ini sebagai paket** menyimpan satu alat tambahan (foto, semua rekaman, daftar pad) menjadi satu berkas `.vltalat`. **Impor paket alat** memasangnya di komputer lain (Windows atau macOS). Bila nama alat sudah ada, paket diberi nama baru otomatis, misalnya "Rebab (2)". Impor bisa diurungkan.
+13. **Gelombang mini:** setiap pad yang berisi rekaman menampilkan bentuk gelombang suaranya, jadi pad yang terisi langsung terlihat.
+14. **Cari pad:** `Ctrl+F` (Windows) atau `Cmd+F` (Mac) membuka pencarian nama pad. Mengulang pencarian yang sama melompat ke pad cocok berikutnya.
+15. Semua perubahan pad ikut tersimpan di sesi dan terbaca di Sesi Excel.
 
 ### Sesi Excel (untuk tim pencatat)
 1. Klik **Sesi Excel**. Templat ada di folder `Sessions` pustaka (Windows: `C:\ProgramData\VLT Sadalaras\Sessions`, macOS: `~/Documents/VLT Sadalaras/Sessions`), berkas `TEMPLATE_SESI_SAMPLING.csv`.

@@ -94,6 +94,9 @@ private:
     void doUndoPadEdit();
     void chooseInstrumentImage();
     void showHelp();
+    void findPad();
+    void exportAlatPackage();
+    void importAlatPackage();
 
     VLTSadalarasAudioProcessor& audioProcessor;
     SadalarasLookAndFeel lookAndFeel;

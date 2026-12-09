@@ -2,6 +2,7 @@
 #include "PluginEditor.h"
 #include <algorithm>
 #include <cmath>
+#include <map>
 
 VLTSadalarasAudioProcessor::VLTSadalarasAudioProcessor()
     : AudioProcessor(BusesProperties()
@@ -337,12 +338,25 @@ juce::String VLTSadalarasAudioProcessor::addRecordingsToSlot(int slotIndex, cons
         }
     }
 
+    PadContext ctx;
     {
         const juce::ScopedLock lock(bankLock);
-        materializePlaceholders(samplingSession, { bank->instrument, bank->laras, info.usesLarasScale, lainnyaAlat }, *bank);
+        ctx = { bank->instrument, bank->laras, info.usesLarasScale, lainnyaAlat };
     }
+    materializePlaceholders(samplingSession, ctx, *bank);
     for (const auto& f : audio)
     {
+        // Baris pad yang masih kosong (tanpa rekaman) diisi dulu, supaya sesi tidak punya baris ganda.
+        bool filled = false;
+        for (auto& existing : samplingSession.rows)
+            if (existing.wavPath.trim().isEmpty() && rowBelongsToSlot(existing, ctx, slot))
+            {
+                existing.wavPath = f.getFullPathName();
+                filled = true;
+                break;
+            }
+        if (filled)
+            continue;
         SamplingSessionRow row;
         row.no = juce::String(samplingSession.rows.size() + 1);
         row.instrumen = instrumen;
@@ -482,6 +496,158 @@ juce::String VLTSadalarasAudioProcessor::deleteSlot(int slotIndex)
         const juce::ScopedLock lock(bankLock);
         padOrder[static_cast<int>(c.inst)].removeString(slot.keyId);
     }
+    commitPadEdit(std::move(snap));
+    return {};
+}
+
+juce::String VLTSadalarasAudioProcessor::exportAlatPackage(const juce::File& packageFile)
+{
+    const juce::String alat = getLainnyaAlat();
+    if (alat.isEmpty())
+        return "Pilih satu alat tambahan dulu.";
+
+    SamplingSession pkg;
+    pkg.sessionTitle = "PAKET ALAT: " + alat;
+    juce::ZipFile::Builder builder;
+    std::map<juce::String, juce::File> nameIndex;
+    bool indexBuilt = false;
+    std::map<juce::String, juce::String> stored;   // berkas asli -> nama di dalam paket
+    int counter = 0, missing = 0;
+
+    for (const auto& src : samplingSession.rows)
+    {
+        if (!src.instrumen.trim().equalsIgnoreCase(alat))
+            continue;
+        SamplingSessionRow r = src;
+        if (r.wavPath.trim().isNotEmpty())
+        {
+            const auto f = SampleBankLoader::resolveWavPath(r.wavPath, getLibraryRoot(), &samplingSession, nameIndex, indexBuilt);
+            if (f.existsAsFile())
+            {
+                auto it = stored.find(f.getFullPathName());
+                if (it == stored.end())
+                {
+                    const juce::String inside = "rekaman/" + juce::String(++counter) + "_" + f.getFileName();
+                    builder.addFile(f, 5, inside);
+                    it = stored.emplace(f.getFullPathName(), inside).first;
+                }
+                r.wavPath = it->second;
+            }
+            else
+            {
+                r.wavPath = {};
+                ++missing;
+            }
+        }
+        pkg.rows.push_back(std::move(r));
+    }
+    if (pkg.rows.empty())
+        return "Alat ini belum punya pad.";
+
+    juce::TemporaryFile csvTmp(juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("vlt_alat.csv"));
+    juce::String err;
+    if (!SessionTemplateIO::saveToCsv(csvTmp.getFile(), pkg, err))
+        return err;
+    juce::MemoryBlock csvData;
+    csvTmp.getFile().loadFileAsData(csvData);
+    builder.addEntry(new juce::MemoryInputStream(csvData, true), 6, "alat.csv", juce::Time::getCurrentTime());
+
+    const auto photo = getAlatImageFile(alat);
+    if (photo.existsAsFile())
+        builder.addFile(photo, 6, "foto" + photo.getFileExtension().toLowerCase());
+
+    packageFile.getParentDirectory().createDirectory();
+    juce::TemporaryFile out(packageFile);
+    {
+        juce::FileOutputStream os(out.getFile());
+        if (!os.openedOk() || !builder.writeToStream(os, nullptr))
+            return "Gagal menulis paket ke " + packageFile.getFullPathName();
+    }
+    if (!out.overwriteTargetFileWithTemporary())
+        return "Gagal menyimpan paket ke " + packageFile.getFullPathName();
+    return missing > 0 ? juce::String(missing) + " rekaman tidak ditemukan dan tidak ikut dalam paket." : juce::String();
+}
+
+juce::String VLTSadalarasAudioProcessor::importAlatPackage(const juce::File& packageFile)
+{
+    juce::ZipFile zip(packageFile);
+    const int csvIndex = zip.getIndexOfFileName("alat.csv");
+    if (zip.getNumEntries() == 0 || csvIndex < 0)
+        return "Berkas ini bukan paket alat VLT Sadalaras.";
+
+    auto snap = captureSnapshot();
+
+    SamplingSession pkg;
+    {
+        juce::TemporaryFile csvTmp(juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("vlt_impor.csv"));
+        std::unique_ptr<juce::InputStream> in(zip.createStreamForEntry(csvIndex));
+        juce::FileOutputStream os(csvTmp.getFile());
+        if (in == nullptr || !os.openedOk())
+            return "Paket tidak bisa dibaca.";
+        os.writeFromInputStream(*in, -1);
+        os.flush();
+        juce::String err;
+        if (!SessionTemplateIO::loadFromCsv(csvTmp.getFile(), pkg, err))
+            return "Isi paket rusak: " + err;
+    }
+    if (pkg.rows.empty() || pkg.rows.size() > 500)
+        return "Paket kosong atau terlalu besar.";
+
+    const juce::String baseName = pkg.rows.front().instrumen.trim();
+    if (baseName.isEmpty() || baseName.equalsIgnoreCase("demo") || baseName.equalsIgnoreCase("lainnya"))
+        return "Nama alat di dalam paket tidak valid.";
+    for (int i = 0; i < static_cast<int>(InstrumentId::Lainnya); ++i)
+        if (InstrumentModel::sessionNameMatchesInstrument(static_cast<InstrumentId>(i), baseName))
+            return "Nama alat di paket (\"" + baseName + "\") sama dengan instrumen bawaan.";
+
+    juce::String name = baseName;
+    const auto existing = getLainnyaAlatNames();
+    for (int n = 2; existing.contains(name, true); ++n)
+        name = baseName + " (" + juce::String(n) + ")";
+
+    // Ekstrak hanya berkas dengan nama aman ke folder milik alat ini (tidak mengikuti jalur di dalam zip).
+    const auto dir = getUserAlatDirectory().getChildFile("paket").getChildFile(slugOf(name));
+    dir.createDirectory();
+    juce::File photo;
+    for (int i = 0; i < zip.getNumEntries(); ++i)
+    {
+        const auto* entry = zip.getEntry(i);
+        if (entry == nullptr || i == csvIndex || entry->filename.endsWithChar('/'))
+            continue;
+        const auto leaf = juce::File::createLegalFileName(juce::File(entry->filename).getFileName());
+        if (leaf.isEmpty())
+            continue;
+        std::unique_ptr<juce::InputStream> in(zip.createStreamForEntry(i));
+        juce::FileOutputStream os(dir.getChildFile(leaf));
+        if (in == nullptr || !os.openedOk())
+            return "Gagal mengekstrak " + leaf;
+        os.setPosition(0);
+        os.truncate();
+        os.writeFromInputStream(*in, -1);
+        os.flush();
+        if (leaf.startsWithIgnoreCase("foto."))
+            photo = dir.getChildFile(leaf);
+    }
+    if (photo.existsAsFile())
+    {
+        getUserAlatDirectory().createDirectory();
+        photo.copyFileTo(getUserAlatDirectory().getChildFile(slugOf(name) + photo.getFileExtension().toLowerCase()));
+    }
+
+    for (auto r : pkg.rows)
+    {
+        r.instrumen = name;
+        r.no = juce::String(samplingSession.rows.size() + 1);
+        if (r.wavPath.trim().isNotEmpty())
+            r.wavPath = dir.getChildFile(juce::File::createLegalFileName(juce::File(r.wavPath).getFileName())).getFullPathName();
+        samplingSession.rows.push_back(std::move(r));
+    }
+    {
+        const juce::ScopedLock lock(bankLock);
+        lainnyaAlat = name;
+    }
+    if (auto* prm = dynamic_cast<juce::AudioParameterChoice*>(apvts.getParameter("instrument")))
+        *prm = static_cast<int>(InstrumentId::Lainnya);
     commitPadEdit(std::move(snap));
     return {};
 }

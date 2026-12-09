@@ -5,6 +5,7 @@
 #include "SampleBank.h"
 #include <functional>
 #include <memory>
+#include <vector>
 
 class LarasKeyboardComponent final : public juce::Component,
                                        public juce::FileDragAndDropTarget
@@ -42,6 +43,7 @@ private:
     int findSlotIndexAt(juce::Point<int> pos) const;
     juce::Rectangle<float> padRect(int slotIndex) const;
     bool dropActive = false;
+    std::vector<std::vector<float>> padPeaks;   // bentuk gelombang mini tiap pad (0..1)
     int dropHoverIndex = -1;
     void triggerSlot(int slotIndex);
     void releaseCurrentSlot();

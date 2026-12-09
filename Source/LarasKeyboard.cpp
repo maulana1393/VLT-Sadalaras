@@ -51,6 +51,40 @@ void LarasKeyboardComponent::setBank(std::shared_ptr<LoadedInstrumentBank> bank)
 {
     releaseCurrentSlot();
     currentBank = std::move(bank);
+
+    padPeaks.clear();
+    if (currentBank != nullptr)
+    {
+        constexpr int kBuckets = 36;
+        for (const auto& slot : currentBank->slots)
+        {
+            std::vector<float> peaks;
+            if (!slot.variations.empty() && slot.variations.front() != nullptr
+                && slot.variations.front()->buffer.getNumSamples() > kBuckets
+                && slot.variations.front()->buffer.getNumChannels() > 0)
+            {
+                const auto& buf = slot.variations.front()->buffer;
+                const auto* data = buf.getReadPointer(0);
+                const int n = buf.getNumSamples();
+                peaks.assign(kBuckets, 0.0f);
+                float top = 0.0f;
+                for (int b = 0; b < kBuckets; ++b)
+                {
+                    const int from = static_cast<int>(static_cast<int64_t>(n) * b / kBuckets);
+                    const int to = static_cast<int>(static_cast<int64_t>(n) * (b + 1) / kBuckets);
+                    float m = 0.0f;
+                    for (int i = from; i < to; ++i)
+                        m = juce::jmax(m, std::abs(data[i]));
+                    peaks[static_cast<size_t>(b)] = m;
+                    top = juce::jmax(top, m);
+                }
+                if (top > 0.0f)
+                    for (auto& v : peaks)
+                        v /= top;
+            }
+            padPeaks.push_back(std::move(peaks));
+        }
+    }
     selectedSlotIndex = (currentBank != nullptr && !currentBank->slots.empty()) ? 0 : -1;
     repaint();
 }
@@ -468,6 +502,24 @@ void LarasKeyboardComponent::paint(juce::Graphics& g)
             g.drawText(juce::String::charToString(static_cast<juce::juce_wchar>(kQwertyKeys[i])),
                        cell.reduced(3.0f, 4.0f).withHeight(12.0f).toNearestInt(),
                        juce::Justification::centredRight);
+        }
+
+        if (hasSamples && static_cast<size_t>(i) < padPeaks.size() && !padPeaks[static_cast<size_t>(i)].empty()
+            && cell.getHeight() > 70.0f)
+        {
+            const auto& pk = padPeaks[static_cast<size_t>(i)];
+            const auto wave = cell.reduced(10.0f, 0.0f).withTop(cell.getCentreY() + 14.0f).withBottom(cell.getBottom() - 20.0f);
+            if (wave.getHeight() > 8.0f)
+            {
+                g.setColour((isPressed ? textDark : keyAccent).withAlpha(isPressed ? 0.7f : 0.6f));
+                const float step = wave.getWidth() / static_cast<float>(pk.size());
+                for (size_t b = 0; b < pk.size(); ++b)
+                {
+                    const float h = juce::jmax(1.5f, pk[b] * wave.getHeight());
+                    g.fillRect(wave.getX() + static_cast<float>(b) * step + 0.5f, wave.getCentreY() - h * 0.5f,
+                               juce::jmax(1.0f, step - 1.0f), h);
+                }
+            }
         }
 
         if (!hasSamples && !isPressed && cell.getHeight() > 44.0f)

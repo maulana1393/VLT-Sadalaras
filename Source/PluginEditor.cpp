@@ -398,6 +398,11 @@ VLTSadalarasAudioProcessorEditor::~VLTSadalarasAudioProcessorEditor()
 
 bool VLTSadalarasAudioProcessorEditor::keyPressed(const juce::KeyPress& key)
 {
+    if (key == juce::KeyPress('f', juce::ModifierKeys::commandModifier, 0))
+    {
+        findPad();
+        return true;
+    }
     if (key == juce::KeyPress('z', juce::ModifierKeys::commandModifier, 0))
     {
         doUndoPadEdit();
@@ -587,6 +592,79 @@ void VLTSadalarasAudioProcessorEditor::doUndoPadEdit()
         afterPadChange({}, "Perubahan pad diurungkan");
 }
 
+void VLTSadalarasAudioProcessorEditor::findPad()
+{
+    juce::Component::SafePointer<VLTSadalarasAudioProcessorEditor> safe(this);
+    askOneText("Cari pad", "Ketik sebagian nama pad:", "", [safe](const juce::String& query)
+    {
+        if (safe == nullptr || query.trim().isEmpty())
+            return;
+        auto bank = safe->audioProcessor.getActiveBankSnapshot();
+        if (bank == nullptr)
+            return;
+        const int n = static_cast<int>(bank->slots.size());
+        const int start = safe->larasKeyboard.getSelectedSlotIndex();
+        int found = -1, matches = 0;
+        for (int step = 1; step <= n; ++step)   // mulai dari pad setelah yang terpilih, lalu berputar
+        {
+            const int i = (start + step + n) % n;
+            const auto& s = bank->slots[static_cast<size_t>(i)];
+            if (s.label.containsIgnoreCase(query.trim()) || s.keyId.containsIgnoreCase(query.trim()))
+            {
+                ++matches;
+                if (found < 0)
+                    found = i;
+            }
+        }
+        if (found < 0)
+        {
+            safe->showToast("Tidak ada pad \"" + query.trim() + "\"");
+            return;
+        }
+        safe->larasKeyboard.setSelectedSlotIndex(found);
+        safe->refreshVariationPanel(found);
+        safe->showToast("Pad \"" + bank->slots[static_cast<size_t>(found)].label + "\" dipilih (" + juce::String(matches) + " cocok)");
+    });
+}
+
+void VLTSadalarasAudioProcessorEditor::exportAlatPackage()
+{
+    const auto alat = audioProcessor.getLainnyaAlat();
+    fileChooser = std::make_unique<juce::FileChooser>("Simpan paket alat",
+                                                      juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
+                                                          .getChildFile(alat + ".vltalat"),
+                                                      "*.vltalat");
+    juce::Component::SafePointer<VLTSadalarasAudioProcessorEditor> safe(this);
+    fileChooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
+                                 | juce::FileBrowserComponent::warnAboutOverwriting,
+                             [safe](const juce::FileChooser& fc)
+    {
+        if (safe == nullptr || fc.getResult() == juce::File())
+            return;
+        auto target = fc.getResult();
+        if (!target.hasFileExtension("vltalat"))
+            target = target.withFileExtension("vltalat");
+        const auto note = safe->audioProcessor.exportAlatPackage(target);
+        const bool failed = note.isNotEmpty() && !note.containsIgnoreCase("tidak ditemukan dan tidak ikut");
+        if (failed)
+            safe->afterPadChange(note);
+        else
+            safe->showToast(note.isEmpty() ? "Paket disimpan: " + target.getFileName() : note);
+    });
+}
+
+void VLTSadalarasAudioProcessorEditor::importAlatPackage()
+{
+    fileChooser = std::make_unique<juce::FileChooser>("Pilih paket alat (.vltalat)", juce::File(), "*.vltalat;*.zip");
+    juce::Component::SafePointer<VLTSadalarasAudioProcessorEditor> safe(this);
+    fileChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                             [safe](const juce::FileChooser& fc)
+    {
+        if (safe != nullptr && fc.getResult().existsAsFile())
+            safe->afterPadChange(safe->audioProcessor.importAlatPackage(fc.getResult()), "Paket alat diimpor");
+    });
+}
+
 void VLTSadalarasAudioProcessorEditor::chooseInstrumentImage()
 {
     fileChooser = std::make_unique<juce::FileChooser>("Pilih foto (.png atau .jpg)", juce::File(), "*.png;*.jpg;*.jpeg");
@@ -618,6 +696,10 @@ void VLTSadalarasAudioProcessorEditor::showHelp()
             "- Rekaman... > Ganti foto instrumen ini.\n\n"
             "SESI EXCEL\n"
             "- Tombol Sesi Excel: impor, edit, dan simpan .xlsx atau .csv.\n\n"
+            "PAKET ALAT\n"
+            "- Rekaman... > Ekspor alat ini sebagai paket: simpan alat + foto + rekaman jadi satu berkas .vltalat.\n"
+            "- Rekaman... > Impor paket alat: pasang paket dari komputer lain.\n"
+            "- Ctrl/Cmd+F: cari pad.\n\n"
             "URUNGKAN\n"
             "- Ctrl+Z (Windows) atau Cmd+Z (Mac) mengurungkan perubahan pad.")),
         "OK", this);
@@ -714,6 +796,9 @@ void VLTSadalarasAudioProcessorEditor::showRecordingMenu()
     menu.addItem(1, "Tambah alat musik...");
     menu.addItem(2, "Tambah rekaman ke pad terpilih...", bank != nullptr && !bank->slots.empty());
     menu.addItem(3, "Buat pad baru dari file .wav...");
+    menu.addItem(13, "Cari pad... (Ctrl/Cmd+F)", bank != nullptr && !bank->slots.empty());
+    menu.addItem(14, "Impor paket alat (.vltalat)...");
+    menu.addItem(15, "Ekspor alat ini sebagai paket...", inLainnya && alat.isNotEmpty());
     if (inLainnya && alat.isNotEmpty())
     {
         menu.addSeparator();
@@ -796,6 +881,9 @@ void VLTSadalarasAudioProcessorEditor::showRecordingMenu()
                 safe->afterPadChange({}, "Foto bawaan dikembalikan");
                 break;
             case 12: safe->showHelp(); break;
+            case 13: safe->findPad(); break;
+            case 14: safe->importAlatPackage(); break;
+            case 15: safe->exportAlatPackage(); break;
             default: break;
         }
     });
