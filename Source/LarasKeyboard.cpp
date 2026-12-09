@@ -64,18 +64,41 @@ void LarasKeyboardComponent::setSelectedSlotIndex(int slotIndex)
     }
 }
 
+void LarasKeyboardComponent::setReorderMode(bool enabled)
+{
+    reorderMode = enabled;
+    dragFromIndex = -1;
+    dragHoverIndex = -1;
+    repaint();
+}
+
+bool LarasKeyboardComponent::canReorder() const
+{
+    return currentBank != nullptr && currentBank->slots.size() > 1
+        && !InstrumentModel::getInfo(currentBank->instrument).usesLarasScale;
+}
+
+// Pad perkusi diberi satu baris petunjuk di bawah supaya cara menggeser urutan terlihat.
+juce::Rectangle<int> LarasKeyboardComponent::padArea() const
+{
+    auto area = getLocalBounds().reduced(3);
+    if (canReorder())
+        area.removeFromBottom(14);
+    return area;
+}
+
 int LarasKeyboardComponent::findSlotIndexAt(juce::Point<int> pos) const
 {
     if (currentBank == nullptr || currentBank->slots.empty())
         return -1;
 
-    const auto area = getLocalBounds().reduced(3);
+    const auto area = padArea();
     if (!area.contains(pos))
         return -1;
 
     const int count = static_cast<int>(currentBank->slots.size());
     const bool usesLaras = InstrumentModel::getInfo(currentBank->instrument).usesLarasScale;
-    const int numRows = (!usesLaras && count > 8) ? 2 : 1;
+    const int numRows = ((!usesLaras && count > 8) || count > 24) ? 2 : 1;
     const int numCols = (count + numRows - 1) / numRows;
 
     const float cellW = static_cast<float>(area.getWidth()) / static_cast<float>(numCols);
@@ -121,11 +144,34 @@ void LarasKeyboardComponent::releaseCurrentSlot()
 void LarasKeyboardComponent::mouseDown(const juce::MouseEvent& e)
 {
     grabKeyboardFocus();
+    if ((reorderMode || e.mods.isShiftDown()) && canReorder())
+    {
+        dragFromIndex = findSlotIndexAt(e.getPosition());
+        dragHoverIndex = dragFromIndex;
+        if (dragFromIndex >= 0)
+        {
+            selectedSlotIndex = dragFromIndex;
+            if (onSlotSelected != nullptr)
+                onSlotSelected(dragFromIndex);
+            repaint();
+        }
+        return;
+    }
     triggerSlot(findSlotIndexAt(e.getPosition()));
 }
 
 void LarasKeyboardComponent::mouseDrag(const juce::MouseEvent& e)
 {
+    if (dragFromIndex >= 0)
+    {
+        const int hover = findSlotIndexAt(e.getPosition());
+        if (hover != dragHoverIndex)
+        {
+            dragHoverIndex = hover;
+            repaint();
+        }
+        return;
+    }
     const int idx = findSlotIndexAt(e.getPosition());
     if (idx >= 0)
         triggerSlot(idx);
@@ -133,8 +179,19 @@ void LarasKeyboardComponent::mouseDrag(const juce::MouseEvent& e)
         releaseCurrentSlot();
 }
 
-void LarasKeyboardComponent::mouseUp(const juce::MouseEvent&)
+void LarasKeyboardComponent::mouseUp(const juce::MouseEvent& e)
 {
+    if (dragFromIndex >= 0)
+    {
+        const int from = dragFromIndex;
+        dragFromIndex = -1;
+        dragHoverIndex = -1;
+        const int to = findSlotIndexAt(e.getPosition());
+        if (to >= 0 && to != from && onSlotMoved != nullptr)
+            onSlotMoved(from, to);
+        repaint();
+        return;
+    }
     releaseCurrentSlot();
 }
 
@@ -144,6 +201,16 @@ bool LarasKeyboardComponent::keyPressed(const juce::KeyPress& key)
         return false;
 
     const int count = static_cast<int>(currentBank->slots.size());
+
+    if (canReorder() && key.getModifiers().isShiftDown()
+        && (key.getKeyCode() == juce::KeyPress::leftKey || key.getKeyCode() == juce::KeyPress::rightKey)
+        && selectedSlotIndex >= 0)
+    {
+        const int to = juce::jlimit(0, count - 1, selectedSlotIndex + (key.getKeyCode() == juce::KeyPress::leftKey ? -1 : 1));
+        if (to != selectedSlotIndex && onSlotMoved != nullptr)
+            onSlotMoved(selectedSlotIndex, to);
+        return true;
+    }
 
     if (key == juce::KeyPress::leftKey)
     {
@@ -210,10 +277,19 @@ void LarasKeyboardComponent::paint(juce::Graphics& g)
     if (currentBank == nullptr || currentBank->slots.empty())
         return;
 
-    const auto area = getLocalBounds().reduced(3);
+    const auto area = padArea();
     const int count = static_cast<int>(currentBank->slots.size());
     const bool usesLaras = InstrumentModel::getInfo(currentBank->instrument).usesLarasScale;
-    const int numRows = (!usesLaras && count > 8) ? 2 : 1;
+
+    if (canReorder())
+    {
+        g.setColour(textMuted.withAlpha(0.8f));
+        g.setFont(juce::FontOptions(10.0f));
+        g.drawText("Geser urutan pad: Shift + seret pad, atau Shift + panah kiri/kanan",
+                   getLocalBounds().removeFromBottom(15).reduced(6, 0),
+                   juce::Justification::centredLeft);
+    }
+    const int numRows = ((!usesLaras && count > 8) || count > 24) ? 2 : 1;
     const int numCols = (count + numRows - 1) / numRows;
     const float cellW = static_cast<float>(area.getWidth()) / static_cast<float>(numCols);
     const float cellH = static_cast<float>(area.getHeight()) / static_cast<float>(numRows);
@@ -223,7 +299,8 @@ void LarasKeyboardComponent::paint(juce::Graphics& g)
         const auto& slot = currentBank->slots[static_cast<size_t>(i)];
         const bool isPressed = (i == pressedSlotIndex);
         const bool hasSamples = !slot.variations.empty();
-        const juce::Colour keyAccent = usesLaras ? octaveAccentColour(slot.octave) : octave2;
+        const bool techniquePad = !usesLaras || slot.octave == 0;
+        const juce::Colour keyAccent = !techniquePad ? octaveAccentColour(slot.octave) : octave2;
 
         const int row = i / numCols;
         const int col = i % numCols;
@@ -278,7 +355,7 @@ void LarasKeyboardComponent::paint(juce::Graphics& g)
                        juce::Justification::centredRight);
         }
 
-        if (usesLaras)
+        if (!techniquePad)
         {
             // Octave tag (top-left)
             g.setColour(isPressed ? textDark : keyAccent);

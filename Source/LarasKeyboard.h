@@ -12,10 +12,13 @@ public:
     explicit LarasKeyboardComponent(juce::MidiKeyboardState& state);
 
     std::function<void(int slotIndex)> onSlotSelected;
+    std::function<void(int fromIndex, int toIndex)> onSlotMoved; // Shift+seret / Shift+panah
 
     void setBank(std::shared_ptr<LoadedInstrumentBank> bank);
     void setSelectedSlotIndex(int slotIndex);
     int getSelectedSlotIndex() const noexcept { return selectedSlotIndex; }
+    void setReorderMode(bool enabled);
+    bool isReorderMode() const noexcept { return reorderMode; }
 
     void paint(juce::Graphics& g) override;
     void mouseDown(const juce::MouseEvent& e) override;
@@ -32,6 +35,11 @@ private:
 
     juce::MidiKeyboardState& keyboardState;
     std::shared_ptr<LoadedInstrumentBank> currentBank;
+    bool canReorder() const;
+    juce::Rectangle<int> padArea() const;
+    bool reorderMode = false;
+    int dragFromIndex = -1;
+    int dragHoverIndex = -1;
     int pressedSlotIndex = -1;
     int selectedSlotIndex = 0;
 };

@@ -44,13 +44,19 @@ public:
     std::shared_ptr<LoadedInstrumentBank> loadBank(const juce::File& libraryRoot,
                                                    InstrumentId instrument,
                                                    Laras laras,
-                                                   const SamplingSession* session = nullptr);
+                                                   const SamplingSession* session = nullptr,
+                                                   const juce::StringArray* padOrder = nullptr);
 
     static juce::File findInstrumentImage(const juce::File& libraryRoot,
                                           InstrumentId instrument);
 
 private:
     std::shared_ptr<SampleVariation> loadWavFile(const juce::File& file);
+    static juce::File resolveWavPath(const juce::String& rawPath,
+                                     const juce::File& libraryRoot,
+                                     const SamplingSession* session,
+                                     std::map<juce::String, juce::File>& nameIndex,
+                                     bool& indexBuilt);
     static juce::String stripVariationSuffix(const juce::String& stem);
     static VelocityLayer detectVelocityLayer(const juce::String& stem);
 

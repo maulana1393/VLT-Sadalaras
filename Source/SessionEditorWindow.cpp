@@ -1,4 +1,5 @@
 #include "SessionEditorWindow.h"
+#include "PluginProcessor.h"
 
 SessionEditorContent::SessionEditorContent(SamplingSession& sessionRef,
                                            const juce::File& libraryRootDir)
@@ -308,7 +309,7 @@ void SessionEditorContent::importSessionFile()
             session = std::move(loaded);
             activeCsvFile = file.hasFileExtension(".csv")
                                 ? file
-                                : libraryRoot.getChildFile("Sessions")
+                                : VLTSadalarasAudioProcessor::getUserSessionsDirectory()
                                       .getChildFile(file.getFileNameWithoutExtension() + ".csv");
             sessionTitleEdit.setText(session.sessionTitle, false);
             instrumentFilter.setSelectedId(1, juce::dontSendNotification);
@@ -328,7 +329,7 @@ void SessionEditorContent::quickSaveSessionCsv()
 {
     if (activeCsvFile == juce::File())
     {
-        const juce::File sessionsDir = libraryRoot.getChildFile("Sessions");
+        const juce::File sessionsDir = VLTSadalarasAudioProcessor::getUserSessionsDirectory();
         sessionsDir.createDirectory();
         const juce::String safeName = session.sessionTitle
                                           .replaceCharacters(" /\\:*?\"<>|", "___________")
@@ -352,7 +353,7 @@ void SessionEditorContent::quickSaveSessionCsv()
 
 void SessionEditorContent::exportSessionCsvAs()
 {
-    const juce::File sessionsDir = libraryRoot.getChildFile("Sessions");
+    const juce::File sessionsDir = VLTSadalarasAudioProcessor::getUserSessionsDirectory();
     sessionsDir.createDirectory();
     const juce::String defaultName = session.sessionTitle
                                          .replaceCharacters(" /\\:*?\"<>|", "___________")

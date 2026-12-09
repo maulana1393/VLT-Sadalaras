@@ -52,6 +52,15 @@ public:
     SamplingSession& getSamplingSession() noexcept { return samplingSession; }
     void reloadActiveBank();
 
+    // Folder sesi yang bisa ditulis pengguna (Documents/VLT Sadalaras/Sessions), sama untuk
+    // Standalone, VST3, dan AU. Isi folder aplikasi (Program Files / .app) tidak ditulisi.
+    static juce::File getUserSessionsDirectory();
+    void saveSessionAutosave();
+
+    // Urutan pad yang digeser pengguna; dipakai juga sebagai urutan nomor MIDI.
+    void moveSlot(int fromIndex, int toIndex);
+    void resetPadOrder();
+
     std::shared_ptr<LoadedInstrumentBank> getActiveBankSnapshot() const;
     bool isLoadingBank() const noexcept { return loadingBank.load(); }
     juce::File getActiveInstrumentImageFile() const;
@@ -107,6 +116,7 @@ private:
 
     mutable juce::CriticalSection bankLock;
     juce::File libraryRoot;
+    juce::StringArray padOrder[InstrumentModel::kInstrumentCount];
     std::shared_ptr<LoadedInstrumentBank> activeBank;
     InstrumentId loadedInstrument = InstrumentId::Kendang;
     Laras loadedLaras = Laras::Slendro;

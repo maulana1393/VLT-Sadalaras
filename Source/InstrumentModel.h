@@ -128,4 +128,30 @@ namespace InstrumentModel
 
         return slots;
     }
+
+    // Nama di Excel ditulis bebas (Kendhang/Kendang, Kethuk/Kenong, Kempul, Selompret ...).
+    // Samakan ejaan dulu (dh->d, th->t), lalu cocokkan dengan daftar nama tiap instrumen.
+    inline bool sessionNameMatchesInstrument(InstrumentId id, const juce::String& rawName)
+    {
+        const juce::String n = rawName.trim().toLowerCase().replace("dh", "d").replace("th", "t");
+        if (n.isEmpty())
+            return false;
+
+        // "Kendang Ketipung" milik Ketipung saja.
+        if (n.contains("ketipung"))
+            return id == InstrumentId::Ketipung;
+
+        switch (id)
+        {
+            case InstrumentId::Kendang:  return n.contains("kendang");
+            case InstrumentId::Slompret: return n.contains("slompret") || n.contains("selompret");
+            case InstrumentId::Gong:     return n.contains("gong") || n.contains("kempul");
+            case InstrumentId::Kethuk:   return n.contains("kenong") || n.contains("ketuk");
+            case InstrumentId::Angklung: return n.contains("angklung");
+            case InstrumentId::Bonang:   return n.contains("bonang");
+            case InstrumentId::Senggak:  return n.contains("senggak");
+            default: break;
+        }
+        return false;
+    }
 }

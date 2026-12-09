@@ -190,9 +190,55 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
         refreshVariationPanel(slotIndex);
     };
 
+    larasKeyboard.onSlotMoved = [this](int from, int to)
+    {
+        audioProcessor.moveSlot(from, to);
+        refreshInstrumentView();
+        larasKeyboard.setSelectedSlotIndex(to);
+        refreshVariationPanel(to);
+    };
+
     variationPanel.onVariationClicked = [this](int midiNote, int variationIndex)
     {
         audioProcessor.selectAndPreviewVariation(midiNote, variationIndex);
+    };
+
+    variationPanel.onMovePadLeft = [this]()
+    {
+        const int cur = larasKeyboard.getSelectedSlotIndex();
+        if (cur > 0)
+        {
+            audioProcessor.moveSlot(cur, cur - 1);
+            refreshInstrumentView();
+            larasKeyboard.setSelectedSlotIndex(cur - 1);
+            refreshVariationPanel(cur - 1);
+        }
+    };
+
+    variationPanel.onMovePadRight = [this]()
+    {
+        auto bank = audioProcessor.getActiveBankSnapshot();
+        const int cur = larasKeyboard.getSelectedSlotIndex();
+        if (bank != nullptr && cur >= 0 && cur + 1 < static_cast<int>(bank->slots.size()))
+        {
+            audioProcessor.moveSlot(cur, cur + 1);
+            refreshInstrumentView();
+            larasKeyboard.setSelectedSlotIndex(cur + 1);
+            refreshVariationPanel(cur + 1);
+        }
+    };
+
+    variationPanel.onReorderModeToggled = [this](bool enabled)
+    {
+        larasKeyboard.setReorderMode(enabled);
+    };
+
+    variationPanel.onResetPadOrder = [this]()
+    {
+        audioProcessor.resetPadOrder();
+        larasKeyboard.setReorderMode(false);
+        variationPanel.setReorderModeState(false);
+        refreshInstrumentView();
     };
 
     // Studio Rack Tabs
@@ -536,6 +582,7 @@ void VLTSadalarasAudioProcessorEditor::openSessionEditor()
             audioProcessor.getLibraryRoot(),
             [this]()
             {
+                audioProcessor.saveSessionAutosave();
                 audioProcessor.reloadActiveBank();
                 refreshInstrumentView();
             });

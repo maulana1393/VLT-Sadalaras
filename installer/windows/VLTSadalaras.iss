@@ -31,6 +31,11 @@ Source: "..\..\Samples\*"; DestDir: "{app}\Samples"; Flags: ignoreversion recurs
 Source: "..\..\Assets\*"; DestDir: "{app}\Assets"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\..\Presets\*"; DestDir: "{app}\Presets"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\..\README.md"; DestDir: "{app}"; Flags: ignoreversion
+; Pustaka untuk plugin VST3 di DAW dan folder sesi yang bisa ditulis pengguna.
+Source: "..\..\Samples\*"; DestDir: "{userdocs}\VLT Sadalaras\Samples"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\..\Assets\*"; DestDir: "{userdocs}\VLT Sadalaras\Assets"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\..\Presets\*"; DestDir: "{userdocs}\VLT Sadalaras\Presets"; Flags: ignoreversion recursesubdirs createallsubdirs onlyifdoesntexist
+Source: "..\..\Sessions\*"; DestDir: "{userdocs}\VLT Sadalaras\Sessions"; Flags: ignoreversion recursesubdirs createallsubdirs onlyifdoesntexist
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"

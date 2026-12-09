@@ -12,20 +12,36 @@ VLTSadalarasAudioProcessor::VLTSadalarasAudioProcessor()
 {
     presetManager.ensureFactoryPresets(getPresetsDirectory());
 
-    const juce::File sessionsDir = getLibraryRoot().getChildFile("Sessions");
-    if (sessionsDir.isDirectory())
+    // Sesi milik pengguna (folder Documents) didahulukan; template bawaan hanya dipakai bila
+    // belum ada sesi lain, supaya memasang ulang aplikasi tidak menimpa pekerjaan pengguna.
     {
-        juce::Array<juce::File> files;
-        sessionsDir.findChildFiles(files, juce::File::findFiles, false, "*.xlsx;*.csv");
-        if (!files.isEmpty())
+        juce::File newest;
+        bool newestIsTemplate = true;
+        for (const auto& dir : { getUserSessionsDirectory(), getLibraryRoot().getChildFile("Sessions") })
         {
-            // Load the most recently modified session file (so saved user sessions take priority over template)
-            juce::File newest = files.getFirst();
+            if (!dir.isDirectory())
+                continue;
+            juce::Array<juce::File> files;
+            dir.findChildFiles(files, juce::File::findFiles, false, "*.xlsx;*.csv");
             for (const auto& f : files)
             {
-                if (f.getLastModificationTime() > newest.getLastModificationTime())
+                const bool isTemplate = f.getFileName().startsWithIgnoreCase("TEMPLATE");
+                const bool better = newest == juce::File()
+                    || (newestIsTemplate && !isTemplate)
+                    || (newestIsTemplate == isTemplate
+                        && f.getLastModificationTime() > newest.getLastModificationTime());
+                if (better)
+                {
                     newest = f;
+                    newestIsTemplate = isTemplate;
+                }
             }
+            if (!newestIsTemplate)
+                break; // sesi pengguna di folder pertama sudah cukup
+        }
+
+        if (newest != juce::File())
+        {
             juce::String err;
             if (newest.hasFileExtension(".xlsx"))
                 SessionTemplateIO::loadFromXlsx(newest, samplingSession, err);
@@ -42,6 +58,42 @@ VLTSadalarasAudioProcessor::~VLTSadalarasAudioProcessor()
 {
     stopRecordingWav();
     recorderThread.stopThread(1500);
+}
+
+juce::File VLTSadalarasAudioProcessor::getUserSessionsDirectory()
+{
+    return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
+               .getChildFile("VLT Sadalaras")
+               .getChildFile("Sessions");
+}
+
+void VLTSadalarasAudioProcessor::saveSessionAutosave()
+{
+    juce::String err;
+    SessionTemplateIO::saveToCsv(getUserSessionsDirectory().getChildFile("SESI_TERAKHIR.csv"),
+                                 samplingSession, err);
+}
+
+void VLTSadalarasAudioProcessor::moveSlot(int fromIndex, int toIndex)
+{
+    juce::StringArray order;
+    int instIdx = 0;
+    {
+        const juce::ScopedLock lock(bankLock);
+        if (activeBank == nullptr)
+            return;
+        instIdx = static_cast<int>(activeBank->instrument);
+        const int n = static_cast<int>(activeBank->slots.size());
+        if (fromIndex < 0 || fromIndex >= n || toIndex < 0 || toIndex >= n || fromIndex == toIndex)
+            return;
+        for (const auto& s : activeBank->slots)
+            order.add(s.keyId);
+        const juce::String moved = order[fromIndex];
+        order.remove(fromIndex);
+        order.insert(toIndex, moved);
+        padOrder[instIdx] = order;
+    }
+    reloadActiveBank();
 }
 
 juce::File VLTSadalarasAudioProcessor::detectDefaultLibraryRoot()
@@ -78,6 +130,14 @@ juce::File VLTSadalarasAudioProcessor::detectDefaultLibraryRoot()
             break;
         dir = parent;
     }
+
+   #if !JUCE_MAC
+    // Windows/Linux: pustaka yang dipasang installer ke Documents (dipakai plugin VST3 di DAW).
+    const juce::File userLib = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
+                                   .getChildFile("VLT Sadalaras");
+    if (userLib.getChildFile("Samples").isDirectory())
+        return userLib;
+   #endif
 
     juce::File cwd = juce::File::getCurrentWorkingDirectory();
     if (cwd.getChildFile("Samples").isDirectory())
@@ -293,7 +353,12 @@ void VLTSadalarasAudioProcessor::reloadActiveBank()
         root = libraryRoot;
     }
 
-    auto newBank = bankLoader.loadBank(root, inst, laras, &samplingSession);
+    juce::StringArray order;
+    {
+        const juce::ScopedLock lock(bankLock);
+        order = padOrder[static_cast<int>(inst)];
+    }
+    auto newBank = bankLoader.loadBank(root, inst, laras, &samplingSession, &order);
 
     {
         const juce::ScopedLock lock(bankLock);
@@ -360,6 +425,17 @@ void VLTSadalarasAudioProcessor::setVirtualPitchBend(double normalizedMinusOneTo
     samplerEngine.setVirtualPitchBend(normalizedMinusOneToOne);
 }
 
+void VLTSadalarasAudioProcessor::resetPadOrder()
+{
+    {
+        const juce::ScopedLock lock(bankLock);
+        const int idx = juce::jlimit(0, InstrumentModel::kInstrumentCount - 1,
+                                     static_cast<int>(loadedInstrument));
+        padOrder[idx].clear();
+    }
+    reloadActiveBank();
+}
+
 void VLTSadalarasAudioProcessor::copyScopeSamples(float* dest, int numSamples) const
 {
     const int n = juce::jmin(numSamples, kScopeSize);
@@ -405,16 +481,11 @@ void VLTSadalarasAudioProcessor::stopRecordingWav()
 
 juce::String VLTSadalarasAudioProcessor::getActiveSessionSummaryForInstrument(InstrumentId inst) const
 {
-    const auto& info = InstrumentModel::getInfo(inst);
-    const juce::String targetName = juce::String(info.displayName);
-
     int matchCount = 0;
     juce::String player, mic;
     for (const auto& r : samplingSession.rows)
     {
-        const bool match = r.instrumen.containsIgnoreCase(targetName)
-                        || (inst == InstrumentId::Kethuk && r.instrumen.containsIgnoreCase("kethuk"));
-        if (match)
+        if (InstrumentModel::sessionNameMatchesInstrument(inst, r.instrumen))
         {
             ++matchCount;
             if (player.isEmpty() && r.player.isNotEmpty() && r.player != "-")
@@ -657,6 +728,11 @@ void VLTSadalarasAudioProcessor::getStateInformation(juce::MemoryBlock& destData
 {
     auto state = apvts.copyState();
     state.setProperty("libraryRoot", getLibraryRoot().getFullPathName(), nullptr);
+    {
+        const juce::ScopedLock lock(bankLock);
+        for (int i = 0; i < InstrumentModel::kInstrumentCount; ++i)
+            state.setProperty("padOrder" + juce::String(i), padOrder[i].joinIntoString("|"), nullptr);
+    }
     std::unique_ptr<juce::XmlElement> xml(state.createXml());
     copyXmlToBinary(*xml, destData);
 }
@@ -668,6 +744,16 @@ void VLTSadalarasAudioProcessor::setStateInformation(const void* data, int sizeI
     {
         auto tree = juce::ValueTree::fromXml(*xmlState);
         const juce::String savedRoot = tree.getProperty("libraryRoot").toString();
+        {
+            const juce::ScopedLock lock(bankLock);
+            for (int i = 0; i < InstrumentModel::kInstrumentCount; ++i)
+            {
+                padOrder[i].clear();
+                const juce::String saved = tree.getProperty("padOrder" + juce::String(i)).toString();
+                if (saved.isNotEmpty())
+                    padOrder[i].addTokens(saved, "|", "");
+            }
+        }
         apvts.replaceState(tree);
         if (savedRoot.isNotEmpty())
             setLibraryRoot(juce::File(savedRoot));
