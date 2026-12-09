@@ -13,3 +13,12 @@ Cara Pakai Cepat:
 - Klik 2x "VLT Sadalaras.exe" untuk langsung memainkan instrumen.
 - Klik tombol "Sesi Excel" di bagian atas aplikasi untuk mengimpor & mengedit file Excel (.xlsx / .csv)
   berformat: NO | INTRUMEN | LARAS | MOTIF/RAGAM | TEKNIK / ARTIKULASI | KETERANGAN | MIC | PLAYER.
+
+Sesi Excel (CRUD):
+- Perubahan sesi disimpan otomatis ke Documents\VLT Sadalaras\Sessions (SESI_TERAKHIR.csv)
+  dan dimuat lagi saat aplikasi dibuka. Template bawaan tidak menimpa sesi Anda.
+- "Simpan Sbg..." bisa menyimpan .csv atau .xlsx (Excel).
+- "Hapus" meminta konfirmasi dan bisa dibatalkan dengan "Urungkan". Beberapa baris bisa dipilih sekaligus.
+- Kolom FILE AUDIO boleh berisi nama berkas saja atau jalur relatif; tanda "! tidak ditemukan" berarti berkasnya belum ketemu.
+- Teknik yang sama pada beberapa baris menjadi variasi (round robin) pada SATU pad, bukan pad baru.
+- Urutan pad bisa digeser di panel pad (lihat petunjuk di bawah papan pad).

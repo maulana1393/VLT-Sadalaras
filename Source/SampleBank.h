@@ -50,13 +50,15 @@ public:
     static juce::File findInstrumentImage(const juce::File& libraryRoot,
                                           InstrumentId instrument);
 
-private:
-    std::shared_ptr<SampleVariation> loadWavFile(const juce::File& file);
+    // Dipakai juga editor sesi untuk menandai berkas rekaman yang tidak ditemukan.
     static juce::File resolveWavPath(const juce::String& rawPath,
                                      const juce::File& libraryRoot,
                                      const SamplingSession* session,
                                      std::map<juce::String, juce::File>& nameIndex,
                                      bool& indexBuilt);
+
+private:
+    std::shared_ptr<SampleVariation> loadWavFile(const juce::File& file);
     static juce::String stripVariationSuffix(const juce::String& stem);
     static VelocityLayer detectVelocityLayer(const juce::String& stem);
 

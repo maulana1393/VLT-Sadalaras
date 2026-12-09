@@ -60,18 +60,29 @@ VLTSadalarasAudioProcessor::~VLTSadalarasAudioProcessor()
     recorderThread.stopThread(1500);
 }
 
+// Documents sering dialihkan ke OneDrive/iCloud atau dikunci (Controlled Folder Access).
+// Bila folder itu tidak bisa dibuat atau ditulisi, pakai folder data aplikasi.
 juce::File VLTSadalarasAudioProcessor::getUserSessionsDirectory()
 {
-    return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
-               .getChildFile("VLT Sadalaras")
-               .getChildFile("Sessions");
+    static const juce::File chosen = []
+    {
+        const auto docs = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
+                              .getChildFile("VLT Sadalaras")
+                              .getChildFile("Sessions");
+        if (docs.createDirectory().wasOk() && docs.hasWriteAccess())
+            return docs;
+        return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+                   .getChildFile("VLT Sadalaras")
+                   .getChildFile("Sessions");
+    }();
+    return chosen;
 }
 
-void VLTSadalarasAudioProcessor::saveSessionAutosave()
+bool VLTSadalarasAudioProcessor::saveSessionAutosave()
 {
     juce::String err;
-    SessionTemplateIO::saveToCsv(getUserSessionsDirectory().getChildFile("SESI_TERAKHIR.csv"),
-                                 samplingSession, err);
+    return SessionTemplateIO::saveToCsv(getUserSessionsDirectory().getChildFile("SESI_TERAKHIR.csv"),
+                                        samplingSession, err);
 }
 
 void VLTSadalarasAudioProcessor::moveSlot(int fromIndex, int toIndex)

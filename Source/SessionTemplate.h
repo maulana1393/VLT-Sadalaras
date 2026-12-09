@@ -29,6 +29,7 @@ public:
     static bool loadFromXlsx(const juce::File& xlsxFile, SamplingSession& outSession, juce::String& errorOut);
     static bool loadFromCsv(const juce::File& csvFile, SamplingSession& outSession, juce::String& errorOut);
     static bool saveToCsv(const juce::File& csvFile, const SamplingSession& session, juce::String& errorOut);
+    static bool saveToXlsx(const juce::File& xlsxFile, const SamplingSession& session, juce::String& errorOut);
     static SamplingSession createEmptyTemplate(const juce::String& title = "DATA SAMPLING SESI BARU");
     static int normalizeProfessionalLanguage(SamplingSession& session);
     static juce::String buildQualityAdvice(const SamplingSession& session, bool& isCompleteOut);

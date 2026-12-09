@@ -1,5 +1,7 @@
 #include "SessionEditorWindow.h"
 #include "PluginProcessor.h"
+#include "SampleBank.h"
+#include <algorithm>
 
 SessionEditorContent::SessionEditorContent(SamplingSession& sessionRef,
                                            const juce::File& libraryRootDir)
@@ -19,8 +21,7 @@ SessionEditorContent::SessionEditorContent(SamplingSession& sessionRef,
     sessionTitleEdit.onTextChange = [this]()
     {
         session.sessionTitle = sessionTitleEdit.getText();
-        if (onSessionChanged != nullptr)
-            onSessionChanged();
+        notifyChanged(false);
     };
     addAndMakeVisible(sessionTitleEdit);
 
@@ -31,6 +32,9 @@ SessionEditorContent::SessionEditorContent(SamplingSession& sessionRef,
     addRowButton.onClick    = [this]() { addNewRow(); };
     dupRowButton.onClick    = [this]() { duplicateSelectedRow(); };
     delRowButton.onClick    = [this]() { deleteSelectedRow(); };
+    undoButton.onClick      = [this]() { undoDelete(); };
+    undoButton.setEnabled(false);
+    undoButton.setTooltip("Kembalikan baris yang baru dihapus");
 
     cleanTextButton.setTooltip("Merapikan spasi dan ejaan teknis (Dinamic -> Dynamic, shure -> Shure, milisecond -> ms)");
     quickSaveButton.setTooltip("Simpan cepat perubahan CRUD ke file sesi CSV aktif");
@@ -42,6 +46,7 @@ SessionEditorContent::SessionEditorContent(SamplingSession& sessionRef,
     addAndMakeVisible(addRowButton);
     addAndMakeVisible(dupRowButton);
     addAndMakeVisible(delRowButton);
+    addAndMakeVisible(undoButton);
 
     filterLabel.setText("FILTER:", juce::dontSendNotification);
     filterLabel.setFont(juce::FontOptions(10.5f, juce::Font::bold));
@@ -77,6 +82,7 @@ SessionEditorContent::SessionEditorContent(SamplingSession& sessionRef,
     hdr.addColumn("FILE AUDIO (.WAV)",   9, 130,  80, 240);
     table.setColour(juce::ListBox::backgroundColourId, background);
     table.setRowHeight(24);
+    table.setMultipleSelectionEnabled(true);
     addAndMakeVisible(table);
 
     auto setupEditor = [this](juce::Label& lbl, juce::TextEditor& ed, const juce::String& name)
@@ -108,6 +114,38 @@ SessionEditorContent::SessionEditorContent(SamplingSession& sessionRef,
     rebuildFilterAndTable();
 }
 
+SessionEditorContent::~SessionEditorContent()
+{
+    flushPendingChanges();
+}
+
+void SessionEditorContent::notifyChanged(bool immediately)
+{
+    wavFound.clear();
+    changePending = true;
+    if (immediately)
+    {
+        flushPendingChanges();
+        return;
+    }
+    startTimer(700);
+}
+
+void SessionEditorContent::timerCallback()
+{
+    flushPendingChanges();
+}
+
+void SessionEditorContent::flushPendingChanges()
+{
+    stopTimer();
+    if (!changePending)
+        return;
+    changePending = false;
+    if (onSessionChanged != nullptr)
+        onSessionChanged();
+}
+
 void SessionEditorContent::updateQualityBanner()
 {
     const juce::String msg = SessionTemplateIO::buildQualityAdvice(session, sessionComplete);
@@ -118,6 +156,9 @@ void SessionEditorContent::updateQualityBanner()
 
 void SessionEditorContent::rebuildFilterAndTable()
 {
+    wavFound.clear();
+    wavNameIndex.clear();
+    wavIndexBuilt = false;
     const juce::String previousFilter = instrumentFilter.getText();
     juce::StringArray uniqueInstruments;
 
@@ -216,6 +257,7 @@ void SessionEditorContent::paintCell(juce::Graphics& g, int rowNumber, int colum
 
     const auto& r = session.rows[filteredIndices[static_cast<size_t>(rowNumber)]];
     juce::String text;
+    bool missingWav = false;
     switch (columnId)
     {
         case 1: text = r.no; break;
@@ -226,11 +268,27 @@ void SessionEditorContent::paintCell(juce::Graphics& g, int rowNumber, int colum
         case 6: text = r.keterangan; break;
         case 7: text = r.mic; break;
         case 8: text = r.player; break;
-        case 9: text = r.wavPath.isNotEmpty() ? juce::File(r.wavPath).getFileName() : "-"; break;
+        case 9:
+        {
+            if (r.wavPath.isEmpty())
+            {
+                text = "-";
+                break;
+            }
+            auto it = wavFound.find(r.wavPath);
+            if (it == wavFound.end())
+                it = wavFound.emplace(r.wavPath, SampleBankLoader::resolveWavPath(r.wavPath, libraryRoot, &session,
+                                                                                    wavNameIndex, wavIndexBuilt).existsAsFile()).first;
+            missingWav = !it->second;
+            text = (missingWav ? juce::String("! tidak ditemukan: ") : juce::String())
+                   + r.wavPath.replaceCharacter('\\', '/').fromLastOccurrenceOf("/", false, false);
+            break;
+        }
         default: break;
     }
 
-    g.setColour(columnId == 5 ? SadalarasPalette::accent : SadalarasPalette::textPrimary);
+    g.setColour(missingWav ? juce::Colour(0xffe5484d)
+                           : (columnId == 5 ? SadalarasPalette::accent : SadalarasPalette::textPrimary));
     g.setFont(juce::FontOptions(11.5f));
     g.drawText(text, 6, 0, width - 10, height, juce::Justification::centredLeft, true);
 }
@@ -286,8 +344,7 @@ void SessionEditorContent::applyEditorToSelectedRow()
 
     table.repaintRow(sel);
     updateQualityBanner();
-    if (onSessionChanged != nullptr)
-        onSessionChanged();
+    notifyChanged(false);
 }
 
 void SessionEditorContent::importSessionFile()
@@ -323,8 +380,7 @@ void SessionEditorContent::importSessionFile()
             instrumentFilter.setSelectedId(1, juce::dontSendNotification);
             searchBox.clear();
             rebuildFilterAndTable();
-            if (onSessionChanged != nullptr)
-                onSessionChanged();
+            notifyChanged(true);
         }
         else
         {
@@ -368,9 +424,9 @@ void SessionEditorContent::exportSessionCsvAs()
                                          + ".csv";
 
     fileChooser = std::make_unique<juce::FileChooser>(
-        "Simpan Sesi Sampling sebagai CSV (standar Excel)",
+        "Simpan Sesi Sampling (.csv atau .xlsx)",
         sessionsDir.getChildFile(defaultName),
-        "*.csv");
+        "*.csv;*.xlsx");
 
     auto chooserFlags = juce::FileBrowserComponent::saveMode
                       | juce::FileBrowserComponent::canSelectFiles
@@ -381,13 +437,16 @@ void SessionEditorContent::exportSessionCsvAs()
         auto target = fc.getResult();
         if (target == juce::File())
             return;
-        if (!target.hasFileExtension(".csv"))
+        const bool asXlsx = target.hasFileExtension(".xlsx");
+        if (!asXlsx && !target.hasFileExtension(".csv"))
             target = target.withFileExtension(".csv");
 
         juce::String err;
-        if (SessionTemplateIO::saveToCsv(target, session, err))
+        if (asXlsx ? SessionTemplateIO::saveToXlsx(target, session, err)
+                   : SessionTemplateIO::saveToCsv(target, session, err))
         {
-            activeCsvFile = target;
+            if (!asXlsx)
+                activeCsvFile = target;
             statusLabel.setText("Tersimpan & pad diperbarui: " + target.getFileName(),
                                 juce::dontSendNotification);
             if (onSessionChanged != nullptr)
@@ -436,8 +495,7 @@ void SessionEditorContent::addNewRow()
     session.rows.push_back(std::move(row));
     rebuildFilterAndTable();
     table.selectRow(getNumRows() - 1);
-    if (onSessionChanged != nullptr)
-        onSessionChanged();
+    notifyChanged(true);
 }
 
 void SessionEditorContent::duplicateSelectedRow()
@@ -455,21 +513,73 @@ void SessionEditorContent::duplicateSelectedRow()
     session.rows.insert(session.rows.begin() + static_cast<ptrdiff_t>(realIdx + 1), std::move(copy));
     rebuildFilterAndTable();
     table.selectRow(juce::jmin(getNumRows() - 1, sel + 1));
-    if (onSessionChanged != nullptr)
-        onSessionChanged();
+    notifyChanged(true);
 }
 
 void SessionEditorContent::deleteSelectedRow()
 {
-    const int sel = table.getSelectedRow();
-    if (sel < 0 || sel >= static_cast<int>(filteredIndices.size()))
+    std::vector<size_t> doomed;
+    const auto selected = table.getSelectedRows();
+    for (int i = 0; i < selected.size(); ++i)
+    {
+        const int row = selected[i];
+        if (row >= 0 && row < static_cast<int>(filteredIndices.size()))
+            doomed.push_back(filteredIndices[static_cast<size_t>(row)]);
+    }
+    if (doomed.empty())
         return;
+    std::sort(doomed.begin(), doomed.end());
 
-    const size_t realIdx = filteredIndices[static_cast<size_t>(sel)];
-    session.rows.erase(session.rows.begin() + static_cast<ptrdiff_t>(realIdx));
+    const juce::String what = doomed.size() == 1
+        ? "baris \"" + session.rows[doomed.front()].teknikArtikulasi + "\""
+        : juce::String(static_cast<int>(doomed.size())) + " baris terpilih";
+
+    juce::Component::SafePointer<SessionEditorContent> safe(this);
+    juce::AlertWindow::showAsync(
+        juce::MessageBoxOptions()
+            .withIconType(juce::MessageBoxIconType::QuestionIcon)
+            .withTitle("Hapus data sesi")
+            .withMessage("Hapus " + what + "? Bisa dikembalikan lewat tombol Urungkan.")
+            .withButton("Hapus")
+            .withButton("Batal")
+            .withAssociatedComponent(this),
+        [safe, doomed](int result)
+        {
+            if (safe == nullptr || result != 1)
+                return;
+
+            auto& rows = safe->session.rows;
+            safe->lastDeleted.clear();
+            for (auto it = doomed.rbegin(); it != doomed.rend(); ++it)
+            {
+                if (*it >= rows.size())
+                    continue;
+                safe->lastDeleted.emplace_back(*it, rows[*it]);
+                rows.erase(rows.begin() + static_cast<ptrdiff_t>(*it));
+            }
+            std::reverse(safe->lastDeleted.begin(), safe->lastDeleted.end());
+            safe->undoButton.setEnabled(!safe->lastDeleted.empty());
+            safe->rebuildFilterAndTable();
+            safe->notifyChanged(true);
+            safe->statusLabel.setText("Dihapus: " + juce::String(static_cast<int>(safe->lastDeleted.size()))
+                                          + " baris (Urungkan untuk mengembalikan)",
+                                      juce::dontSendNotification);
+        });
+}
+
+void SessionEditorContent::undoDelete()
+{
+    for (auto& entry : lastDeleted)
+    {
+        const size_t pos = juce::jmin(entry.first, session.rows.size());
+        session.rows.insert(session.rows.begin() + static_cast<ptrdiff_t>(pos), std::move(entry.second));
+    }
+    const int restored = static_cast<int>(lastDeleted.size());
+    lastDeleted.clear();
+    undoButton.setEnabled(false);
     rebuildFilterAndTable();
-    if (onSessionChanged != nullptr)
-        onSessionChanged();
+    notifyChanged(true);
+    statusLabel.setText("Dikembalikan: " + juce::String(restored) + " baris", juce::dontSendNotification);
 }
 
 void SessionEditorContent::assignWavToSelectedRow()
@@ -515,6 +625,8 @@ void SessionEditorContent::resized()
     auto topBar = area.removeFromTop(28);
     titleLabel.setBounds(topBar.removeFromLeft(78));
     delRowButton.setBounds(topBar.removeFromRight(58));
+    topBar.removeFromRight(4);
+    undoButton.setBounds(topBar.removeFromRight(72));
     topBar.removeFromRight(4);
     dupRowButton.setBounds(topBar.removeFromRight(68));
     topBar.removeFromRight(4);
@@ -606,5 +718,7 @@ SessionEditorWindow::SessionEditorWindow(SamplingSession& sessionRef,
 
 void SessionEditorWindow::closeButtonPressed()
 {
+    if (auto* c = dynamic_cast<SessionEditorContent*>(getContentComponent()))
+        c->flushPendingChanges();
     setVisible(false);
 }

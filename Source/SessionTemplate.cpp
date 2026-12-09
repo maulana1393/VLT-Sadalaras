@@ -376,6 +376,7 @@ bool SessionTemplateIO::saveToCsv(const juce::File& csvFile,
     csvFile.getParentDirectory().createDirectory();
 
     juce::String content;
+    content << juce::String::charToString(static_cast<juce::juce_wchar>(0xFEFF)); // BOM UTF-8 untuk Excel
     content << escapeCsvField(session.sessionTitle) << "\r\n";
     content << "NO,INSTRUMEN,LARAS / TUNING,MOTIF / RAGAM,TEKNIK / ARTIKULASI,DESKRIPSI TEKNIK,MIKROFON,PEMAIN,FILE AUDIO (.WAV)\r\n";
 
@@ -398,6 +399,96 @@ bool SessionTemplateIO::saveToCsv(const juce::File& csvFile,
         return false;
     }
 
+    return true;
+}
+
+bool SessionTemplateIO::saveToXlsx(const juce::File& xlsxFile,
+                                   const SamplingSession& session,
+                                   juce::String& errorOut)
+{
+    auto esc = [](const juce::String& t)
+    {
+        return t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
+    };
+    auto cell = [&esc](int col, int row, const juce::String& text)
+    {
+        return "<c r=\"" + juce::String::charToString(static_cast<juce::juce_wchar>('A' + col)) + juce::String(row)
+             + "\" t=\"inlineStr\"><is><t xml:space=\"preserve\">" + esc(text) + "</t></is></c>";
+    };
+
+    juce::String sheet = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+        "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>";
+    sheet << "<row r=\"1\">" << cell(0, 1, session.sessionTitle) << "</row>";
+
+    static const char* headers[9] = { "NO", "INSTRUMEN", "LARAS / TUNING", "MOTIF / RAGAM", "TEKNIK / ARTIKULASI",
+                                      "DESKRIPSI TEKNIK", "MIKROFON", "PEMAIN", "FILE AUDIO (.WAV)" };
+    sheet << "<row r=\"2\">";
+    for (int c = 0; c < 9; ++c)
+        sheet << cell(c, 2, headers[c]);
+    sheet << "</row>";
+
+    int rowNo = 3;
+    for (const auto& r : session.rows)
+    {
+        const juce::String vals[9] = { r.no, r.instrumen, r.laras, r.motifRagam, r.teknikArtikulasi,
+                                       r.keterangan, r.mic, r.player, r.wavPath };
+        sheet << "<row r=\"" << rowNo << "\">";
+        for (int c = 0; c < 9; ++c)
+            if (vals[c].isNotEmpty())
+                sheet << cell(c, rowNo, vals[c]);
+        sheet << "</row>";
+        ++rowNo;
+    }
+    sheet << "</sheetData></worksheet>";
+
+    const juce::String head = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>";
+    const juce::String contentTypes = head +
+        "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
+        "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"
+        "<Default Extension=\"xml\" ContentType=\"application/xml\"/>"
+        "<Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/>"
+        "<Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>"
+        "</Types>";
+    const juce::String rootRels = head +
+        "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+        "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/>"
+        "</Relationships>";
+    const juce::String workbook = head +
+        "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" "
+        "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">"
+        "<sheets><sheet name=\"Sesi Sampling\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>";
+    const juce::String workbookRels = head +
+        "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+        "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/>"
+        "</Relationships>";
+
+    juce::ZipFile::Builder builder;
+    auto add = [&builder](const juce::String& path, const juce::String& text)
+    {
+        builder.addEntry(new juce::MemoryInputStream(text.toRawUTF8(), text.getNumBytesAsUTF8(), true),
+                         9, path, juce::Time::getCurrentTime());
+    };
+    add("[Content_Types].xml", contentTypes);
+    add("_rels/.rels", rootRels);
+    add("xl/workbook.xml", workbook);
+    add("xl/_rels/workbook.xml.rels", workbookRels);
+    add("xl/worksheets/sheet1.xml", sheet);
+
+    xlsxFile.getParentDirectory().createDirectory();
+    juce::TemporaryFile tmp(xlsxFile);
+    {
+        juce::FileOutputStream out(tmp.getFile());
+        if (!out.openedOk() || !builder.writeToStream(out, nullptr))
+        {
+            errorOut = "Gagal menulis file Excel ke " + xlsxFile.getFullPathName();
+            return false;
+        }
+    }
+    if (!tmp.overwriteTargetFileWithTemporary())
+    {
+        errorOut = "Gagal menyimpan file Excel ke " + xlsxFile.getFullPathName();
+        return false;
+    }
     return true;
 }
 

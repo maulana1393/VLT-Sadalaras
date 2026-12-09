@@ -56,7 +56,7 @@ public:
     // Folder sesi yang bisa ditulis pengguna (Documents/VLT Sadalaras/Sessions), sama untuk
     // Standalone, VST3, dan AU. Isi folder aplikasi (Program Files / .app) tidak ditulisi.
     static juce::File getUserSessionsDirectory();
-    void saveSessionAutosave();
+    bool saveSessionAutosave();
 
     // Urutan pad yang digeser pengguna; dipakai juga sebagai urutan nomor MIDI.
     void moveSlot(int fromIndex, int toIndex);

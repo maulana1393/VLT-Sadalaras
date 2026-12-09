@@ -25,3 +25,8 @@ Lokasi terpasang:
 - VST3       : ~/Library/Audio/Plug-Ins/VST3/VLT Sadalaras.vst3
 - AU         : ~/Library/Audio/Plug-Ins/Components/VLT Sadalaras.component
 - Library    : ~/Documents/VLT Sadalaras/ (Samples, Assets, Presets, Sessions)
+
+Sesi Excel (CRUD):
+- Sesi disimpan otomatis ke ~/Documents/VLT Sadalaras/Sessions (SESI_TERAKHIR.csv) dan dimuat lagi saat aplikasi dibuka.
+- "Simpan Sbg..." bisa menyimpan .csv atau .xlsx. "Hapus" meminta konfirmasi dan bisa di-"Urungkan".
+- Teknik yang sama pada beberapa baris menjadi variasi pada satu pad.

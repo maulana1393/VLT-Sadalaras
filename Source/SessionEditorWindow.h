@@ -4,14 +4,20 @@
 #include "SadalarasPalette.h"
 #include "SessionTemplate.h"
 #include <functional>
+#include <map>
 #include <memory>
 #include <vector>
 
 class SessionEditorContent final : public juce::Component,
-                                   private juce::TableListBoxModel
+                                   private juce::TableListBoxModel,
+                                   private juce::Timer
 {
 public:
     SessionEditorContent(SamplingSession& sessionRef, const juce::File& libraryRootDir);
+    ~SessionEditorContent() override;
+
+    // Kirim perubahan yang masih menunggu (dipanggil saat jendela ditutup).
+    void flushPendingChanges();
 
     std::function<void()> onSessionChanged;
 
@@ -25,6 +31,11 @@ private:
     void paintCell(juce::Graphics& g, int rowNumber, int columnId,
                    int width, int height, bool rowIsSelected) override;
     void selectedRowsChanged(int lastRowSelected) override;
+    void timerCallback() override;
+
+    // Ketikan di kolom isian ditunda sebentar: memuat ulang semua sample di setiap huruf membuat aplikasi berat.
+    void notifyChanged(bool immediately);
+    void undoDelete();
 
     void rebuildFilterAndTable();
     void updateQualityBanner();
@@ -45,6 +56,12 @@ private:
     std::vector<size_t> filteredIndices;
     bool updatingEditors = false;
     bool sessionComplete = false;
+    bool changePending = false;
+
+    std::vector<std::pair<size_t, SamplingSessionRow>> lastDeleted;
+    std::map<juce::String, juce::File> wavNameIndex;
+    bool wavIndexBuilt = false;
+    std::map<juce::String, bool> wavFound;
 
     juce::Label titleLabel;
     juce::TextEditor sessionTitleEdit;
@@ -55,6 +72,7 @@ private:
     juce::TextButton addRowButton    { "+ Baris" };
     juce::TextButton dupRowButton    { "Duplikat" };
     juce::TextButton delRowButton    { "Hapus" };
+    juce::TextButton undoButton      { "Urungkan" };
 
     juce::Label filterLabel;
     juce::ComboBox instrumentFilter;
