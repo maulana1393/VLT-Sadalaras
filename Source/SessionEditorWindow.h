@@ -24,6 +24,9 @@ public:
     void paint(juce::Graphics& g) override;
     void resized() override;
 
+    // Dipanggil bila sesi diubah dari luar editor (mis. seret .wav ke pad di jendela utama).
+    void reloadFromSession();
+
 private:
     int getNumRows() override;
     void paintRowBackground(juce::Graphics& g, int rowNumber, int width, int height,
@@ -99,4 +102,5 @@ public:
                         std::function<void()> onChanged);
 
     void closeButtonPressed() override;
+    void refreshFromSession();
 };

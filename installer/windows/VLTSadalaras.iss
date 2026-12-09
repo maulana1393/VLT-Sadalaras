@@ -1,5 +1,5 @@
 #define MyAppName "VLT Sadalaras"
-#define MyAppVersion "1.2.0"
+#define MyAppVersion "1.3.0"
 #define MyAppPublisher "VLT"
 #define MyAppExeName "VLT Sadalaras.exe"
 

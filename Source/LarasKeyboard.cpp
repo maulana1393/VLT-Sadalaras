@@ -110,6 +110,97 @@ int LarasKeyboardComponent::findSlotIndexAt(juce::Point<int> pos) const
     return (idx >= 0 && idx < count) ? idx : -1;
 }
 
+juce::Rectangle<float> LarasKeyboardComponent::padRect(int slotIndex) const
+{
+    if (currentBank == nullptr || slotIndex < 0 || slotIndex >= static_cast<int>(currentBank->slots.size()))
+        return {};
+    const auto area = padArea();
+    const int count = static_cast<int>(currentBank->slots.size());
+    const bool usesLaras = InstrumentModel::getInfo(currentBank->instrument).usesLarasScale;
+    const int numRows = ((!usesLaras && count > 8) || count > 24) ? 2 : 1;
+    const int numCols = (count + numRows - 1) / numRows;
+    const float cellW = static_cast<float>(area.getWidth()) / static_cast<float>(numCols);
+    const float cellH = static_cast<float>(area.getHeight()) / static_cast<float>(numRows);
+    return { static_cast<float>(area.getX()) + static_cast<float>(slotIndex % numCols) * cellW + 1.5f,
+             static_cast<float>(area.getY()) + static_cast<float>(slotIndex / numCols) * cellH + 1.5f,
+             cellW - 3.0f, cellH - 3.0f };
+}
+
+static bool isDroppableAudio(const juce::String& path)
+{
+    const juce::File f(path);
+    return f.hasFileExtension("wav") || f.hasFileExtension("aif") || f.hasFileExtension("aiff") || f.hasFileExtension("flac");
+}
+
+bool LarasKeyboardComponent::isInterestedInFileDrag(const juce::StringArray& files)
+{
+    for (const auto& f : files)
+        if (isDroppableAudio(f))
+            return true;
+    return false;
+}
+
+void LarasKeyboardComponent::fileDragEnter(const juce::StringArray&, int x, int y)
+{
+    dropActive = true;
+    dropHoverIndex = findSlotIndexAt({ x, y });
+    repaint();
+}
+
+void LarasKeyboardComponent::fileDragMove(const juce::StringArray&, int x, int y)
+{
+    const int idx = findSlotIndexAt({ x, y });
+    if (idx != dropHoverIndex || !dropActive)
+    {
+        dropActive = true;
+        dropHoverIndex = idx;
+        repaint();
+    }
+}
+
+void LarasKeyboardComponent::fileDragExit(const juce::StringArray&)
+{
+    dropActive = false;
+    dropHoverIndex = -1;
+    repaint();
+}
+
+void LarasKeyboardComponent::filesDropped(const juce::StringArray& files, int x, int y)
+{
+    const int idx = findSlotIndexAt({ x, y });
+    dropActive = false;
+    dropHoverIndex = -1;
+    repaint();
+
+    juce::Array<juce::File> audio;
+    for (const auto& f : files)
+        if (isDroppableAudio(f))
+            audio.add(juce::File(f));
+    if (!audio.isEmpty() && onFilesDropped != nullptr)
+        onFilesDropped(idx, audio);
+}
+
+void LarasKeyboardComponent::paintOverChildren(juce::Graphics& g)
+{
+    if (!dropActive)
+        return;
+    g.setColour(SadalarasPalette::accent);
+    if (dropHoverIndex >= 0)
+    {
+        const auto r = padRect(dropHoverIndex);
+        g.setColour(SadalarasPalette::accent.withAlpha(0.22f));
+        g.fillRoundedRectangle(r, 5.0f);
+        g.setColour(SadalarasPalette::accent);
+        g.drawRoundedRectangle(r.reduced(1.0f), 5.0f, 2.5f);
+    }
+    else
+    {
+        g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1.5f), 6.0f, 2.5f);
+        g.setFont(juce::FontOptions(12.0f));
+        g.drawText("Lepas di sini untuk membuat pad baru", getLocalBounds(), juce::Justification::centred);
+    }
+}
+
 void LarasKeyboardComponent::triggerSlot(int slotIndex)
 {
     if (currentBank == nullptr || slotIndex < 0
@@ -144,6 +235,20 @@ void LarasKeyboardComponent::releaseCurrentSlot()
 void LarasKeyboardComponent::mouseDown(const juce::MouseEvent& e)
 {
     grabKeyboardFocus();
+    if (e.mods.isPopupMenu())
+    {
+        const int idx = findSlotIndexAt(e.getPosition());
+        if (idx >= 0)
+        {
+            selectedSlotIndex = idx;
+            if (onSlotSelected != nullptr)
+                onSlotSelected(idx);
+            repaint();
+        }
+        if (onSlotContextMenu != nullptr)
+            onSlotContextMenu(idx);
+        return;
+    }
     if ((reorderMode || e.mods.isShiftDown()) && canReorder())
     {
         dragFromIndex = findSlotIndexAt(e.getPosition());

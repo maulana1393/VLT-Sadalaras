@@ -49,6 +49,16 @@ private:
     void openSessionEditor();
     void toggleWavRecording();
     void loadMidiDemoFile();
+    int presetKeyNow() const;
+    void showRecordingMenu();
+    void showPadMenu(int slotIndex);
+    void handleFilesDropped(int slotIndex, const juce::Array<juce::File>& files);
+    void chooseAudioFiles(const juce::String& title, std::function<void(const juce::Array<juce::File>&)> done);
+    void promptAddAlat();
+    void askOneText(const juce::String& title, const juce::String& message, const juce::String& initial,
+                    std::function<void(const juce::String&)> done);
+    void refreshAlatBox();
+    void afterPadChange(const juce::String& error);
 
     VLTSadalarasAudioProcessor& audioProcessor;
     SadalarasLookAndFeel lookAndFeel;
@@ -62,7 +72,9 @@ private:
     juce::TextButton demoButton    { "DEMO" };
     juce::TextButton sessionButton { "Sesi Excel" };
     juce::TextButton reloadButton  { "Reload" };
-    juce::TextButton folderButton  { "Folder WAV..." };
+    juce::TextButton folderButton  { "Rekaman..." };
+    juce::ComboBox alatBox;   // pilihan alat tambahan, hanya tampil di instrumen "Lainnya"
+    int presetKey = -1;
     std::unique_ptr<juce::ParameterAttachment> larasAttachment;
 
     std::array<juce::TextButton, InstrumentModel::kInstrumentCount> instrumentButtons;

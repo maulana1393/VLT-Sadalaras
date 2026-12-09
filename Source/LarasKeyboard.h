@@ -6,13 +6,16 @@
 #include <functional>
 #include <memory>
 
-class LarasKeyboardComponent final : public juce::Component
+class LarasKeyboardComponent final : public juce::Component,
+                                       public juce::FileDragAndDropTarget
 {
 public:
     explicit LarasKeyboardComponent(juce::MidiKeyboardState& state);
 
     std::function<void(int slotIndex)> onSlotSelected;
     std::function<void(int fromIndex, int toIndex)> onSlotMoved; // Shift+seret / Shift+panah
+    std::function<void(int slotIndex, const juce::Array<juce::File>& files)> onFilesDropped; // slotIndex -1 = area kosong
+    std::function<void(int slotIndex)> onSlotContextMenu;         // klik kanan; -1 = area kosong
 
     void setBank(std::shared_ptr<LoadedInstrumentBank> bank);
     void setSelectedSlotIndex(int slotIndex);
@@ -21,6 +24,13 @@ public:
     bool isReorderMode() const noexcept { return reorderMode; }
 
     void paint(juce::Graphics& g) override;
+    void paintOverChildren(juce::Graphics& g) override;
+
+    bool isInterestedInFileDrag(const juce::StringArray& files) override;
+    void fileDragEnter(const juce::StringArray& files, int x, int y) override;
+    void fileDragMove(const juce::StringArray& files, int x, int y) override;
+    void fileDragExit(const juce::StringArray& files) override;
+    void filesDropped(const juce::StringArray& files, int x, int y) override;
     void mouseDown(const juce::MouseEvent& e) override;
     void mouseDrag(const juce::MouseEvent& e) override;
     void mouseUp(const juce::MouseEvent& e) override;
@@ -30,6 +40,9 @@ public:
 
 private:
     int findSlotIndexAt(juce::Point<int> pos) const;
+    juce::Rectangle<float> padRect(int slotIndex) const;
+    bool dropActive = false;
+    int dropHoverIndex = -1;
     void triggerSlot(int slotIndex);
     void releaseCurrentSlot();
 

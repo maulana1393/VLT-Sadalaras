@@ -62,6 +62,21 @@ public:
     void moveSlot(int fromIndex, int toIndex);
     void resetPadOrder();
 
+    // Alat tambahan ("Lainnya") dan CRUD pad dari jendela utama. Semua fungsi di bawah mengubah sesi,
+    // menyimpan otomatis, dan memuat ulang bank. Hasil: teks kosong bila berhasil, atau pesan galat.
+    static juce::File getUserAlatDirectory();
+    juce::String getLainnyaAlat() const;
+    void setLainnyaAlat(const juce::String& alatName);
+    juce::StringArray getLainnyaAlatNames() const;
+    juce::File getAlatImageFile(const juce::String& alatName) const;
+    juce::String addRecordingsToSlot(int slotIndex, const juce::Array<juce::File>& files);
+    juce::String addRecordingsAsNewPads(const juce::Array<juce::File>& files);
+    juce::String renameSlot(int slotIndex, const juce::String& newName);
+    juce::String deleteSlot(int slotIndex);
+    juce::String addAlat(const juce::String& alatName, const juce::StringArray& padNames, const juce::File& image);
+    juce::String renameAlat(const juce::String& newName);
+    juce::String deleteAlat();
+
     std::shared_ptr<LoadedInstrumentBank> getActiveBankSnapshot() const;
     bool isLoadingBank() const noexcept { return loadingBank.load(); }
     juce::File getActiveInstrumentImageFile() const;
@@ -126,6 +141,7 @@ private:
     mutable juce::CriticalSection bankLock;
     juce::File libraryRoot;
     juce::StringArray padOrder[InstrumentModel::kInstrumentCount];
+    juce::String lainnyaAlat;   // alat tambahan yang sedang dipilih; kosong = semua
     std::shared_ptr<LoadedInstrumentBank> activeBank;
     InstrumentId loadedInstrument = InstrumentId::Kendang;
     Laras loadedLaras = Laras::Slendro;

@@ -71,7 +71,8 @@ std::shared_ptr<LoadedInstrumentBank> SampleBankLoader::loadBank(const juce::Fil
                                                                  InstrumentId instrument,
                                                                  Laras laras,
                                                                  const SamplingSession* session,
-                                                                 const juce::StringArray* padOrder)
+                                                                 const juce::StringArray* padOrder,
+                                                         const juce::String* alatFilter)
 {
     auto bank = std::make_shared<LoadedInstrumentBank>();
     bank->instrument = instrument;
@@ -80,9 +81,13 @@ std::shared_ptr<LoadedInstrumentBank> SampleBankLoader::loadBank(const juce::Fil
     const auto& info = InstrumentModel::getInfo(instrument);
     const juce::String larasDirName = (laras == Laras::Slendro) ? "slendro" : "pelog";
 
-    auto rowMatchesInstrument = [instrument](const SamplingSessionRow& r)
+    // "Lainnya": bila satu alat tambahan dipilih, hanya baris alat itu yang dimuat.
+    const juce::String alat = (instrument == InstrumentId::Lainnya && alatFilter != nullptr) ? alatFilter->trim() : juce::String();
+    auto rowMatchesInstrument = [instrument, alat](const SamplingSessionRow& r)
     {
-        return InstrumentModel::sessionNameMatchesInstrument(instrument, r.instrumen);
+        if (!InstrumentModel::sessionNameMatchesInstrument(instrument, r.instrumen))
+            return false;
+        return alat.isEmpty() || r.instrumen.trim().equalsIgnoreCase(alat);
     };
 
     std::map<juce::String, juce::File> wavNameIndex;
@@ -364,7 +369,7 @@ std::shared_ptr<LoadedInstrumentBank> SampleBankLoader::loadBank(const juce::Fil
                 juce::String label = row.teknikArtikulasi.trim();
                 if (label.isEmpty())
                     continue;
-                if (instrument == InstrumentId::Lainnya)   // beda alat, beda pad
+                if (instrument == InstrumentId::Lainnya && alat.isEmpty())   // beda alat, beda pad
                     label = row.instrumen.trim() + " - " + label;
 
                 const juce::String key = label.toLowerCase().replaceCharacter(' ', '_');

@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include <algorithm>
 #include <cmath>
 
 VLTSadalarasAudioProcessor::VLTSadalarasAudioProcessor()
@@ -105,6 +106,409 @@ void VLTSadalarasAudioProcessor::moveSlot(int fromIndex, int toIndex)
         padOrder[instIdx] = order;
     }
     reloadActiveBank();
+}
+
+// ---------------------------------------------------------------------------
+// Alat tambahan dan CRUD pad
+// ---------------------------------------------------------------------------
+namespace
+{
+    juce::String slugOf(const juce::String& s)
+    {
+        juce::String out;
+        for (auto c : s.toLowerCase())
+            out << (juce::CharacterFunctions::isLetterOrDigit(c) ? juce::String::charToString(c) : juce::String("_"));
+        return out;
+    }
+
+    struct PadContext
+    {
+        InstrumentId inst = InstrumentId::Kendang;
+        Laras laras = Laras::Slendro;
+        bool usesLaras = false;
+        juce::String alat;
+    };
+
+    juce::String rowInstrumentName(const PadContext& c)
+    {
+        if (c.inst == InstrumentId::Lainnya)
+            return c.alat.isNotEmpty() ? c.alat : juce::String("LAINNYA");
+        return juce::String(InstrumentModel::getInfo(c.inst).displayName).toUpperCase();
+    }
+
+    bool rowBelongsToSlot(const SamplingSessionRow& r, const PadContext& c, const SampleSlot& slot)
+    {
+        if (!InstrumentModel::sessionNameMatchesInstrument(c.inst, r.instrumen))
+            return false;
+        if (c.inst == InstrumentId::Lainnya && c.alat.isNotEmpty() && !r.instrumen.trim().equalsIgnoreCase(c.alat))
+            return false;
+        const juce::String t = r.teknikArtikulasi.trim();
+        if (t.isEmpty())
+            return false;
+        if (c.usesLaras)
+            return t.equalsIgnoreCase(slot.keyId) || t.startsWithIgnoreCase(slot.keyId + "_") || t.equalsIgnoreCase(slot.label);
+        const juce::String label = (c.inst == InstrumentId::Lainnya && c.alat.isEmpty())
+                                       ? r.instrumen.trim() + " - " + t : t;
+        return label.toLowerCase().replaceCharacter(' ', '_') == slot.keyId;
+    }
+
+    // Pad bawaan yang masih kosong (Dung, Tak, ...) hanya muncul selama sesi belum punya baris untuk instrumen itu.
+    // Sebelum sesi diubah dari jendela utama, jadikan pad-pad itu baris sesi supaya tidak hilang.
+    void materializePlaceholders(SamplingSession& session, const PadContext& c, const LoadedInstrumentBank& bank)
+    {
+        if (c.usesLaras || c.inst == InstrumentId::Lainnya)
+            return;
+        std::vector<SamplingSessionRow> add;
+        for (const auto& slot : bank.slots)
+        {
+            if (!slot.variations.empty())
+                continue;
+            bool owned = false;
+            for (const auto& r : session.rows)
+                if (rowBelongsToSlot(r, c, slot)) { owned = true; break; }
+            if (owned)
+                continue;
+            SamplingSessionRow row;
+            row.instrumen = rowInstrumentName(c);
+            row.laras = "Non-Laras";
+            row.teknikArtikulasi = slot.label;
+            add.push_back(std::move(row));
+        }
+        for (auto& row : add)
+        {
+            row.no = juce::String(session.rows.size() + 1);
+            session.rows.push_back(std::move(row));
+        }
+    }
+
+    bool isAudioFile(const juce::File& f)
+    {
+        return f.existsAsFile() && (f.hasFileExtension("wav") || f.hasFileExtension("aif")
+                                    || f.hasFileExtension("aiff") || f.hasFileExtension("flac"));
+    }
+}
+
+juce::File VLTSadalarasAudioProcessor::getUserAlatDirectory()
+{
+    return getUserSessionsDirectory().getSiblingFile("Alat");
+}
+
+juce::String VLTSadalarasAudioProcessor::getLainnyaAlat() const
+{
+    const juce::ScopedLock lock(bankLock);
+    return lainnyaAlat;
+}
+
+void VLTSadalarasAudioProcessor::setLainnyaAlat(const juce::String& alatName)
+{
+    {
+        const juce::ScopedLock lock(bankLock);
+        lainnyaAlat = alatName.trim();
+    }
+    reloadActiveBank();
+}
+
+juce::StringArray VLTSadalarasAudioProcessor::getLainnyaAlatNames() const
+{
+    juce::StringArray names;
+    for (const auto& r : samplingSession.rows)
+        if (InstrumentModel::sessionNameMatchesInstrument(InstrumentId::Lainnya, r.instrumen))
+            names.addIfNotAlreadyThere(r.instrumen.trim(), true);
+    return names;
+}
+
+juce::File VLTSadalarasAudioProcessor::getAlatImageFile(const juce::String& alatName) const
+{
+    for (const char* ext : { ".png", ".jpg", ".jpeg" })
+    {
+        const auto f = getUserAlatDirectory().getChildFile(slugOf(alatName) + ext);
+        if (f.existsAsFile())
+            return f;
+    }
+    return {};
+}
+
+juce::String VLTSadalarasAudioProcessor::addRecordingsToSlot(int slotIndex, const juce::Array<juce::File>& files)
+{
+    auto bank = getActiveBankSnapshot();
+    if (bank == nullptr || slotIndex < 0 || slotIndex >= static_cast<int>(bank->slots.size()))
+        return "Pad tidak ditemukan.";
+
+    juce::Array<juce::File> audio;
+    for (const auto& f : files)
+        if (isAudioFile(f))
+            audio.add(f);
+    if (audio.isEmpty())
+        return "Tidak ada berkas suara (.wav, .aif, .aiff, .flac) yang bisa ditambahkan.";
+
+    const auto& slot = bank->slots[static_cast<size_t>(slotIndex)];
+    const auto info = InstrumentModel::getInfo(bank->instrument);
+    juce::String instrumen, teknik;
+    {
+        const juce::ScopedLock lock(bankLock);
+        PadContext c { bank->instrument, bank->laras, info.usesLarasScale, lainnyaAlat };
+        instrumen = rowInstrumentName(c);
+        teknik = (info.usesLarasScale && slot.octave > 0) ? slot.keyId : slot.label;
+        if (c.inst == InstrumentId::Lainnya && c.alat.isEmpty() && slot.label.contains(" - "))
+        {
+            instrumen = slot.label.upToFirstOccurrenceOf(" - ", false, false);
+            teknik = slot.label.fromFirstOccurrenceOf(" - ", false, false);
+        }
+    }
+
+    {
+        const juce::ScopedLock lock(bankLock);
+        materializePlaceholders(samplingSession, { bank->instrument, bank->laras, info.usesLarasScale, lainnyaAlat }, *bank);
+    }
+    for (const auto& f : audio)
+    {
+        SamplingSessionRow row;
+        row.no = juce::String(samplingSession.rows.size() + 1);
+        row.instrumen = instrumen;
+        row.laras = info.usesLarasScale ? (bank->laras == Laras::Slendro ? "Slendro" : "Pelog") : "Non-Laras";
+        row.teknikArtikulasi = teknik;
+        row.wavPath = f.getFullPathName();
+        if (!samplingSession.rows.empty())
+        {
+            row.mic = samplingSession.rows.back().mic;
+            row.player = samplingSession.rows.back().player;
+        }
+        samplingSession.rows.push_back(std::move(row));
+    }
+    saveSessionAutosave();
+    reloadActiveBank();
+    return {};
+}
+
+juce::String VLTSadalarasAudioProcessor::addRecordingsAsNewPads(const juce::Array<juce::File>& files)
+{
+    auto bank = getActiveBankSnapshot();
+    if (bank == nullptr)
+        return "Instrumen belum siap.";
+
+    const auto info = InstrumentModel::getInfo(bank->instrument);
+    PadContext c;
+    {
+        const juce::ScopedLock lock(bankLock);
+        c = { bank->instrument, bank->laras, info.usesLarasScale, lainnyaAlat };
+    }
+
+    int added = 0;
+    bool anyAudio = false;
+    for (const auto& f : files)
+        anyAudio = anyAudio || isAudioFile(f);
+    if (anyAudio)
+        materializePlaceholders(samplingSession, c, *bank);
+    for (const auto& f : files)
+    {
+        if (!isAudioFile(f))
+            continue;
+        SamplingSessionRow row;
+        row.no = juce::String(samplingSession.rows.size() + 1);
+        row.instrumen = rowInstrumentName(c);
+        row.laras = c.usesLaras ? (c.laras == Laras::Slendro ? "Slendro" : "Pelog") : "Non-Laras";
+        row.teknikArtikulasi = f.getFileNameWithoutExtension().replaceCharacter('_', ' ');
+        row.wavPath = f.getFullPathName();
+        if (!samplingSession.rows.empty())
+        {
+            row.mic = samplingSession.rows.back().mic;
+            row.player = samplingSession.rows.back().player;
+        }
+        samplingSession.rows.push_back(std::move(row));
+        ++added;
+    }
+    if (added == 0)
+        return "Tidak ada berkas suara (.wav, .aif, .aiff, .flac) yang bisa ditambahkan.";
+    saveSessionAutosave();
+    reloadActiveBank();
+    return {};
+}
+
+juce::String VLTSadalarasAudioProcessor::renameSlot(int slotIndex, const juce::String& newNameRaw)
+{
+    auto bank = getActiveBankSnapshot();
+    if (bank == nullptr || slotIndex < 0 || slotIndex >= static_cast<int>(bank->slots.size()))
+        return "Pad tidak ditemukan.";
+    const juce::String newName = newNameRaw.trim();
+    if (newName.isEmpty())
+        return "Nama pad tidak boleh kosong.";
+
+    const auto info = InstrumentModel::getInfo(bank->instrument);
+    const auto& slot = bank->slots[static_cast<size_t>(slotIndex)];
+    if (info.usesLarasScale && slot.octave > 0)
+        return "Pad nada (angka laras) memakai nama tetap dan tidak bisa diganti namanya.";
+
+    PadContext c;
+    {
+        const juce::ScopedLock lock(bankLock);
+        c = { bank->instrument, bank->laras, info.usesLarasScale, lainnyaAlat };
+    }
+
+    materializePlaceholders(samplingSession, c, *bank);
+    std::vector<size_t> owned;
+    for (size_t i = 0; i < samplingSession.rows.size(); ++i)
+        if (rowBelongsToSlot(samplingSession.rows[i], c, slot))
+            owned.push_back(i);
+    if (owned.empty())
+        return "Pad ini berasal dari folder Samples atau pad bawaan, jadi namanya tidak bisa diganti dari sini. "
+               "Seret rekaman ke pad ini atau buat pad baru.";
+
+    const juce::String prefix = (c.inst == InstrumentId::Lainnya && c.alat.isEmpty())
+                                    ? samplingSession.rows[owned.front()].instrumen.trim() + " - " : juce::String();
+    const juce::String newKey = (prefix + newName).toLowerCase().replaceCharacter(' ', '_');
+    for (size_t i = 0; i < bank->slots.size(); ++i)
+        if (static_cast<int>(i) != slotIndex && bank->slots[i].keyId == newKey)
+            return "Sudah ada pad lain bernama \"" + newName + "\".";
+
+    for (auto i : owned)
+        samplingSession.rows[i].teknikArtikulasi = newName;
+    {
+        const juce::ScopedLock lock(bankLock);
+        auto& order = padOrder[static_cast<int>(c.inst)];
+        const int pos = order.indexOf(slot.keyId);
+        if (pos >= 0)
+            order.set(pos, newKey);
+    }
+    saveSessionAutosave();
+    reloadActiveBank();
+    return {};
+}
+
+juce::String VLTSadalarasAudioProcessor::deleteSlot(int slotIndex)
+{
+    auto bank = getActiveBankSnapshot();
+    if (bank == nullptr || slotIndex < 0 || slotIndex >= static_cast<int>(bank->slots.size()))
+        return "Pad tidak ditemukan.";
+
+    const auto info = InstrumentModel::getInfo(bank->instrument);
+    const auto& slot = bank->slots[static_cast<size_t>(slotIndex)];
+    PadContext c;
+    {
+        const juce::ScopedLock lock(bankLock);
+        c = { bank->instrument, bank->laras, info.usesLarasScale, lainnyaAlat };
+    }
+
+    materializePlaceholders(samplingSession, c, *bank);
+    const auto before = samplingSession.rows.size();
+    samplingSession.rows.erase(std::remove_if(samplingSession.rows.begin(), samplingSession.rows.end(),
+                                              [&](const SamplingSessionRow& r) { return rowBelongsToSlot(r, c, slot); }),
+                               samplingSession.rows.end());
+    if (samplingSession.rows.size() == before)
+        return "Pad ini berasal dari folder Samples atau pad bawaan, jadi tidak bisa dihapus dari sini. "
+               "Hapus berkas rekamannya dari folder Samples.";
+
+    {
+        const juce::ScopedLock lock(bankLock);
+        padOrder[static_cast<int>(c.inst)].removeString(slot.keyId);
+    }
+    saveSessionAutosave();
+    reloadActiveBank();
+    return {};
+}
+
+juce::String VLTSadalarasAudioProcessor::addAlat(const juce::String& alatNameRaw, const juce::StringArray& padNamesRaw,
+                                                 const juce::File& image)
+{
+    const juce::String name = alatNameRaw.trim();
+    if (name.isEmpty())
+        return "Nama alat tidak boleh kosong.";
+    if (name.equalsIgnoreCase("demo") || name.equalsIgnoreCase("lainnya"))
+        return "Nama itu dipakai sistem. Pilih nama lain.";
+    for (int i = 0; i < static_cast<int>(InstrumentId::Lainnya); ++i)
+        if (InstrumentModel::sessionNameMatchesInstrument(static_cast<InstrumentId>(i), name))
+            return "\"" + name + "\" dikenali sebagai " + InstrumentModel::getAllInstruments()[static_cast<size_t>(i)].displayName
+                   + ". Tambahkan pad atau rekamannya langsung ke instrumen itu, atau pakai nama lain.";
+    if (getLainnyaAlatNames().contains(name, true))
+        return "Alat \"" + name + "\" sudah ada.";
+
+    juce::StringArray pads;
+    for (const auto& p : padNamesRaw)
+        if (p.trim().isNotEmpty())
+            pads.addIfNotAlreadyThere(p.trim(), true);
+    if (pads.isEmpty())
+        pads.add("Pad 1");
+
+    if (image.existsAsFile())
+    {
+        const auto dir = getUserAlatDirectory();
+        dir.createDirectory();
+        const auto dest = dir.getChildFile(slugOf(name) + image.getFileExtension().toLowerCase());
+        if (!image.copyFileTo(dest))
+            return "Foto alat gagal disalin ke " + dest.getFullPathName();
+    }
+
+    for (const auto& pad : pads)
+    {
+        SamplingSessionRow row;
+        row.no = juce::String(samplingSession.rows.size() + 1);
+        row.instrumen = name;
+        row.laras = "Non-Laras";
+        row.teknikArtikulasi = pad;
+        if (!samplingSession.rows.empty())
+        {
+            row.mic = samplingSession.rows.back().mic;
+            row.player = samplingSession.rows.back().player;
+        }
+        samplingSession.rows.push_back(std::move(row));
+    }
+    {
+        const juce::ScopedLock lock(bankLock);
+        lainnyaAlat = name;
+    }
+    if (auto* p = dynamic_cast<juce::AudioParameterChoice*>(apvts.getParameter("instrument")))
+        *p = static_cast<int>(InstrumentId::Lainnya);
+    saveSessionAutosave();
+    reloadActiveBank();
+    return {};
+}
+
+juce::String VLTSadalarasAudioProcessor::renameAlat(const juce::String& newNameRaw)
+{
+    const juce::String oldName = getLainnyaAlat();
+    const juce::String name = newNameRaw.trim();
+    if (oldName.isEmpty())
+        return "Pilih satu alat tambahan dulu.";
+    if (name.isEmpty())
+        return "Nama alat tidak boleh kosong.";
+    if (name.equalsIgnoreCase("demo") || name.equalsIgnoreCase("lainnya"))
+        return "Nama itu dipakai sistem. Pilih nama lain.";
+    for (int i = 0; i < static_cast<int>(InstrumentId::Lainnya); ++i)
+        if (InstrumentModel::sessionNameMatchesInstrument(static_cast<InstrumentId>(i), name))
+            return "\"" + name + "\" dikenali sebagai instrumen bawaan. Pakai nama lain.";
+    if (!name.equalsIgnoreCase(oldName) && getLainnyaAlatNames().contains(name, true))
+        return "Alat \"" + name + "\" sudah ada.";
+
+    for (auto& r : samplingSession.rows)
+        if (r.instrumen.trim().equalsIgnoreCase(oldName))
+            r.instrumen = name;
+    const auto oldImg = getAlatImageFile(oldName);
+    if (oldImg.existsAsFile())
+        oldImg.moveFileTo(getUserAlatDirectory().getChildFile(slugOf(name) + oldImg.getFileExtension()));
+    {
+        const juce::ScopedLock lock(bankLock);
+        lainnyaAlat = name;
+    }
+    saveSessionAutosave();
+    reloadActiveBank();
+    return {};
+}
+
+juce::String VLTSadalarasAudioProcessor::deleteAlat()
+{
+    const juce::String name = getLainnyaAlat();
+    if (name.isEmpty())
+        return "Pilih satu alat tambahan dulu.";
+    samplingSession.rows.erase(std::remove_if(samplingSession.rows.begin(), samplingSession.rows.end(),
+                                              [&](const SamplingSessionRow& r) { return r.instrumen.trim().equalsIgnoreCase(name); }),
+                               samplingSession.rows.end());
+    getAlatImageFile(name).deleteFile();
+    {
+        const juce::ScopedLock lock(bankLock);
+        lainnyaAlat = {};
+    }
+    saveSessionAutosave();
+    reloadActiveBank();
+    return {};
 }
 
 juce::File VLTSadalarasAudioProcessor::detectDefaultLibraryRoot()
@@ -375,7 +779,12 @@ void VLTSadalarasAudioProcessor::reloadActiveBank()
         const juce::ScopedLock lock(bankLock);
         order = padOrder[static_cast<int>(inst)];
     }
-    auto newBank = bankLoader.loadBank(root, inst, laras, &samplingSession, &order);
+    juce::String alat;
+    {
+        const juce::ScopedLock lock(bankLock);
+        alat = lainnyaAlat;
+    }
+    auto newBank = bankLoader.loadBank(root, inst, laras, &samplingSession, &order, &alat);
 
     {
         const juce::ScopedLock lock(bankLock);
@@ -400,6 +809,12 @@ std::shared_ptr<LoadedInstrumentBank> VLTSadalarasAudioProcessor::getActiveBankS
 juce::File VLTSadalarasAudioProcessor::getActiveInstrumentImageFile() const
 {
     const juce::ScopedLock lock(bankLock);
+    if (loadedInstrument == InstrumentId::Lainnya && lainnyaAlat.isNotEmpty())
+    {
+        const auto img = getAlatImageFile(lainnyaAlat);
+        if (img.existsAsFile())
+            return img;
+    }
     return SampleBankLoader::findInstrumentImage(libraryRoot, loadedInstrument);
 }
 
@@ -784,6 +1199,7 @@ void VLTSadalarasAudioProcessor::getStateInformation(juce::MemoryBlock& destData
     state.setProperty("libraryRoot", getLibraryRoot().getFullPathName(), nullptr);
     {
         const juce::ScopedLock lock(bankLock);
+        state.setProperty("lainnyaAlat", lainnyaAlat, nullptr);
         for (int i = 0; i < InstrumentModel::kInstrumentCount; ++i)
             state.setProperty("padOrder" + juce::String(i), padOrder[i].joinIntoString("|"), nullptr);
     }
@@ -800,6 +1216,7 @@ void VLTSadalarasAudioProcessor::setStateInformation(const void* data, int sizeI
         const juce::String savedRoot = tree.getProperty("libraryRoot").toString();
         {
             const juce::ScopedLock lock(bankLock);
+            lainnyaAlat = tree.getProperty("lainnyaAlat").toString();
             for (int i = 0; i < InstrumentModel::kInstrumentCount; ++i)
             {
                 padOrder[i].clear();

@@ -30,3 +30,8 @@ Pemasangan dan penggunaan lengkap: lihat PANDUAN.md di repositori
 
 - Pemasang menaruh rekaman, preset, dan templat di C:\ProgramData\VLT Sadalaras.
 - Alat musik baru: tulis nama alatnya di kolom INSTRUMEN; masuk ke tombol "Lainnya". "+ Rekaman" menambah banyak .wav sekaligus.
+
+Versi 1.3.0 - kelola alat dan pad langsung di jendela utama:
+- Seret file .wav ke sebuah pad = tambah variasi. Seret ke area kosong = pad baru.
+- Klik kanan pad: tambah rekaman, ubah nama, hapus pad.
+- Tombol "Rekaman...": tambah alat musik baru (muncul di tombol "Lainnya"), ubah nama/hapus alat, buka folder.

@@ -146,8 +146,9 @@ void InstrumentDisplay::paint(juce::Graphics& g)
         auto noteArea = content.reduced(8.0f, 4.0f).removeFromBottom(16.0f);
         g.setColour(textMuted);
         g.setFont(juce::FontOptions(10.0f));
-        g.drawText("PLACEHOLDER ILUSTRASI (taruh Assets/images/"
-                   + juce::String(info.folderName) + ".png)",
+        g.drawText(instrument == InstrumentId::Lainnya
+                       ? juce::String("Belum ada foto alat. Pilih lewat Rekaman... > Tambah alat musik")
+                       : "PLACEHOLDER ILUSTRASI (taruh Assets/images/" + juce::String(info.folderName) + ".png)",
                    noteArea.toNearestInt(), juce::Justification::centredRight, true);
     }
 

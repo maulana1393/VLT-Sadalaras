@@ -40,6 +40,11 @@ Unduh versi terbaru di https://github.com/maulana1393/VLT-Sadalaras/releases/lat
 1. Pilih **instrumen** (Kendang, Ketipung, Gong, Kethuk, Senggak, Slompret, Angklung, Bonang) dan **laras** (Slendro atau Pelog) untuk instrumen melodis.
 2. Mainkan lewat klik pad, keyboard komputer, atau MIDI.
 3. **Atur urutan pad:** tahan Shift lalu seret pad, atau Shift + panah kiri/kanan. Urutan tersimpan.
+4. **Tambah rekaman:** seret file `.wav` (atau `.aif`, `.flac`) dari Explorer/Finder ke sebuah pad untuk menambahkannya sebagai variasi pad itu. Seret ke area kosong untuk membuat pad baru (satu file, satu pad).
+5. **Klik kanan pad:** tambah rekaman, ubah nama pad, hapus pad, atau buat pad baru dari file. Pad nada (angka laras) hanya bisa dikosongkan, tidak bisa diganti nama.
+6. **Tombol Rekaman...** di bagian atas: **Tambah alat musik** (nama, nama pad, foto opsional), tambah rekaman atau pad, ubah nama atau hapus alat tambahan, buka folder rekaman atau sesi, ganti folder pustaka.
+7. **Alat tambahan:** alat baru muncul di tombol **Lainnya**. Pilih alatnya lewat kotak pilihan di atas foto. Foto alat disimpan di `Documents/VLT Sadalaras/Alat` (atau folder data aplikasi jika Documents tidak bisa ditulisi).
+8. Semua perubahan pad ikut tersimpan di sesi dan terbaca di Sesi Excel.
 
 ### Sesi Excel (untuk tim pencatat)
 1. Klik **Sesi Excel**. Templat ada di folder `Sessions` pustaka (Windows: `C:\ProgramData\VLT Sadalaras\Sessions`, macOS: `~/Documents/VLT Sadalaras/Sessions`), berkas `TEMPLATE_SESI_SAMPLING.csv`.

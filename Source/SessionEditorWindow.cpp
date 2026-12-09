@@ -122,6 +122,11 @@ SessionEditorContent::~SessionEditorContent()
     flushPendingChanges();
 }
 
+void SessionEditorContent::reloadFromSession()
+{
+    rebuildFilterAndTable();
+}
+
 void SessionEditorContent::notifyChanged(bool immediately)
 {
     wavFound.clear();
@@ -762,6 +767,12 @@ SessionEditorWindow::SessionEditorWindow(SamplingSession& sessionRef,
     setResizeLimits(860, 520, 1480, 940);
     centreWithSize(1080, 640);
     setVisible(true);
+}
+
+void SessionEditorWindow::refreshFromSession()
+{
+    if (auto* c = dynamic_cast<SessionEditorContent*>(getContentComponent()))
+        c->reloadFromSession();
 }
 
 void SessionEditorWindow::closeButtonPressed()
