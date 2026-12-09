@@ -33,6 +33,8 @@ SessionEditorContent::SessionEditorContent(SamplingSession& sessionRef,
     dupRowButton.onClick    = [this]() { duplicateSelectedRow(); };
     delRowButton.onClick    = [this]() { deleteSelectedRow(); };
     undoButton.onClick      = [this]() { undoDelete(); };
+    addRecButton.onClick    = [this]() { addRecordings(); };
+    addRecButton.setTooltip("Pilih beberapa file .wav sekaligus: tiap file menjadi satu baris (nama file jadi nama teknik)");
     undoButton.setEnabled(false);
     undoButton.setTooltip("Kembalikan baris yang baru dihapus");
 
@@ -47,6 +49,7 @@ SessionEditorContent::SessionEditorContent(SamplingSession& sessionRef,
     addAndMakeVisible(dupRowButton);
     addAndMakeVisible(delRowButton);
     addAndMakeVisible(undoButton);
+    addAndMakeVisible(addRecButton);
 
     filterLabel.setText("FILTER:", juce::dontSendNotification);
     filterLabel.setFont(juce::FontOptions(10.5f, juce::Font::bold));
@@ -582,6 +585,49 @@ void SessionEditorContent::undoDelete()
     statusLabel.setText("Dikembalikan: " + juce::String(restored) + " baris", juce::dontSendNotification);
 }
 
+void SessionEditorContent::addRecordings()
+{
+    juce::String instrumen = instrumentFilter.getSelectedId() > 1 ? instrumentFilter.getText() : juce::String();
+    const int sel = table.getSelectedRow();
+    if (instrumen.isEmpty() && sel >= 0 && sel < static_cast<int>(filteredIndices.size()))
+        instrumen = session.rows[filteredIndices[static_cast<size_t>(sel)]].instrumen;
+    if (instrumen.isEmpty() || instrumen.equalsIgnoreCase("DEMO"))
+        instrumen = "LAINNYA";
+
+    fileChooser = std::make_unique<juce::FileChooser>("Pilih rekaman .wav (boleh banyak sekaligus)",
+                                                      libraryRoot.getChildFile("Samples"), "*.wav");
+    juce::Component::SafePointer<SessionEditorContent> safe(this);
+    fileChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles
+                                 | juce::FileBrowserComponent::canSelectMultipleItems,
+                             [safe, instrumen](const juce::FileChooser& fc)
+    {
+        if (safe == nullptr)
+            return;
+        const auto files = fc.getResults();
+        if (files.isEmpty())
+            return;
+
+        const auto* tmpl = safe->session.rows.empty() ? nullptr : &safe->session.rows.back();
+        for (const auto& f : files)
+        {
+            SamplingSessionRow row;
+            row.no = juce::String(safe->session.rows.size() + 1);
+            row.instrumen = instrumen;
+            row.laras = (instrumen.equalsIgnoreCase("SLOMPRET") || instrumen.equalsIgnoreCase("ANGKLUNG")
+                         || instrumen.equalsIgnoreCase("BONANG")) ? "Slendro" : "Non-Laras";
+            row.teknikArtikulasi = f.getFileNameWithoutExtension();
+            row.wavPath = f.getFullPathName();
+            if (tmpl != nullptr) { row.mic = tmpl->mic; row.player = tmpl->player; }
+            safe->session.rows.push_back(std::move(row));
+            tmpl = &safe->session.rows.back();
+        }
+        safe->rebuildFilterAndTable();
+        safe->table.selectRow(safe->getNumRows() - 1);
+        safe->notifyChanged(true);
+        safe->statusLabel.setText("Ditambahkan: " + juce::String(files.size()) + " rekaman", juce::dontSendNotification);
+    });
+}
+
 void SessionEditorContent::assignWavToSelectedRow()
 {
     const int sel = table.getSelectedRow();
@@ -627,6 +673,8 @@ void SessionEditorContent::resized()
     delRowButton.setBounds(topBar.removeFromRight(58));
     topBar.removeFromRight(4);
     undoButton.setBounds(topBar.removeFromRight(72));
+    topBar.removeFromRight(4);
+    addRecButton.setBounds(topBar.removeFromRight(84));
     topBar.removeFromRight(4);
     dupRowButton.setBounds(topBar.removeFromRight(68));
     topBar.removeFromRight(4);

@@ -35,6 +35,7 @@ enum class InstrumentId
     Bonang,
     Ketipung,
     Senggak,
+    Lainnya,   // alat tambahan: semua nama instrumen di sesi yang bukan bawaan
     Count
 };
 
@@ -69,7 +70,8 @@ namespace InstrumentModel
             { InstrumentId::Angklung, "Angklung", "angklung", "Bambu Melodis",     true  },
             { InstrumentId::Bonang,   "Bonang",   "bonang",   "Pencon Melodis",    true  },
             { InstrumentId::Ketipung, "Ketipung", "ketipung", "Perkusi Kulit",     false },
-            { InstrumentId::Senggak,  "Senggak",  "senggak",  "Vokal Tradisi",     false }
+            { InstrumentId::Senggak,  "Senggak",  "senggak",  "Vokal Tradisi",     false },
+            { InstrumentId::Lainnya,  "Lainnya",  "lainnya",  "Alat Tambahan",     false }
         }};
         return instruments;
     }
@@ -136,6 +138,16 @@ namespace InstrumentModel
         const juce::String n = rawName.trim().toLowerCase().replace("dh", "d").replace("th", "t");
         if (n.isEmpty())
             return false;
+
+        if (id == InstrumentId::Lainnya)
+        {
+            if (n == "demo")
+                return false;
+            for (int i = 0; i < static_cast<int>(InstrumentId::Lainnya); ++i)
+                if (sessionNameMatchesInstrument(static_cast<InstrumentId>(i), rawName))
+                    return false;
+            return true;
+        }
 
         // "Kendang Ketipung" milik Ketipung saja.
         if (n.contains("ketipung"))

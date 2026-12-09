@@ -47,6 +47,7 @@ private:
     void normalizeLanguageAction();
     void addNewRow();
     void duplicateSelectedRow();
+    void addRecordings();
     void deleteSelectedRow();
     void assignWavToSelectedRow();
 
@@ -70,6 +71,7 @@ private:
     juce::TextButton saveAsButton    { "Simpan Sbg..." };
     juce::TextButton cleanTextButton { "Rapikan Bahasa" };
     juce::TextButton addRowButton    { "+ Baris" };
+    juce::TextButton addRecButton    { "+ Rekaman" };
     juce::TextButton dupRowButton    { "Duplikat" };
     juce::TextButton delRowButton    { "Hapus" };
     juce::TextButton undoButton      { "Urungkan" };

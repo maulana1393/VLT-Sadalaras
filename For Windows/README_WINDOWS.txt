@@ -27,3 +27,6 @@ Pemasangan dan penggunaan lengkap: lihat PANDUAN.md di repositori
 (https://github.com/maulana1393/VLT-Sadalaras). Ringkas:
 - Pemasang: VLT-Sadalaras-Windows-Setup.exe. Jika muncul "Windows protected your PC": More info > Run anyway.
 - Tanpa memasang: ekstrak zip portabel, jalankan VLT Sadalaras.exe.
+
+- Pemasang menaruh rekaman, preset, dan templat di C:\ProgramData\VLT Sadalaras.
+- Alat musik baru: tulis nama alatnya di kolom INSTRUMEN; masuk ke tombol "Lainnya". "+ Rekaman" menambah banyak .wav sekaligus.

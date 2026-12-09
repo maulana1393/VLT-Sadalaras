@@ -1,5 +1,5 @@
 #define MyAppName "VLT Sadalaras"
-#define MyAppVersion "0.1.0"
+#define MyAppVersion "1.2.0"
 #define MyAppPublisher "VLT"
 #define MyAppExeName "VLT Sadalaras.exe"
 
@@ -24,6 +24,9 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [Tasks]
 Name: "desktopicon"; Description: "Create a Desktop shortcut for VLT Sadalaras Standalone"; GroupDescription: "Additional shortcuts:"
 
+[Dirs]
+Name: "{commonappdata}\VLT Sadalaras"; Permissions: users-modify
+
 [Files]
 Source: "..\..\build\VLTSadalaras_artefacts\Release\Standalone\VLT Sadalaras.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\build\VLTSadalaras_artefacts\Release\VST3\VLT Sadalaras.vst3\*"; DestDir: "{commoncf}\VST3\VLT Sadalaras.vst3"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -32,10 +35,10 @@ Source: "..\..\Assets\*"; DestDir: "{app}\Assets"; Flags: ignoreversion recurses
 Source: "..\..\Presets\*"; DestDir: "{app}\Presets"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 ; Pustaka untuk plugin VST3 di DAW dan folder sesi yang bisa ditulis pengguna.
-Source: "..\..\Samples\*"; DestDir: "{userdocs}\VLT Sadalaras\Samples"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "..\..\Assets\*"; DestDir: "{userdocs}\VLT Sadalaras\Assets"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "..\..\Presets\*"; DestDir: "{userdocs}\VLT Sadalaras\Presets"; Flags: ignoreversion recursesubdirs createallsubdirs onlyifdoesntexist
-Source: "..\..\Sessions\*"; DestDir: "{userdocs}\VLT Sadalaras\Sessions"; Flags: ignoreversion recursesubdirs createallsubdirs onlyifdoesntexist
+Source: "..\..\Samples\*"; DestDir: "{commonappdata}\VLT Sadalaras\Samples"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\..\Assets\*"; DestDir: "{commonappdata}\VLT Sadalaras\Assets"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\..\Presets\*"; DestDir: "{commonappdata}\VLT Sadalaras\Presets"; Flags: ignoreversion recursesubdirs createallsubdirs onlyifdoesntexist
+Source: "..\..\Sessions\*"; DestDir: "{commonappdata}\VLT Sadalaras\Sessions"; Flags: ignoreversion recursesubdirs createallsubdirs onlyifdoesntexist
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"

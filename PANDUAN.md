@@ -7,7 +7,7 @@ Unduh versi terbaru di https://github.com/maulana1393/VLT-Sadalaras/releases/lat
 **Cara termudah: pemasang**
 1. Unduh `VLT-Sadalaras-Windows-Setup.exe`, klik dua kali.
 2. Jika Windows menampilkan "Windows protected your PC": klik **More info**, lalu **Run anyway** (aplikasi belum bertanda tangan digital).
-3. Ikuti langkah pemasang. Aplikasi mandiri dan plugin VST3 terpasang, dan rekaman, preset, serta templat sesi disalin ke `Documents\VLT Sadalaras`.
+3. Ikuti langkah pemasang. Aplikasi mandiri dan plugin VST3 terpasang, dan rekaman, preset, serta templat sesi disalin ke `C:\ProgramData\VLT Sadalaras`.
 4. Buka lewat menu Start: **VLT Sadalaras**.
 
 **Tanpa memasang: zip portabel**
@@ -42,9 +42,10 @@ Unduh versi terbaru di https://github.com/maulana1393/VLT-Sadalaras/releases/lat
 3. **Atur urutan pad:** tahan Shift lalu seret pad, atau Shift + panah kiri/kanan. Urutan tersimpan.
 
 ### Sesi Excel (untuk tim pencatat)
-1. Klik **Sesi Excel**. Templat ada di `Documents/VLT Sadalaras/Sessions/TEMPLATE_SESI_SAMPLING.csv`.
-2. **Import Excel** (.xlsx atau .csv), atau isi baris lewat **+ Baris**, **Duplikat**, **Hapus** (ada konfirmasi dan tombol **Urungkan**).
-3. Kolom **FILE AUDIO** boleh berisi nama berkas saja (misalnya `tak1.wav`), jalur relatif, atau jalur lengkap. Tanda merah **! tidak ditemukan** berarti berkas belum ketemu. Letakkan rekaman di `Documents/VLT Sadalaras/Recordings` atau `Samples`.
+1. Klik **Sesi Excel**. Templat ada di folder `Sessions` pustaka (Windows: `C:\ProgramData\VLT Sadalaras\Sessions`, macOS: `~/Documents/VLT Sadalaras/Sessions`), berkas `TEMPLATE_SESI_SAMPLING.csv`.
+2. **Import Excel** (.xlsx atau .csv), atau isi baris lewat **+ Baris**, **+ Rekaman** (pilih banyak file .wav sekaligus, tiap file jadi satu baris), **Duplikat**, **Hapus** (ada konfirmasi dan tombol **Urungkan**).
+   **Menambah alat musik baru:** tulis nama alat apa pun di kolom INSTRUMEN (misalnya Suling, Rebab). Alat yang bukan bawaan masuk ke tombol instrumen **Lainnya**, dan tiap kombinasi alat + teknik menjadi satu pad.
+3. Kolom **FILE AUDIO** boleh berisi nama berkas saja (misalnya `tak1.wav`), jalur relatif, atau jalur lengkap. Tanda merah **! tidak ditemukan** berarti berkas belum ketemu. Letakkan rekaman di folder `Recordings` atau `Samples` pada pustaka.
 4. Teknik yang sama di beberapa baris menjadi **variasi (round robin)** pada satu pad, bukan pad baru.
 5. Perubahan **tersimpan otomatis** (`SESI_TERAKHIR.csv`) dan dimuat saat aplikasi dibuka lagi. **Simpan Sbg...** menyimpan `.csv` atau `.xlsx`.
 

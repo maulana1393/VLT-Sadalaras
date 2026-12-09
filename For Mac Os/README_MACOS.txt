@@ -37,3 +37,5 @@ Jika aplikasi tetap ditolak macOS:
   xattr -cr "/Applications/VLT Sadalaras.app"
   open "/Applications/VLT Sadalaras.app"
 Panduan lengkap: PANDUAN.md di repositori.
+
+Alat musik baru: tulis nama alatnya di kolom INSTRUMEN; masuk ke tombol "Lainnya". "+ Rekaman" menambah banyak .wav sekaligus.

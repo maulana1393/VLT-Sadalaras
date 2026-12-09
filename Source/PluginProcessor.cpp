@@ -148,6 +148,12 @@ juce::File VLTSadalarasAudioProcessor::detectDefaultLibraryRoot()
                                    .getChildFile("VLT Sadalaras");
     if (userLib.getChildFile("Samples").isDirectory())
         return userLib;
+
+    // Dipasang installer untuk semua pengguna (selalu ada, tidak bergantung Documents/OneDrive).
+    const juce::File sharedLib = juce::File::getSpecialLocation(juce::File::commonApplicationDataDirectory)
+                                     .getChildFile("VLT Sadalaras");
+    if (sharedLib.getChildFile("Samples").isDirectory())
+        return sharedLib;
    #endif
 
     juce::File cwd = juce::File::getCurrentWorkingDirectory();

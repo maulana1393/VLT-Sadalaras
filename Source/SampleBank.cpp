@@ -361,9 +361,11 @@ std::shared_ptr<LoadedInstrumentBank> SampleBankLoader::loadBank(const juce::Fil
                 if (!rowMatchesInstrument(row))
                     continue;
 
-                const juce::String label = row.teknikArtikulasi.trim();
+                juce::String label = row.teknikArtikulasi.trim();
                 if (label.isEmpty())
                     continue;
+                if (instrument == InstrumentId::Lainnya)   // beda alat, beda pad
+                    label = row.instrumen.trim() + " - " + label;
 
                 const juce::String key = label.toLowerCase().replaceCharacter(' ', '_');
                 auto& slot = getOrCreateSlot(key, label);
