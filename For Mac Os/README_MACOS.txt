@@ -30,3 +30,10 @@ Sesi Excel (CRUD):
 - Sesi disimpan otomatis ke ~/Documents/VLT Sadalaras/Sessions (SESI_TERAKHIR.csv) dan dimuat lagi saat aplikasi dibuka.
 - "Simpan Sbg..." bisa menyimpan .csv atau .xlsx. "Hapus" meminta konfirmasi dan bisa di-"Urungkan".
 - Teknik yang sama pada beberapa baris menjadi variasi pada satu pad.
+
+Langkah Terminal (disarankan):
+  bash "/Volumes/VLT Sadalaras/Install_Plugins_macOS.command"
+Jika aplikasi tetap ditolak macOS:
+  xattr -cr "/Applications/VLT Sadalaras.app"
+  open "/Applications/VLT Sadalaras.app"
+Panduan lengkap: PANDUAN.md di repositori.

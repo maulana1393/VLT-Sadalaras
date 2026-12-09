@@ -22,3 +22,8 @@ Sesi Excel (CRUD):
 - Kolom FILE AUDIO boleh berisi nama berkas saja atau jalur relatif; tanda "! tidak ditemukan" berarti berkasnya belum ketemu.
 - Teknik yang sama pada beberapa baris menjadi variasi (round robin) pada SATU pad, bukan pad baru.
 - Urutan pad bisa digeser di panel pad (lihat petunjuk di bawah papan pad).
+
+Pemasangan dan penggunaan lengkap: lihat PANDUAN.md di repositori
+(https://github.com/maulana1393/VLT-Sadalaras). Ringkas:
+- Pemasang: VLT-Sadalaras-Windows-Setup.exe. Jika muncul "Windows protected your PC": More info > Run anyway.
+- Tanpa memasang: ekstrak zip portabel, jalankan VLT Sadalaras.exe.
