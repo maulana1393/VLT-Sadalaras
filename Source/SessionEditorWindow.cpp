@@ -120,6 +120,14 @@ void SessionEditorContent::rebuildFilterAndTable()
 {
     const juce::String previousFilter = instrumentFilter.getText();
     juce::StringArray uniqueInstruments;
+
+    // Always provide all core instruments + DEMO in the filter dropdown
+    static const char* kCoreFilterNames[] = {
+        "ANGKLUNG", "BONANG", "DEMO", "GONG", "KENDANG", "KENONG", "KETIPUNG", "SENGGAK", "SLOMPRET"
+    };
+    for (const auto* name : kCoreFilterNames)
+        uniqueInstruments.add(name);
+
     for (const auto& r : session.rows)
     {
         if (r.instrumen.isNotEmpty() && !uniqueInstruments.contains(r.instrumen, true))
@@ -407,7 +415,17 @@ void SessionEditorContent::addNewRow()
 {
     SamplingSessionRow row;
     row.no = juce::String(session.rows.size() + 1);
-    if (!session.rows.empty())
+    const bool hasSpecificFilter = (instrumentFilter.getSelectedId() > 1);
+    if (hasSpecificFilter)
+    {
+        row.instrumen = instrumentFilter.getText();
+        row.laras = (row.instrumen.equalsIgnoreCase("SLOMPRET")
+                  || row.instrumen.equalsIgnoreCase("ANGKLUNG")
+                  || row.instrumen.equalsIgnoreCase("BONANG")) ? "Slendro" : "Non-Laras";
+        row.mic = "1x Shure SM58 (Dynamic)";
+        row.player = "Nama Pemain";
+    }
+    else if (!session.rows.empty())
     {
         row.instrumen = session.rows.back().instrumen;
         row.laras     = session.rows.back().laras;

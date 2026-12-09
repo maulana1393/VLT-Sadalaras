@@ -366,6 +366,8 @@ void VLTSadalarasAudioProcessor::reloadActiveBank()
         loadedInstrument = inst;
         loadedLaras = laras;
         samplerEngine.setBank(newBank);
+        if (!demoPlayer.hasCustomMidi())
+            demoPlayer.buildAdaptiveDemoForBank(newBank);
         bankReloadNeeded.store(false);
     }
 
@@ -479,6 +481,34 @@ void VLTSadalarasAudioProcessor::stopRecordingWav()
     threadedWriter.reset();
 }
 
+void VLTSadalarasAudioProcessor::toggleMidiDemo()
+{
+    if (demoPlayer.isPlaying())
+    {
+        demoPlayer.stop();
+        return;
+    }
+
+    if (!demoPlayer.hasCustomMidi())
+        demoPlayer.buildAdaptiveDemoForBank(getActiveBankSnapshot());
+    demoPlayer.start();
+}
+
+void VLTSadalarasAudioProcessor::stopMidiDemo()
+{
+    demoPlayer.stop();
+}
+
+bool VLTSadalarasAudioProcessor::loadExternalMidiDemo(const juce::File& midiFile)
+{
+    if (demoPlayer.loadMidiFile(midiFile))
+    {
+        demoPlayer.start();
+        return true;
+    }
+    return false;
+}
+
 juce::String VLTSadalarasAudioProcessor::getActiveSessionSummaryForInstrument(InstrumentId inst) const
 {
     int matchCount = 0;
@@ -512,7 +542,13 @@ void VLTSadalarasAudioProcessor::prepareToPlay(double sampleRate, int)
     currentSampleRate = sampleRate > 0.0 ? sampleRate : 44100.0;
     samplerEngine.prepareToPlay(currentSampleRate);
     if (activeBank != nullptr)
+    {
         samplerEngine.setBank(activeBank);
+        if (!demoPlayer.hasCustomMidi())
+            demoPlayer.buildAdaptiveDemoForBank(activeBank);
+    }
+
+    demoPlayer.prepareToPlay(currentSampleRate);
 
     toneFilterL.reset();
     toneFilterR.reset();
@@ -550,6 +586,7 @@ void VLTSadalarasAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     juce::ScopedNoDenormals noDenormals;
 
     buffer.clear();
+    demoPlayer.renderMidi(midiMessages, buffer.getNumSamples());
     keyboardState.processNextMidiBuffer(midiMessages, 0, buffer.getNumSamples(), true);
 
     const float attack     = apvts.getRawParameterValue("attack")->load();

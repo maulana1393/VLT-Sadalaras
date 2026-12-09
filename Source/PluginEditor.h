@@ -48,6 +48,7 @@ private:
     void saveCurrentPreset();
     void openSessionEditor();
     void toggleWavRecording();
+    void loadMidiDemoFile();
 
     VLTSadalarasAudioProcessor& audioProcessor;
     SadalarasLookAndFeel lookAndFeel;
@@ -58,6 +59,7 @@ private:
 
     juce::TextButton slendroButton { "SLENDRO" };
     juce::TextButton pelogButton   { "PELOG" };
+    juce::TextButton demoButton    { "DEMO" };
     juce::TextButton sessionButton { "Sesi Excel" };
     juce::TextButton reloadButton  { "Reload" };
     juce::TextButton folderButton  { "Folder WAV..." };
@@ -88,6 +90,7 @@ private:
     juce::TextButton velLayerButton { "VEL. LAYER" };
 
     // Tab 1 controls
+    juce::TextButton loadMidiButton  { "Load .mid" };
     juce::TextButton recordWavButton { "REC .WAV" };
     juce::Label fxHintLabel;
 

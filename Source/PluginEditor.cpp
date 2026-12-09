@@ -141,6 +141,10 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
     addAndMakeVisible(slendroButton);
     addAndMakeVisible(pelogButton);
 
+    demoButton.setTooltip("Putar / hentikan Demo MIDI otomatis untuk instrumen & laras aktif");
+    demoButton.onClick = [this]() { audioProcessor.toggleMidiDemo(); };
+    addAndMakeVisible(demoButton);
+
     sessionButton.setTooltip("Buka Template & Editor Sesi Sampling Excel (.xlsx / .csv)");
     sessionButton.onClick = [this]() { openSessionEditor(); };
     addAndMakeVisible(sessionButton);
@@ -292,6 +296,10 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
     configureRotarySlider(reverbRoomSlider, reverbRoomLabel, "RUANG",   "",    0.48);
     configureRotarySlider(reverbMixSlider,  reverbMixLabel,  "REVERB",  "",    0.22);
 
+    loadMidiButton.setTooltip("Muat & putar file MIDI eksternal (.mid) sebagai demo");
+    loadMidiButton.onClick = [this]() { loadMidiDemoFile(); };
+    addAndMakeVisible(loadMidiButton);
+
     recordWavButton.setClickingTogglesState(false);
     recordWavButton.setTooltip("Rekam langsung permainanmu ke file .wav 24-bit stereo");
     recordWavButton.onClick = [this]() { toggleWavRecording(); };
@@ -409,6 +417,7 @@ void VLTSadalarasAudioProcessorEditor::setActiveRackTab(int tabIndex)
     panSlider.setVisible(showFx);        panLabel.setVisible(showFx);
     reverbRoomSlider.setVisible(showFx); reverbRoomLabel.setVisible(showFx);
     reverbMixSlider.setVisible(showFx);  reverbMixLabel.setVisible(showFx);
+    loadMidiButton.setVisible(showFx);
     recordWavButton.setVisible(showFx);
     fxHintLabel.setVisible(showFx);
 
@@ -441,6 +450,10 @@ void VLTSadalarasAudioProcessorEditor::timerCallback()
     recordWavButton.setButtonText(rec ? "STOP REC" : "REC .WAV");
     recordWavButton.setColour(juce::TextButton::buttonColourId,
                               rec ? SadalarasPalette::error : SadalarasPalette::knobBody);
+
+    const bool demoOn = audioProcessor.isMidiDemoPlaying();
+    demoButton.setButtonText(demoOn ? "STOP" : "DEMO");
+    demoButton.setToggleState(demoOn, juce::dontSendNotification);
 
     instrumentDisplay.setLoading(audioProcessor.isLoadingBank());
     instrumentDisplay.setLastTriggeredText(audioProcessor.getLastTriggeredInfo());
@@ -623,6 +636,24 @@ void VLTSadalarasAudioProcessorEditor::toggleWavRecording()
     });
 }
 
+void VLTSadalarasAudioProcessorEditor::loadMidiDemoFile()
+{
+    fileChooser = std::make_unique<juce::FileChooser>(
+        "Pilih File MIDI (.mid) untuk Demo VLT Sadalaras",
+        audioProcessor.getLibraryRoot(),
+        "*.mid;*.midi");
+
+    auto chooserFlags = juce::FileBrowserComponent::openMode
+                      | juce::FileBrowserComponent::canSelectFiles;
+
+    fileChooser->launchAsync(chooserFlags, [this](const juce::FileChooser& fc)
+    {
+        const auto file = fc.getResult();
+        if (file.existsAsFile())
+            audioProcessor.loadExternalMidiDemo(file);
+    });
+}
+
 void VLTSadalarasAudioProcessorEditor::configureRotarySlider(juce::Slider& slider,
                                                              juce::Label& label,
                                                              const juce::String& text,
@@ -683,19 +714,21 @@ void VLTSadalarasAudioProcessorEditor::resized()
     auto header = area.removeFromTop(36);
     header.removeFromLeft(182);
 
-    folderButton.setBounds(header.removeFromRight(94).reduced(0, 4));
-    header.removeFromRight(5);
-    reloadButton.setBounds(header.removeFromRight(58).reduced(0, 4));
-    header.removeFromRight(5);
-    sessionButton.setBounds(header.removeFromRight(78).reduced(0, 4));
-    header.removeFromRight(6);
-    pelogButton.setBounds(header.removeFromRight(68).reduced(0, 4));
+    folderButton.setBounds(header.removeFromRight(92).reduced(0, 4));
     header.removeFromRight(4);
-    slendroButton.setBounds(header.removeFromRight(76).reduced(0, 4));
-    header.removeFromRight(8);
+    reloadButton.setBounds(header.removeFromRight(54).reduced(0, 4));
+    header.removeFromRight(4);
+    sessionButton.setBounds(header.removeFromRight(74).reduced(0, 4));
+    header.removeFromRight(4);
+    demoButton.setBounds(header.removeFromRight(54).reduced(0, 4));
+    header.removeFromRight(6);
+    pelogButton.setBounds(header.removeFromRight(62).reduced(0, 4));
+    header.removeFromRight(4);
+    slendroButton.setBounds(header.removeFromRight(70).reduced(0, 4));
+    header.removeFromRight(6);
 
-    savePresetButton.setBounds(header.removeFromRight(62).reduced(0, 4));
-    header.removeFromRight(5);
+    savePresetButton.setBounds(header.removeFromRight(58).reduced(0, 4));
+    header.removeFromRight(4);
     presetBox.setBounds(header.reduced(0, 4));
 
     area.removeFromTop(10);
@@ -784,7 +817,9 @@ void VLTSadalarasAudioProcessorEditor::resized()
     {
         // Tab 1: EFEK & RUANG
         auto fxTopBar = ctrl.removeFromTop(26);
-        recordWavButton.setBounds(fxTopBar.removeFromRight(92));
+        recordWavButton.setBounds(fxTopBar.removeFromRight(86));
+        fxTopBar.removeFromRight(6);
+        loadMidiButton.setBounds(fxTopBar.removeFromRight(78));
         fxTopBar.removeFromRight(8);
         fxHintLabel.setBounds(fxTopBar);
 

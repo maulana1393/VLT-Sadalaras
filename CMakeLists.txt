@@ -51,6 +51,7 @@ target_sources(VLTSadalaras
         Source/InstrumentModel.h
         Source/LarasKeyboard.cpp
         Source/LarasKeyboard.h
+        Source/MidiDemoPlayer.h
         Source/PluginEditor.cpp
         Source/PluginEditor.h
         Source/PluginProcessor.cpp

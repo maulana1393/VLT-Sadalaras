@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "InstrumentModel.h"
+#include "MidiDemoPlayer.h"
 #include "PresetManager.h"
 #include "SampleBank.h"
 #include "SamplerEngine.h"
@@ -82,6 +83,13 @@ public:
     bool isRecordingWav() const noexcept { return recordingActive.load(); }
     juce::String getActiveSessionSummaryForInstrument(InstrumentId inst) const;
 
+    // Built-in MIDI Demo & External .mid Player
+    void toggleMidiDemo();
+    void stopMidiDemo();
+    bool isMidiDemoPlaying() const noexcept { return demoPlayer.isPlaying(); }
+    bool loadExternalMidiDemo(const juce::File& midiFile);
+    juce::String getDemoName() const { return demoPlayer.getSequenceName(); }
+
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
 private:
@@ -93,6 +101,7 @@ private:
     juce::MidiKeyboardState keyboardState;
     SampleBankLoader bankLoader;
     SadalarasSamplerEngine samplerEngine;
+    MidiDemoPlayer demoPlayer;
     juce::IIRFilter toneFilterL, toneFilterR;
     juce::IIRFilter eqLowL, eqLowR;
     juce::IIRFilter eqMidL, eqMidR;
