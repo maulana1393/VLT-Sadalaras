@@ -188,6 +188,7 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
         refreshInstrumentView();
     };
     addChildComponent(alatBox);
+    addChildComponent(toast);
     addAndMakeVisible(stereoMeter);
     addAndMakeVisible(adsrCurve);
     addAndMakeVisible(variationPanel);
@@ -397,6 +398,11 @@ VLTSadalarasAudioProcessorEditor::~VLTSadalarasAudioProcessorEditor()
 
 bool VLTSadalarasAudioProcessorEditor::keyPressed(const juce::KeyPress& key)
 {
+    if (key == juce::KeyPress('z', juce::ModifierKeys::commandModifier, 0))
+    {
+        doUndoPadEdit();
+        return true;
+    }
     return larasKeyboard.keyPressed(key);
 }
 
@@ -553,7 +559,7 @@ void VLTSadalarasAudioProcessorEditor::refreshAlatBox()
     alatBox.setSelectedId(idx >= 0 ? idx + 2 : 1, juce::dontSendNotification);
 }
 
-void VLTSadalarasAudioProcessorEditor::afterPadChange(const juce::String& error)
+void VLTSadalarasAudioProcessorEditor::afterPadChange(const juce::String& error, const juce::String& okMessage)
 {
     if (error.isNotEmpty())
     {
@@ -563,6 +569,58 @@ void VLTSadalarasAudioProcessorEditor::afterPadChange(const juce::String& error)
     refreshInstrumentView();
     if (sessionWindow != nullptr)
         sessionWindow->refreshFromSession();
+    if (okMessage.isNotEmpty())
+        showToast(okMessage);
+}
+
+void VLTSadalarasAudioProcessorEditor::showToast(const juce::String& message)
+{
+    toast.show(message, larasKeyboard.getBounds());
+}
+
+void VLTSadalarasAudioProcessorEditor::doUndoPadEdit()
+{
+    const auto err = audioProcessor.undoPadEdit();
+    if (err.isNotEmpty())
+        showToast(err);
+    else
+        afterPadChange({}, "Perubahan pad diurungkan");
+}
+
+void VLTSadalarasAudioProcessorEditor::chooseInstrumentImage()
+{
+    fileChooser = std::make_unique<juce::FileChooser>("Pilih foto (.png atau .jpg)", juce::File(), "*.png;*.jpg;*.jpeg");
+    juce::Component::SafePointer<VLTSadalarasAudioProcessorEditor> safe(this);
+    fileChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                             [safe](const juce::FileChooser& fc)
+    {
+        if (safe == nullptr || !fc.getResult().existsAsFile())
+            return;
+        const auto err = safe->audioProcessor.setInstrumentImage(fc.getResult());
+        safe->afterPadChange(err, "Foto diganti");
+    });
+}
+
+void VLTSadalarasAudioProcessorEditor::showHelp()
+{
+    juce::AlertWindow::showMessageBoxAsync(
+        juce::MessageBoxIconType::InfoIcon, "Bantuan VLT Sadalaras",
+        juce::String(juce::CharPointer_UTF8(
+            "MAIN\n"
+            "- Klik pad, tekan tuts A S D F ..., atau pakai MIDI.\n"
+            "- Shift + seret pad, atau Shift + panah: geser urutan pad.\n\n"
+            "TAMBAH REKAMAN\n"
+            "- Seret file .wav ke pad: jadi variasi pad itu.\n"
+            "- Seret ke area kosong: jadi pad baru.\n"
+            "- Klik kanan pad: tambah rekaman, ubah nama, hapus.\n\n"
+            "ALAT BARU\n"
+            "- Rekaman... > Tambah alat musik. Alat muncul di tombol Lainnya.\n"
+            "- Rekaman... > Ganti foto instrumen ini.\n\n"
+            "SESI EXCEL\n"
+            "- Tombol Sesi Excel: impor, edit, dan simpan .xlsx atau .csv.\n\n"
+            "URUNGKAN\n"
+            "- Ctrl+Z (Windows) atau Cmd+Z (Mac) mengurungkan perubahan pad.")),
+        "OK", this);
 }
 
 void VLTSadalarasAudioProcessorEditor::chooseAudioFiles(const juce::String& title,
@@ -602,6 +660,8 @@ void VLTSadalarasAudioProcessorEditor::promptAddAlat()
                                      "yang bisa diisi dengan menyeret file .wav.",
                                      juce::MessageBoxIconType::NoIcon, this);
     aw->addTextEditor("nama", "", "Nama alat (misalnya Suling, Rebab)");
+    aw->addComboBox("jenis", { "Pad bebas (isi nama pad di bawah)", "Alat bernada Slendro (pad 1 2 3 5 6)",
+                               "Alat bernada Pelog (pad 1 2 3 4 5 6 7)" }, "Jenis alat");
     aw->addTextEditor("pad", "Pad 1", "Nama pad, pisahkan dengan koma");
     aw->addButton("Buat dan pilih foto...", 1, juce::KeyPress(juce::KeyPress::returnKey));
     aw->addButton("Buat tanpa foto", 2);
@@ -614,11 +674,17 @@ void VLTSadalarasAudioProcessorEditor::promptAddAlat()
             return;
         const auto nama = aw->getTextEditorContents("nama");
         juce::StringArray pads;
-        pads.addTokens(aw->getTextEditorContents("pad"), ",", "");
+        const int jenis = aw->getComboBoxComponent("jenis")->getSelectedItemIndex();
+        if (jenis == 1)
+            pads = { "1", "2", "3", "5", "6" };
+        else if (jenis == 2)
+            pads = { "1", "2", "3", "4", "5", "6", "7" };
+        else
+            pads.addTokens(aw->getTextEditorContents("pad"), ",", "");
 
         if (result == 2)
         {
-            safe->afterPadChange(safe->audioProcessor.addAlat(nama, pads, {}));
+            safe->afterPadChange(safe->audioProcessor.addAlat(nama, pads, {}), "Alat \"" + nama.trim() + "\" ditambahkan");
             return;
         }
         safe->fileChooser = std::make_unique<juce::FileChooser>("Pilih foto alat (.png atau .jpg)", juce::File(), "*.png;*.jpg;*.jpeg");
@@ -626,7 +692,7 @@ void VLTSadalarasAudioProcessorEditor::promptAddAlat()
                                        [safe, nama, pads](const juce::FileChooser& fc)
         {
             if (safe != nullptr)
-                safe->afterPadChange(safe->audioProcessor.addAlat(nama, pads, fc.getResult()));
+                safe->afterPadChange(safe->audioProcessor.addAlat(nama, pads, fc.getResult()), "Alat \"" + nama.trim() + "\" ditambahkan");
         });
     }), true);
 }
@@ -634,7 +700,8 @@ void VLTSadalarasAudioProcessorEditor::promptAddAlat()
 void VLTSadalarasAudioProcessorEditor::handleFilesDropped(int slotIndex, const juce::Array<juce::File>& files)
 {
     afterPadChange(slotIndex >= 0 ? audioProcessor.addRecordingsToSlot(slotIndex, files)
-                                  : audioProcessor.addRecordingsAsNewPads(files));
+                                  : audioProcessor.addRecordingsAsNewPads(files),
+                   juce::String(files.size()) + (slotIndex >= 0 ? " rekaman ditambahkan ke pad" : " pad baru dibuat"));
 }
 
 void VLTSadalarasAudioProcessorEditor::showRecordingMenu()
@@ -654,9 +721,15 @@ void VLTSadalarasAudioProcessorEditor::showRecordingMenu()
         menu.addItem(5, "Hapus alat \"" + alat + "\"...");
     }
     menu.addSeparator();
+    menu.addItem(9, "Urungkan perubahan pad (Ctrl/Cmd+Z)", audioProcessor.canUndoPadEdit());
+    menu.addItem(10, "Ganti foto instrumen ini...", !inLainnya || alat.isNotEmpty());
+    menu.addItem(11, "Kembalikan foto bawaan", audioProcessor.hasUserInstrumentImage());
+    menu.addSeparator();
     menu.addItem(6, "Buka folder rekaman");
     menu.addItem(7, "Buka folder sesi");
     menu.addItem(8, "Ganti folder pustaka...");
+    menu.addSeparator();
+    menu.addItem(12, "Bantuan dan pintasan...");
 
     juce::Component::SafePointer<VLTSadalarasAudioProcessorEditor> safe(this);
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&folderButton), [safe, alat](int choice)
@@ -685,7 +758,7 @@ void VLTSadalarasAudioProcessorEditor::showRecordingMenu()
                 safe->askOneText("Ubah nama alat", "Nama baru untuk \"" + alat + "\":", alat, [safe](const juce::String& n)
                 {
                     if (safe != nullptr)
-                        safe->afterPadChange(safe->audioProcessor.renameAlat(n));
+                        safe->afterPadChange(safe->audioProcessor.renameAlat(n), "Nama alat diubah");
                 });
                 break;
             case 5:
@@ -699,7 +772,7 @@ void VLTSadalarasAudioProcessorEditor::showRecordingMenu()
                                              [safe](int r)
                 {
                     if (safe != nullptr && r == 1)
-                        safe->afterPadChange(safe->audioProcessor.deleteAlat());
+                        safe->afterPadChange(safe->audioProcessor.deleteAlat(), "Alat dihapus. Tekan Ctrl/Cmd+Z untuk mengurungkan");
                 });
                 break;
             case 6:
@@ -716,6 +789,13 @@ void VLTSadalarasAudioProcessorEditor::showRecordingMenu()
                 break;
             }
             case 8: safe->chooseLibraryFolder(); break;
+            case 9: safe->doUndoPadEdit(); break;
+            case 10: safe->chooseInstrumentImage(); break;
+            case 11:
+                proc.clearInstrumentImage();
+                safe->afterPadChange({}, "Foto bawaan dikembalikan");
+                break;
+            case 12: safe->showHelp(); break;
             default: break;
         }
     });
@@ -760,7 +840,7 @@ void VLTSadalarasAudioProcessorEditor::showPadMenu(int slotIndex)
                 safe->askOneText("Ubah nama pad", "Nama baru untuk pad ini:", label, [safe, slotIndex](const juce::String& n)
                 {
                     if (safe != nullptr)
-                        safe->afterPadChange(safe->audioProcessor.renameSlot(slotIndex, n));
+                        safe->afterPadChange(safe->audioProcessor.renameSlot(slotIndex, n), "Nama pad diubah");
                 });
                 break;
             }
@@ -776,7 +856,7 @@ void VLTSadalarasAudioProcessorEditor::showPadMenu(int slotIndex)
                                              [safe, slotIndex](int r)
                 {
                     if (safe != nullptr && r == 1)
-                        safe->afterPadChange(safe->audioProcessor.deleteSlot(slotIndex));
+                        safe->afterPadChange(safe->audioProcessor.deleteSlot(slotIndex), "Pad dihapus. Tekan Ctrl/Cmd+Z untuk mengurungkan");
                 });
                 break;
             case 4:

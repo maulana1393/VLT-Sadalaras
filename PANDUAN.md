@@ -44,7 +44,11 @@ Unduh versi terbaru di https://github.com/maulana1393/VLT-Sadalaras/releases/lat
 5. **Klik kanan pad:** tambah rekaman, ubah nama pad, hapus pad, atau buat pad baru dari file. Pad nada (angka laras) hanya bisa dikosongkan, tidak bisa diganti nama.
 6. **Tombol Rekaman...** di bagian atas: **Tambah alat musik** (nama, nama pad, foto opsional), tambah rekaman atau pad, ubah nama atau hapus alat tambahan, buka folder rekaman atau sesi, ganti folder pustaka.
 7. **Alat tambahan:** alat baru muncul di tombol **Lainnya**. Pilih alatnya lewat kotak pilihan di atas foto. Foto alat disimpan di `Documents/VLT Sadalaras/Alat` (atau folder data aplikasi jika Documents tidak bisa ditulisi).
-8. Semua perubahan pad ikut tersimpan di sesi dan terbaca di Sesi Excel.
+8. **Alat bernada:** saat menambah alat, pilih jenis "Alat bernada Slendro" (pad 1 2 3 5 6) atau "Pelog" (pad 1 sampai 7), atau pilih "Pad bebas" dan tulis nama pad sendiri.
+9. **Ganti foto:** menu **Rekaman... > Ganti foto instrumen ini** berlaku untuk instrumen bawaan maupun alat tambahan. **Kembalikan foto bawaan** membatalkannya.
+10. **Urungkan:** `Ctrl+Z` (Windows) atau `Cmd+Z` (Mac), atau menu Rekaman..., mengurungkan sampai 30 perubahan pad, alat, atau rekaman terakhir.
+11. **Pesan singkat** muncul di atas papan pad setelah setiap perubahan. Pad kosong menampilkan tulisan "seret .wav". **Bantuan dan pintasan...** di menu Rekaman... merangkum semua ini.
+12. Semua perubahan pad ikut tersimpan di sesi dan terbaca di Sesi Excel.
 
 ### Sesi Excel (untuk tim pencatat)
 1. Klik **Sesi Excel**. Templat ada di folder `Sessions` pustaka (Windows: `C:\ProgramData\VLT Sadalaras\Sessions`, macOS: `~/Documents/VLT Sadalaras/Sessions`), berkas `TEMPLATE_SESI_SAMPLING.csv`.

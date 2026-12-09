@@ -379,7 +379,17 @@ void LarasKeyboardComponent::paint(juce::Graphics& g)
         g.drawRoundedRectangle(bounds.reduced(0.75f), 6.0f, 1.5f);
     }
 
-    if (currentBank == nullptr || currentBank->slots.empty())
+    if (currentBank != nullptr && currentBank->slots.empty())
+    {
+        g.setColour(textMuted);
+        g.setFont(juce::FontOptions(13.0f));
+        g.drawFittedText(currentBank->instrument == InstrumentId::Lainnya
+                             ? "Belum ada alat tambahan.\nKlik Rekaman... lalu Tambah alat musik, atau seret file .wav ke sini."
+                             : "Belum ada pad.\nSeret file .wav ke sini untuk membuat pad pertama.",
+                         getLocalBounds().reduced(24, 8), juce::Justification::centred, 3);
+        return;
+    }
+    if (currentBank == nullptr)
         return;
 
     const auto area = padArea();
@@ -458,6 +468,13 @@ void LarasKeyboardComponent::paint(juce::Graphics& g)
             g.drawText(juce::String::charToString(static_cast<juce::juce_wchar>(kQwertyKeys[i])),
                        cell.reduced(3.0f, 4.0f).withHeight(12.0f).toNearestInt(),
                        juce::Justification::centredRight);
+        }
+
+        if (!hasSamples && !isPressed && cell.getHeight() > 44.0f)
+        {
+            g.setColour(textMuted.withAlpha(0.55f));
+            g.setFont(juce::FontOptions(9.0f));
+            g.drawText("seret .wav", cell.reduced(4.0f, 6.0f).removeFromBottom(12.0f).toNearestInt(), juce::Justification::centred);
         }
 
         if (!techniquePad)

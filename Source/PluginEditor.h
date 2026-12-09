@@ -24,6 +24,37 @@ public:
                               bool shouldDrawButtonAsDown) override;
 };
 
+// Pesan singkat yang muncul di atas papan pad lalu hilang sendiri.
+class ToastBubble final : public juce::Component, private juce::Timer
+{
+public:
+    ToastBubble() { setInterceptsMouseClicks(false, false); }
+    void show(const juce::String& message, juce::Rectangle<int> within)
+    {
+        text = message;
+        const int w = juce::jmin(within.getWidth() - 20, 60 + text.length() * 7);
+        setBounds(within.getCentreX() - w / 2, within.getBottom() - 46, w, 30);
+        setVisible(true);
+        toFront(false);
+        startTimer(3600);
+        repaint();
+    }
+    void paint(juce::Graphics& g) override
+    {
+        auto r = getLocalBounds().toFloat().reduced(1.0f);
+        g.setColour(SadalarasPalette::surface.withAlpha(0.96f));
+        g.fillRoundedRectangle(r, 15.0f);
+        g.setColour(SadalarasPalette::accent);
+        g.drawRoundedRectangle(r, 15.0f, 1.5f);
+        g.setColour(SadalarasPalette::textPrimary);
+        g.setFont(juce::FontOptions(12.5f));
+        g.drawFittedText(text, getLocalBounds().reduced(12, 2), juce::Justification::centred, 1);
+    }
+private:
+    void timerCallback() override { stopTimer(); setVisible(false); }
+    juce::String text;
+};
+
 class VLTSadalarasAudioProcessorEditor final : public juce::AudioProcessorEditor,
                                                private juce::Timer
 {
@@ -58,7 +89,11 @@ private:
     void askOneText(const juce::String& title, const juce::String& message, const juce::String& initial,
                     std::function<void(const juce::String&)> done);
     void refreshAlatBox();
-    void afterPadChange(const juce::String& error);
+    void afterPadChange(const juce::String& error, const juce::String& okMessage = {});
+    void showToast(const juce::String& message);
+    void doUndoPadEdit();
+    void chooseInstrumentImage();
+    void showHelp();
 
     VLTSadalarasAudioProcessor& audioProcessor;
     SadalarasLookAndFeel lookAndFeel;
@@ -75,6 +110,7 @@ private:
     juce::TextButton folderButton  { "Rekaman..." };
     juce::ComboBox alatBox;   // pilihan alat tambahan, hanya tampil di instrumen "Lainnya"
     int presetKey = -1;
+    ToastBubble toast;
     std::unique_ptr<juce::ParameterAttachment> larasAttachment;
 
     std::array<juce::TextButton, InstrumentModel::kInstrumentCount> instrumentButtons;

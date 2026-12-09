@@ -188,6 +188,86 @@ namespace
     }
 }
 
+VLTSadalarasAudioProcessor::SessionSnapshot VLTSadalarasAudioProcessor::captureSnapshot() const
+{
+    SessionSnapshot snap;
+    snap.rows = samplingSession.rows;
+    const juce::ScopedLock lock(bankLock);
+    for (int i = 0; i < InstrumentModel::kInstrumentCount; ++i)
+        snap.padOrder[i] = padOrder[i];
+    snap.alat = lainnyaAlat;
+    return snap;
+}
+
+void VLTSadalarasAudioProcessor::commitPadEdit(SessionSnapshot&& before)
+{
+    undoStack.push_back(std::move(before));
+    if (undoStack.size() > 30)
+        undoStack.erase(undoStack.begin());
+    saveSessionAutosave();
+    reloadActiveBank();
+}
+
+bool VLTSadalarasAudioProcessor::canUndoPadEdit() const
+{
+    return !undoStack.empty();
+}
+
+juce::String VLTSadalarasAudioProcessor::undoPadEdit()
+{
+    if (undoStack.empty())
+        return "Tidak ada perubahan pad yang bisa diurungkan.";
+    auto snap = std::move(undoStack.back());
+    undoStack.pop_back();
+    samplingSession.rows = std::move(snap.rows);
+    {
+        const juce::ScopedLock lock(bankLock);
+        for (int i = 0; i < InstrumentModel::kInstrumentCount; ++i)
+            padOrder[i] = snap.padOrder[i];
+        lainnyaAlat = snap.alat;
+    }
+    saveSessionAutosave();
+    reloadActiveBank();
+    return {};
+}
+
+juce::String VLTSadalarasAudioProcessor::activeImageKey() const
+{
+    const juce::ScopedLock lock(bankLock);
+    if (loadedInstrument == InstrumentId::Lainnya)
+        return lainnyaAlat;
+    return InstrumentModel::getInfo(loadedInstrument).folderName;
+}
+
+bool VLTSadalarasAudioProcessor::hasUserInstrumentImage() const
+{
+    const auto key = activeImageKey();
+    return key.isNotEmpty() && getAlatImageFile(key).existsAsFile();
+}
+
+void VLTSadalarasAudioProcessor::clearInstrumentImage()
+{
+    const auto key = activeImageKey();
+    if (key.isNotEmpty())
+        for (const char* ext : { ".png", ".jpg", ".jpeg" })
+            getUserAlatDirectory().getChildFile(slugOf(key) + ext).deleteFile();
+}
+
+juce::String VLTSadalarasAudioProcessor::setInstrumentImage(const juce::File& image)
+{
+    const auto key = activeImageKey();
+    if (key.isEmpty())
+        return "Pilih satu alat tambahan dulu, lalu ganti fotonya.";
+    if (!image.existsAsFile() || !(image.hasFileExtension("png") || image.hasFileExtension("jpg") || image.hasFileExtension("jpeg")))
+        return "Foto harus berupa berkas .png atau .jpg.";
+    clearInstrumentImage();
+    getUserAlatDirectory().createDirectory();
+    const auto dest = getUserAlatDirectory().getChildFile(slugOf(key) + image.getFileExtension().toLowerCase());
+    if (!image.copyFileTo(dest))
+        return "Foto gagal disalin ke " + dest.getFullPathName();
+    return {};
+}
+
 juce::File VLTSadalarasAudioProcessor::getUserAlatDirectory()
 {
     return getUserSessionsDirectory().getSiblingFile("Alat");
@@ -230,6 +310,7 @@ juce::File VLTSadalarasAudioProcessor::getAlatImageFile(const juce::String& alat
 
 juce::String VLTSadalarasAudioProcessor::addRecordingsToSlot(int slotIndex, const juce::Array<juce::File>& files)
 {
+    auto snap = captureSnapshot();
     auto bank = getActiveBankSnapshot();
     if (bank == nullptr || slotIndex < 0 || slotIndex >= static_cast<int>(bank->slots.size()))
         return "Pad tidak ditemukan.";
@@ -275,13 +356,13 @@ juce::String VLTSadalarasAudioProcessor::addRecordingsToSlot(int slotIndex, cons
         }
         samplingSession.rows.push_back(std::move(row));
     }
-    saveSessionAutosave();
-    reloadActiveBank();
+    commitPadEdit(std::move(snap));
     return {};
 }
 
 juce::String VLTSadalarasAudioProcessor::addRecordingsAsNewPads(const juce::Array<juce::File>& files)
 {
+    auto snap = captureSnapshot();
     auto bank = getActiveBankSnapshot();
     if (bank == nullptr)
         return "Instrumen belum siap.";
@@ -319,13 +400,13 @@ juce::String VLTSadalarasAudioProcessor::addRecordingsAsNewPads(const juce::Arra
     }
     if (added == 0)
         return "Tidak ada berkas suara (.wav, .aif, .aiff, .flac) yang bisa ditambahkan.";
-    saveSessionAutosave();
-    reloadActiveBank();
+    commitPadEdit(std::move(snap));
     return {};
 }
 
 juce::String VLTSadalarasAudioProcessor::renameSlot(int slotIndex, const juce::String& newNameRaw)
 {
+    auto snap = captureSnapshot();
     auto bank = getActiveBankSnapshot();
     if (bank == nullptr || slotIndex < 0 || slotIndex >= static_cast<int>(bank->slots.size()))
         return "Pad tidak ditemukan.";
@@ -369,13 +450,13 @@ juce::String VLTSadalarasAudioProcessor::renameSlot(int slotIndex, const juce::S
         if (pos >= 0)
             order.set(pos, newKey);
     }
-    saveSessionAutosave();
-    reloadActiveBank();
+    commitPadEdit(std::move(snap));
     return {};
 }
 
 juce::String VLTSadalarasAudioProcessor::deleteSlot(int slotIndex)
 {
+    auto snap = captureSnapshot();
     auto bank = getActiveBankSnapshot();
     if (bank == nullptr || slotIndex < 0 || slotIndex >= static_cast<int>(bank->slots.size()))
         return "Pad tidak ditemukan.";
@@ -401,14 +482,14 @@ juce::String VLTSadalarasAudioProcessor::deleteSlot(int slotIndex)
         const juce::ScopedLock lock(bankLock);
         padOrder[static_cast<int>(c.inst)].removeString(slot.keyId);
     }
-    saveSessionAutosave();
-    reloadActiveBank();
+    commitPadEdit(std::move(snap));
     return {};
 }
 
 juce::String VLTSadalarasAudioProcessor::addAlat(const juce::String& alatNameRaw, const juce::StringArray& padNamesRaw,
                                                  const juce::File& image)
 {
+    auto snap = captureSnapshot();
     const juce::String name = alatNameRaw.trim();
     if (name.isEmpty())
         return "Nama alat tidak boleh kosong.";
@@ -457,13 +538,13 @@ juce::String VLTSadalarasAudioProcessor::addAlat(const juce::String& alatNameRaw
     }
     if (auto* p = dynamic_cast<juce::AudioParameterChoice*>(apvts.getParameter("instrument")))
         *p = static_cast<int>(InstrumentId::Lainnya);
-    saveSessionAutosave();
-    reloadActiveBank();
+    commitPadEdit(std::move(snap));
     return {};
 }
 
 juce::String VLTSadalarasAudioProcessor::renameAlat(const juce::String& newNameRaw)
 {
+    auto snap = captureSnapshot();
     const juce::String oldName = getLainnyaAlat();
     const juce::String name = newNameRaw.trim();
     if (oldName.isEmpty())
@@ -483,31 +564,29 @@ juce::String VLTSadalarasAudioProcessor::renameAlat(const juce::String& newNameR
             r.instrumen = name;
     const auto oldImg = getAlatImageFile(oldName);
     if (oldImg.existsAsFile())
-        oldImg.moveFileTo(getUserAlatDirectory().getChildFile(slugOf(name) + oldImg.getFileExtension()));
+        oldImg.copyFileTo(getUserAlatDirectory().getChildFile(slugOf(name) + oldImg.getFileExtension()));
     {
         const juce::ScopedLock lock(bankLock);
         lainnyaAlat = name;
     }
-    saveSessionAutosave();
-    reloadActiveBank();
+    commitPadEdit(std::move(snap));
     return {};
 }
 
 juce::String VLTSadalarasAudioProcessor::deleteAlat()
 {
+    auto snap = captureSnapshot();
     const juce::String name = getLainnyaAlat();
     if (name.isEmpty())
         return "Pilih satu alat tambahan dulu.";
     samplingSession.rows.erase(std::remove_if(samplingSession.rows.begin(), samplingSession.rows.end(),
                                               [&](const SamplingSessionRow& r) { return r.instrumen.trim().equalsIgnoreCase(name); }),
                                samplingSession.rows.end());
-    getAlatImageFile(name).deleteFile();
     {
         const juce::ScopedLock lock(bankLock);
         lainnyaAlat = {};
     }
-    saveSessionAutosave();
-    reloadActiveBank();
+    commitPadEdit(std::move(snap));
     return {};
 }
 
@@ -809,9 +888,8 @@ std::shared_ptr<LoadedInstrumentBank> VLTSadalarasAudioProcessor::getActiveBankS
 juce::File VLTSadalarasAudioProcessor::getActiveInstrumentImageFile() const
 {
     const juce::ScopedLock lock(bankLock);
-    if (loadedInstrument == InstrumentId::Lainnya && lainnyaAlat.isNotEmpty())
     {
-        const auto img = getAlatImageFile(lainnyaAlat);
+        const auto img = getAlatImageFile(activeImageKey());
         if (img.existsAsFile())
             return img;
     }

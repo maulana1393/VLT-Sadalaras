@@ -77,6 +77,15 @@ public:
     juce::String renameAlat(const juce::String& newName);
     juce::String deleteAlat();
 
+    // Urungkan perubahan pad/alat (sampai 30 langkah terakhir).
+    bool canUndoPadEdit() const;
+    juce::String undoPadEdit();
+
+    // Foto instrumen/alat buatan pengguna (menimpa foto bawaan; foto bawaan tidak dihapus).
+    juce::String setInstrumentImage(const juce::File& image);
+    void clearInstrumentImage();
+    bool hasUserInstrumentImage() const;
+
     std::shared_ptr<LoadedInstrumentBank> getActiveBankSnapshot() const;
     bool isLoadingBank() const noexcept { return loadingBank.load(); }
     juce::File getActiveInstrumentImageFile() const;
@@ -142,6 +151,17 @@ private:
     juce::File libraryRoot;
     juce::StringArray padOrder[InstrumentModel::kInstrumentCount];
     juce::String lainnyaAlat;   // alat tambahan yang sedang dipilih; kosong = semua
+
+    struct SessionSnapshot
+    {
+        std::vector<SamplingSessionRow> rows;
+        juce::StringArray padOrder[InstrumentModel::kInstrumentCount];
+        juce::String alat;
+    };
+    std::vector<SessionSnapshot> undoStack;
+    SessionSnapshot captureSnapshot() const;
+    void commitPadEdit(SessionSnapshot&& before);
+    juce::String activeImageKey() const;
     std::shared_ptr<LoadedInstrumentBank> activeBank;
     InstrumentId loadedInstrument = InstrumentId::Kendang;
     Laras loadedLaras = Laras::Slendro;
