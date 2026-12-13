@@ -30,7 +30,8 @@ public:
         stop();
     }
 
-    void buildAdaptiveDemoForBank(const std::shared_ptr<LoadedInstrumentBank>& bank)
+    void buildAdaptiveDemoForBank(const std::shared_ptr<LoadedInstrumentBank>& bank,
+                                  const juce::String& customDisplayName = {})
     {
         auto seq = std::make_shared<DemoSequence>();
         if (bank == nullptr || bank->slots.empty())
@@ -50,7 +51,10 @@ public:
         }
 
         const auto& info = InstrumentModel::getInfo(bank->instrument);
-        seq->name = "Demo " + juce::String(info.displayName);
+        const juce::String instTitle = customDisplayName.trim().isNotEmpty()
+                                           ? customDisplayName.trim()
+                                           : juce::String(info.displayName);
+        seq->name = "Demo MIDI " + instTitle;
 
         const int count = static_cast<int>(playableNotes.size());
         if (count == 0)
@@ -99,6 +103,58 @@ public:
         customMidiLoaded = false;
         playheadSec = 0.0;
         nextEventIdx = 0;
+    }
+
+    // Memainkan secara berurutan seluruh pad yang sudah memiliki rekaman audio.
+    void buildPadPreviewForBank(const std::shared_ptr<LoadedInstrumentBank>& bank,
+                                const juce::String& customDisplayName = {})
+    {
+        auto seq = std::make_shared<DemoSequence>();
+        if (bank == nullptr || bank->slots.empty())
+            return;
+
+        std::vector<int> playableNotes;
+        for (const auto& slot : bank->slots)
+            if (!slot.variations.empty())
+                playableNotes.push_back(slot.midiNote);
+
+        if (playableNotes.empty())
+            for (const auto& slot : bank->slots)
+                playableNotes.push_back(slot.midiNote);
+
+        if (playableNotes.empty())
+            return;
+
+        const auto& info = InstrumentModel::getInfo(bank->instrument);
+        const juce::String instTitle = customDisplayName.trim().isNotEmpty()
+                                           ? customDisplayName.trim()
+                                           : juce::String(info.displayName);
+        seq->name = "Pratinjau Pad " + instTitle;
+
+        const double stepSec = (bank->instrument == InstrumentId::Gong) ? 0.85 : 0.42;
+        for (size_t i = 0; i < playableNotes.size(); ++i)
+        {
+            const double tOn = static_cast<double>(i) * stepSec;
+            const double tOff = tOn + stepSec * 0.80;
+            seq->events.push_back({ tOn,  juce::MidiMessage::noteOn(1, playableNotes[i], 0.90f) });
+            seq->events.push_back({ tOff, juce::MidiMessage::noteOff(1, playableNotes[i]) });
+        }
+        seq->lengthSec = static_cast<double>(playableNotes.size()) * stepSec + 0.40;
+
+        std::sort(seq->events.begin(), seq->events.end(),
+                  [](const DemoEvent& a, const DemoEvent& b) { return a.timeSec < b.timeSec; });
+
+        const juce::SpinLock::ScopedLockType lock(seqLock);
+        activeSequence = std::move(seq);
+        customMidiLoaded = false;
+        playheadSec = 0.0;
+        nextEventIdx = 0;
+    }
+
+    void clearCustomMidi()
+    {
+        const juce::SpinLock::ScopedLockType lock(seqLock);
+        customMidiLoaded = false;
     }
 
     bool loadMidiFile(const juce::File& midiFile)
@@ -169,6 +225,12 @@ public:
             needsAllNotesOff.store(true);
     }
 
+    void setTempoBpm(double bpm) noexcept { tempoBpm.store(juce::jlimit(60.0, 180.0, bpm)); }
+    double getTempoBpm() const noexcept { return tempoBpm.load(); }
+
+    void setLooping(bool shouldLoop) noexcept { looping.store(shouldLoop); }
+    bool isLooping() const noexcept { return looping.load(); }
+
     bool isPlaying() const noexcept { return playing.load(); }
     bool hasCustomMidi() const noexcept { return customMidiLoaded; }
 
@@ -190,14 +252,15 @@ public:
         if (!lock.isLocked() || activeSequence == nullptr || activeSequence->events.empty())
             return;
 
-        const double blockDurSec = static_cast<double>(numSamples) / hostSampleRate;
+        const double tempoScale = tempoBpm.load() / 110.0;
+        const double blockDurSec = (static_cast<double>(numSamples) / hostSampleRate) * tempoScale;
         const double blockStart = playheadSec;
         const double blockEnd = blockStart + blockDurSec;
 
         const auto& events = activeSequence->events;
         while (nextEventIdx < events.size() && events[nextEventIdx].timeSec < blockEnd)
         {
-            const double relSec = juce::jmax(0.0, events[nextEventIdx].timeSec - blockStart);
+            const double relSec = juce::jmax(0.0, (events[nextEventIdx].timeSec - blockStart) / tempoScale);
             const int sampleOffset = juce::jlimit(0, juce::jmax(0, numSamples - 1),
                                                   static_cast<int>(relSec * hostSampleRate));
             destBuffer.addEvent(events[nextEventIdx].message, sampleOffset);
@@ -207,8 +270,18 @@ public:
         playheadSec = blockEnd;
         if (playheadSec >= activeSequence->lengthSec)
         {
-            playheadSec = 0.0;
-            nextEventIdx = 0;
+            if (looping.load())
+            {
+                playheadSec = 0.0;
+                nextEventIdx = 0;
+            }
+            else
+            {
+                playing.store(false);
+                needsAllNotesOff.store(true);
+                playheadSec = 0.0;
+                nextEventIdx = 0;
+            }
         }
     }
 
@@ -219,6 +292,8 @@ private:
     double playheadSec = 0.0;
     size_t nextEventIdx = 0;
     bool customMidiLoaded = false;
+    std::atomic<double> tempoBpm { 110.0 };
+    std::atomic<bool> looping { true };
     std::atomic<bool> playing { false };
     std::atomic<bool> needsAllNotesOff { false };
 };

@@ -46,6 +46,7 @@ juce_add_plugin(VLTSadalaras
 
 target_sources(VLTSadalaras
     PRIVATE
+        Source/AudioDemoPlayer.h
         Source/InstrumentDisplay.cpp
         Source/InstrumentDisplay.h
         Source/InstrumentModel.h
@@ -101,6 +102,7 @@ if(VLT_BUILD_TESTS)
             Source/SessionTemplate.cpp
             Source/SessionTemplate.h
             Source/InstrumentModel.h
+            Source/AudioDemoPlayer.h
             Source/MidiDemoPlayer.h
     )
     target_include_directories(VLTSadalarasTests PRIVATE Source)

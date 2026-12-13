@@ -3,6 +3,8 @@
 #include <juce_core/juce_core.h>
 #include "SampleBank.h"
 #include "SessionTemplate.h"
+#include "AudioDemoPlayer.h"
+#include "MidiDemoPlayer.h"
 #include <cmath>
 #include <iostream>
 
@@ -185,12 +187,134 @@ namespace
         expect(s.rows[3].instrumen == "SLOMPRET", "Selompret -> SLOMPRET, got: " + s.rows[3].instrumen);
         expect(s.rows[3].laras == "Slendro", "slendro -> Slendro, got: " + s.rows[3].laras);
     }
+
+    void testAudioDemoPlayerStreamsAndHandlesMissingFile()
+    {
+        juce::TimeSliceThread readThread("TestDemoReader");
+        readThread.startThread();
+
+        AudioDemoPlayer player(readThread);
+        player.prepareToPlay(44100.0, 512);
+
+        juce::String err;
+        expect(!player.loadAudioFile(juce::File("D:/nonexistent_sadalaras_999.wav"), err),
+               "missing file returns false");
+        expect(err.isNotEmpty(), "missing file provides error text");
+        expect(!player.isPlaying(), "not playing after failed load");
+
+        const auto tmp = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                             .getChildFile("vlt_demo_test_" + juce::String::toHexString(juce::Random::getSystemRandom().nextInt64()) + ".wav");
+        expect(writeTestAudioFile(tmp, false, 48000.0, 0.35), "write 48kHz test wav");
+
+        err.clear();
+        expect(player.loadAudioFile(tmp, err), "load valid wav ok: " + err);
+        expect(player.hasLoadedFile(), "hasLoadedFile true");
+        expect(player.getDurationSeconds() > 0.30 && player.getDurationSeconds() < 0.40,
+               "duration around 0.35s");
+        player.setLooping(false);
+        expect(player.start(), "start playback ok");
+        expect(player.isPlaying(), "isPlaying true after start");
+
+        // Give background BufferingAudioSource a brief moment to fill initial buffer
+        juce::Thread::sleep(40);
+
+        juce::AudioBuffer<float> mix(2, 512);
+        float maxEnergy = 0.0f;
+        bool sawMidProgress = false;
+        for (int b = 0; b < 60; ++b)
+        {
+            mix.clear();
+            player.renderMixInto(mix);
+            maxEnergy = juce::jmax(maxEnergy, mix.getMagnitude(0, 0, mix.getNumSamples()));
+            const float prog = player.getProgressNormalized();
+            if (prog > 0.1f && prog < 0.95f)
+                sawMidProgress = true;
+            if (!player.isPlaying())
+                break;
+            juce::Thread::sleep(2);
+        }
+
+        expect(maxEnergy > 0.05f, "rendered non-zero streamed audio energy");
+        expect(sawMidProgress, "progress advanced smoothly during playback");
+        expect(!player.isPlaying(), "stopped automatically at end when not looping");
+
+        player.releaseResources();
+        readThread.stopThread(1000);
+        tmp.deleteFile();
+    }
+
+    void testMidiDemoPlayerTempoAndPadPreview()
+    {
+        auto bank = std::make_shared<LoadedInstrumentBank>();
+        bank->instrument = InstrumentId::Lainnya;
+        bank->laras = Laras::Slendro;
+
+        auto makeVar = []()
+        {
+            auto v = std::make_shared<SampleVariation>();
+            v->fileName = "dummy.wav";
+            v->buffer.setSize(1, 64);
+            return v;
+        };
+
+        SampleSlot s0; s0.midiNote = 48; s0.label = "Pad A"; s0.variations.push_back(makeVar());
+        SampleSlot s1; s1.midiNote = 49; s1.label = "Pad Kosong"; // no variations
+        SampleSlot s2; s2.midiNote = 50; s2.label = "Pad B"; s2.variations.push_back(makeVar());
+        bank->slots = { s0, s1, s2 };
+
+        MidiDemoPlayer midi;
+        midi.prepareToPlay(44100.0);
+        midi.buildPadPreviewForBank(bank, "Rebab");
+        expect(midi.getSequenceName().containsIgnoreCase("Rebab"), "pad preview uses custom alat name");
+
+        midi.setLooping(false);
+        midi.setTempoBpm(110.0);
+        midi.start();
+
+        std::vector<int> triggeredNotes;
+        for (int b = 0; b < 250 && midi.isPlaying(); ++b)
+        {
+            juce::MidiBuffer mb;
+            midi.renderMidi(mb, 512);
+            for (const auto meta : mb)
+                if (meta.getMessage().isNoteOn())
+                    triggeredNotes.push_back(meta.getMessage().getNoteNumber());
+        }
+        expect(triggeredNotes.size() == 2, "pad preview triggers exactly the 2 populated pads");
+        if (triggeredNotes.size() == 2)
+        {
+            expect(triggeredNotes[0] == 48 && triggeredNotes[1] == 50,
+                   "pad preview skips empty pad and preserves order");
+        }
+
+        // Tempo check: 160 BPM should trigger 2nd note in fewer blocks than 80 BPM
+        auto blocksUntilSecondNote = [&](double bpm)
+        {
+            midi.setTempoBpm(bpm);
+            midi.start();
+            int seen = 0;
+            for (int b = 0; b < 400; ++b)
+            {
+                juce::MidiBuffer mb;
+                midi.renderMidi(mb, 512);
+                for (const auto meta : mb)
+                    if (meta.getMessage().isNoteOn() && ++seen == 2)
+                        return b;
+            }
+            return 999;
+        };
+        const int slowBlocks = blocksUntilSecondNote(80.0);
+        const int fastBlocks = blocksUntilSecondNote(160.0);
+        expect(fastBlocks < slowBlocks, "160 BPM advances faster than 80 BPM");
+    }
 }
 
 int main()
 {
     testSampleBankMultiFormatAndSourceTracking();
     testNormalizeProfessionalLanguagePreservesArchiveAndFixesTypos();
+    testAudioDemoPlayerStreamsAndHandlesMissingFile();
+    testMidiDemoPlayerTempoAndPadPreview();
     if (gFailures == 0)
     {
         std::cout << "ALL TESTS PASSED\n";
