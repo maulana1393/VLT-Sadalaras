@@ -41,7 +41,7 @@ public:
         playing.store(false);
         const juce::ScopedLock lock(readerLock);
         reader.reset();
-        loadedFile = {};
+        loadedFile = juce::File();
         clipName.clear();
         fifo.reset();
         srcReadPos = 0.0;

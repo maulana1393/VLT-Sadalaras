@@ -1406,7 +1406,7 @@ juce::File VLTSadalarasAudioProcessor::stopRecordingWav()
         const juce::ScopedLock lock(recorderLock);
         threadedWriter.reset();
         finished = currentRecordingFile;
-        currentRecordingFile = {};
+        currentRecordingFile = juce::File();
     }
     if (finished.existsAsFile())
     {
@@ -1579,7 +1579,7 @@ void VLTSadalarasAudioProcessor::selectDemoPadPreview(bool autoStart)
     {
         const juce::ScopedLock lock(bankLock);
         selectedDemoKind = DemoSourceKind::PadPreview;
-        selectedDemoFile = {};
+        selectedDemoFile = juce::File();
         userSelectedDemoSource = true;
     }
     if (autoStart)
@@ -1599,7 +1599,7 @@ void VLTSadalarasAudioProcessor::selectDemoAdaptiveMidi(bool autoStart)
     {
         const juce::ScopedLock lock(bankLock);
         selectedDemoKind = DemoSourceKind::AdaptiveMidi;
-        selectedDemoFile = {};
+        selectedDemoFile = juce::File();
         userSelectedDemoSource = true;
     }
     if (autoStart)
