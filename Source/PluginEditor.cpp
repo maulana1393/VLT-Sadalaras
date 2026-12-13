@@ -1675,6 +1675,18 @@ void VLTSadalarasAudioProcessorEditor::openSessionEditor()
                 audioProcessor.saveSessionAutosave();
                 audioProcessor.reloadActiveBank();
                 refreshInstrumentView();
+            },
+            [this](const juce::File& audioFile)
+            {
+                return audioProcessor.toggleSessionPreviewAudio(audioFile);
+            },
+            [this]()
+            {
+                audioProcessor.stopSessionPreviewAudio();
+            },
+            [this]()
+            {
+                return audioProcessor.isSessionPreviewPlaying();
             });
     }
     sessionWindow->setVisible(true);

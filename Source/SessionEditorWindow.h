@@ -20,12 +20,16 @@ public:
     void flushPendingChanges();
 
     std::function<void()> onSessionChanged;
+    std::function<juce::String(const juce::File&)> onTogglePreviewAudio;
+    std::function<void()> onStopPreviewAudio;
+    std::function<bool()> isPreviewAudioPlaying;
 
     void paint(juce::Graphics& g) override;
     void resized() override;
 
-    // Dipanggil bila sesi diubah dari luar editor (mis. seret .wav ke pad di jendela utama).
+    // Dipanggil bila sesi diubah dari luar editor (mis. seret audio ke pad di jendela utama).
     void reloadFromSession();
+    void stopPreviewIfRunning();
 
 private:
     int getNumRows() override;
@@ -38,7 +42,10 @@ private:
 
     // Ketikan di kolom isian ditunda sebentar: memuat ulang semua sample di setiap huruf membuat aplikasi berat.
     void notifyChanged(bool immediately);
-    void undoDelete();
+    void pushUndoSnapshot();
+    void undoLastAction();
+    void toggleSelectedRowAudioPreview();
+    void updatePreviewButtonState();
 
     void rebuildFilterAndTable();
     void updateQualityBanner();
@@ -61,17 +68,20 @@ private:
     bool updatingEditors = false;
     bool sessionComplete = false;
     bool changePending = false;
+    int pendingFlushTicks = 0;
 
-    std::vector<std::pair<size_t, SamplingSessionRow>> lastDeleted;
+    std::vector<std::vector<SamplingSessionRow>> undoHistory;
     std::map<juce::String, juce::File> wavNameIndex;
     bool wavIndexBuilt = false;
     std::map<juce::String, bool> wavFound;
 
+    juce::TooltipWindow tooltipWindow { this, 450 };
+
     juce::Label titleLabel;
     juce::TextEditor sessionTitleEdit;
-    juce::TextButton importButton    { "Import Excel" };
+    juce::TextButton importButton    { "Impor Excel" };
     juce::TextButton quickSaveButton { "Simpan" };
-    juce::TextButton saveAsButton    { "Simpan Sbg..." };
+    juce::TextButton saveAsButton    { "Simpan Sebagai..." };
     juce::TextButton cleanTextButton { "Rapikan Bahasa" };
     juce::TextButton addRowButton    { "+ Baris" };
     juce::TextButton addRecButton    { "+ Rekaman" };
@@ -89,7 +99,8 @@ private:
 
     juce::Label lblNo, lblInst, lblLaras, lblMotif, lblTeknik, lblKet, lblMic, lblPlayer, lblWav;
     juce::TextEditor edNo, edInst, edLaras, edMotif, edTeknik, edKet, edMic, edPlayer, edWav;
-    juce::TextButton pickWavButton { "Pilih .wav..." };
+    juce::TextButton pickWavButton    { "Pilih Audio..." };
+    juce::TextButton previewWavButton { "Putar" };
 
     std::unique_ptr<juce::FileChooser> fileChooser;
 };
@@ -99,7 +110,10 @@ class SessionEditorWindow final : public juce::DocumentWindow
 public:
     SessionEditorWindow(SamplingSession& sessionRef,
                         const juce::File& libraryRootDir,
-                        std::function<void()> onChanged);
+                        std::function<void()> onChanged,
+                        std::function<juce::String(const juce::File&)> onTogglePreview = {},
+                        std::function<void()> onStopPreview = {},
+                        std::function<bool()> isPreviewPlaying = {});
 
     void closeButtonPressed() override;
     void refreshFromSession();

@@ -18,6 +18,7 @@ SessionEditorContent::SessionEditorContent(SamplingSession& sessionRef,
     addAndMakeVisible(titleLabel);
 
     sessionTitleEdit.setText(session.sessionTitle, false);
+    sessionTitleEdit.setTooltip("Judul sesi sampling yang disimpan pada baris pertama berkas Excel/CSV.");
     sessionTitleEdit.onTextChange = [this]()
     {
         session.sessionTitle = sessionTitleEdit.getText();
@@ -32,14 +33,19 @@ SessionEditorContent::SessionEditorContent(SamplingSession& sessionRef,
     addRowButton.onClick    = [this]() { addNewRow(); };
     dupRowButton.onClick    = [this]() { duplicateSelectedRow(); };
     delRowButton.onClick    = [this]() { deleteSelectedRow(); };
-    undoButton.onClick      = [this]() { undoDelete(); };
+    undoButton.onClick      = [this]() { undoLastAction(); };
     addRecButton.onClick    = [this]() { addRecordings(); };
-    addRecButton.setTooltip("Pilih beberapa file .wav sekaligus: tiap file menjadi satu baris (nama file jadi nama teknik)");
-    undoButton.setEnabled(false);
-    undoButton.setTooltip("Kembalikan baris yang baru dihapus");
 
-    cleanTextButton.setTooltip("Merapikan spasi dan ejaan teknis (Dinamic -> Dynamic, shure -> Shure, milisecond -> ms)");
-    quickSaveButton.setTooltip("Simpan cepat perubahan CRUD ke file sesi CSV aktif");
+    importButton.setTooltip("Impor tabel sesi sampling dari berkas Excel (.xlsx) atau CSV (.csv).");
+    quickSaveButton.setTooltip("Simpan cepat perubahan ke berkas CSV aktif dan perbarui pad seketika.");
+    saveAsButton.setTooltip("Simpan atau ekspor sesi sampling ke berkas .csv atau .xlsx baru.");
+    cleanTextButton.setTooltip("Rapikan spasi, tanda baca, kapitalisasi, dan ejaan istilah audio/gamelan secara baku (dapat diurungkan).");
+    addRowButton.setTooltip("Tambahkan satu baris teknik atau artikulasi baru ke dalam tabel sesi.");
+    dupRowButton.setTooltip("Duplikat baris terpilih untuk menambah variasi rekaman dengan metadata serupa.");
+    delRowButton.setTooltip("Hapus baris terpilih dari sesi (dengan konfirmasi dan dapat dibatalkan lewat Urungkan).");
+    addRecButton.setTooltip("Pilih banyak berkas audio (.wav, .aif, .aiff, .flac) sekaligus: setiap berkas menjadi satu baris dan pad baru.");
+    undoButton.setEnabled(false);
+    undoButton.setTooltip("Batalkan penghapusan baris atau perubahan Rapikan Bahasa terakhir.");
 
     addAndMakeVisible(importButton);
     addAndMakeVisible(quickSaveButton);
@@ -55,10 +61,12 @@ SessionEditorContent::SessionEditorContent(SamplingSession& sessionRef,
     filterLabel.setFont(juce::FontOptions(10.5f, juce::Font::bold));
     addAndMakeVisible(filterLabel);
 
+    instrumentFilter.setTooltip("Saring baris tabel berdasarkan instrumen tertentu atau DEMO.");
     instrumentFilter.onChange = [this]() { rebuildFilterAndTable(); };
     addAndMakeVisible(instrumentFilter);
 
-    searchBox.setTextToShowWhenEmpty("Cari teknik, deskripsi, pemain, atau mic...", textMuted);
+    searchBox.setTextToShowWhenEmpty("Cari teknik, deskripsi, pemain, mikrofon, atau berkas...", textMuted);
+    searchBox.setTooltip("Ketik kata kunci untuk menyaring baris berdasarkan kolom mana pun.");
     searchBox.setColour(juce::TextEditor::backgroundColourId, background);
     searchBox.setColour(juce::TextEditor::textColourId, textPrimary);
     searchBox.setColour(juce::TextEditor::outlineColourId, border);
@@ -82,43 +90,54 @@ SessionEditorContent::SessionEditorContent(SamplingSession& sessionRef,
     hdr.addColumn("DESKRIPSI TEKNIK",    6, 235, 120, 460);
     hdr.addColumn("MIKROFON",            7, 130,  80, 220);
     hdr.addColumn("PEMAIN",              8,  95,  70, 160);
-    hdr.addColumn("FILE AUDIO (.WAV)",   9, 130,  80, 240);
+    hdr.addColumn("BERKAS AUDIO",        9, 130,  80, 240);
     table.setColour(juce::ListBox::backgroundColourId, background);
     table.setRowHeight(24);
     table.setMultipleSelectionEnabled(true);
     addAndMakeVisible(table);
 
-    auto setupEditor = [this](juce::Label& lbl, juce::TextEditor& ed, const juce::String& name)
+    auto setupEditor = [this](juce::Label& lbl, juce::TextEditor& ed,
+                              const juce::String& name, const juce::String& tip)
     {
         lbl.setText(name, juce::dontSendNotification);
         lbl.setFont(juce::FontOptions(10.0f, juce::Font::bold));
+        lbl.setTooltip(tip);
         addAndMakeVisible(lbl);
 
         ed.setColour(juce::TextEditor::backgroundColourId, SadalarasPalette::background);
         ed.setColour(juce::TextEditor::textColourId, SadalarasPalette::textPrimary);
         ed.setColour(juce::TextEditor::outlineColourId, SadalarasPalette::border);
+        ed.setTooltip(tip);
         ed.onTextChange = [this]() { applyEditorToSelectedRow(); };
         addAndMakeVisible(ed);
     };
 
-    setupEditor(lblNo,     edNo,     "NO");
-    setupEditor(lblInst,   edInst,   "INSTRUMEN");
-    setupEditor(lblLaras,  edLaras,  "LARAS / TUNING");
-    setupEditor(lblMotif,  edMotif,  "MOTIF / RAGAM");
-    setupEditor(lblTeknik, edTeknik, "TEKNIK / ARTIKULASI");
-    setupEditor(lblKet,    edKet,    "DESKRIPSI TEKNIK");
-    setupEditor(lblMic,    edMic,    "MIKROFON");
-    setupEditor(lblPlayer, edPlayer, "PEMAIN");
-    setupEditor(lblWav,    edWav,    "FILE AUDIO (.WAV)");
+    setupEditor(lblNo,     edNo,     "NO",                  "Nomor urut catatan pada tabel sesi sampling.");
+    setupEditor(lblInst,   edInst,   "INSTRUMEN",           "Nama instrumen (mis. KENDANG, GONG, KENONG, DEMO, atau nama alat baru untuk tab Lainnya).");
+    setupEditor(lblLaras,  edLaras,  "LARAS / TUNING",      "Laras atau catatan tala (mis. Slendro, Pelog, Non-Laras, atau t = B).");
+    setupEditor(lblMotif,  edMotif,  "MOTIF / RAGAM",       "Ragam atau gaya permainan (mis. Obyog, Ponoragan, Umum).");
+    setupEditor(lblTeknik, edTeknik, "TEKNIK / ARTIKULASI", "Nama teknik/pad (mis. Dung, Tak, 2_1). Teknik sama di beberapa baris menjadi variasi round-robin.");
+    setupEditor(lblKet,    edKet,    "DESKRIPSI TEKNIK",    "Penjelasan teknis cara tabuh, tiup, atau karakter bunyi untuk arsip.");
+    setupEditor(lblMic,    edMic,    "MIKROFON",            "Jenis dan jumlah mikrofon yang dipakai saat perekaman (mis. 1x Shure SM58 (Dynamic)).");
+    setupEditor(lblPlayer, edPlayer, "PEMAIN",              "Nama pengrawit, pemain, atau narasumber rekaman.");
+    setupEditor(lblWav,    edWav,    "BERKAS AUDIO",        "Nama berkas atau jalur lengkap rekaman (.wav, .aif, .aiff, .flac).");
 
+    pickWavButton.setTooltip("Pilih berkas rekaman audio (.wav, .aif, .aiff, .flac) untuk ditautkan ke baris terpilih.");
     pickWavButton.onClick = [this]() { assignWavToSelectedRow(); };
     addAndMakeVisible(pickWavButton);
 
+    previewWavButton.setTooltip("Putar atau hentikan pratinjau audio langsung dari berkas pada baris terpilih (suara murni tanpa efek).");
+    previewWavButton.onClick = [this]() { toggleSelectedRowAudioPreview(); };
+    addAndMakeVisible(previewWavButton);
+
     rebuildFilterAndTable();
+    startTimer(200);
 }
 
 SessionEditorContent::~SessionEditorContent()
 {
+    stopTimer();
+    stopPreviewIfRunning();
     flushPendingChanges();
 }
 
@@ -127,31 +146,99 @@ void SessionEditorContent::reloadFromSession()
     rebuildFilterAndTable();
 }
 
+void SessionEditorContent::stopPreviewIfRunning()
+{
+    if (onStopPreviewAudio != nullptr)
+        onStopPreviewAudio();
+    updatePreviewButtonState();
+}
+
 void SessionEditorContent::notifyChanged(bool immediately)
 {
     wavFound.clear();
     changePending = true;
     if (immediately)
     {
+        pendingFlushTicks = 0;
         flushPendingChanges();
         return;
     }
-    startTimer(700);
+    pendingFlushTicks = 3; // ~600ms debounce
 }
 
 void SessionEditorContent::timerCallback()
 {
-    flushPendingChanges();
+    if (changePending && pendingFlushTicks > 0)
+    {
+        if (--pendingFlushTicks == 0)
+            flushPendingChanges();
+    }
+    updatePreviewButtonState();
 }
 
 void SessionEditorContent::flushPendingChanges()
 {
-    stopTimer();
+    pendingFlushTicks = 0;
     if (!changePending)
         return;
     changePending = false;
     if (onSessionChanged != nullptr)
         onSessionChanged();
+}
+
+void SessionEditorContent::pushUndoSnapshot()
+{
+    undoHistory.push_back(session.rows);
+    if (undoHistory.size() > 20)
+        undoHistory.erase(undoHistory.begin());
+    undoButton.setEnabled(!undoHistory.empty());
+}
+
+void SessionEditorContent::updatePreviewButtonState()
+{
+    const bool playing = (isPreviewAudioPlaying != nullptr) && isPreviewAudioPlaying();
+    previewWavButton.setButtonText(playing ? "Henti" : "Putar");
+    previewWavButton.setColour(juce::TextButton::buttonColourId,
+                               playing ? SadalarasPalette::accent : SadalarasPalette::knobBody);
+    previewWavButton.setColour(juce::TextButton::textColourOffId,
+                               playing ? SadalarasPalette::textDark : SadalarasPalette::textPrimary);
+}
+
+void SessionEditorContent::toggleSelectedRowAudioPreview()
+{
+    const int sel = table.getSelectedRow();
+    if (sel < 0 || sel >= static_cast<int>(filteredIndices.size()))
+    {
+        statusLabel.setText("Pilih satu baris terlebih dahulu untuk memutar pratinjau.", juce::dontSendNotification);
+        return;
+    }
+
+    const auto& r = session.rows[filteredIndices[static_cast<size_t>(sel)]];
+    if (r.wavPath.trim().isEmpty())
+    {
+        statusLabel.setText("Baris ini belum memiliki tautan berkas audio.", juce::dontSendNotification);
+        return;
+    }
+
+    const juce::File resolved = SampleBankLoader::resolveWavPath(r.wavPath, libraryRoot, &session,
+                                                                 wavNameIndex, wavIndexBuilt);
+    if (!resolved.existsAsFile())
+    {
+        statusLabel.setText("Berkas audio tidak ditemukan: " + r.wavPath.trim(), juce::dontSendNotification);
+        return;
+    }
+
+    if (onTogglePreviewAudio == nullptr)
+        return;
+
+    const juce::String err = onTogglePreviewAudio(resolved);
+    updatePreviewButtonState();
+    if (err.isNotEmpty())
+        statusLabel.setText("Galat pratinjau: " + err, juce::dontSendNotification);
+    else if (isPreviewAudioPlaying != nullptr && isPreviewAudioPlaying())
+        statusLabel.setText("Memutar pratinjau: " + resolved.getFileName(), juce::dontSendNotification);
+    else
+        statusLabel.setText("Pratinjau audio dihentikan.", juce::dontSendNotification);
 }
 
 void SessionEditorContent::updateQualityBanner()
@@ -469,13 +556,24 @@ void SessionEditorContent::exportSessionCsvAs()
 
 void SessionEditorContent::normalizeLanguageAction()
 {
+    auto snapshot = session.rows;
     const int fixed = SessionTemplateIO::normalizeProfessionalLanguage(session);
-    sessionTitleEdit.setText(session.sessionTitle, false);
-    rebuildFilterAndTable();
-    statusLabel.setText(fixed > 0
-                            ? ("Dirapikan: " + juce::String(fixed) + " kolom diperbarui")
-                            : "Bahasa & ejaan sudah rapi",
-                        juce::dontSendNotification);
+    if (fixed > 0)
+    {
+        undoHistory.push_back(std::move(snapshot));
+        if (undoHistory.size() > 20)
+            undoHistory.erase(undoHistory.begin());
+        undoButton.setEnabled(true);
+        sessionTitleEdit.setText(session.sessionTitle, false);
+        rebuildFilterAndTable();
+        notifyChanged(true);
+        statusLabel.setText("Dirapikan: " + juce::String(fixed) + " kolom diperbarui (klik Urungkan untuk membatalkan)",
+                            juce::dontSendNotification);
+    }
+    else
+    {
+        statusLabel.setText("Bahasa dan ejaan sudah rapi sesuai standar.", juce::dontSendNotification);
+    }
 }
 
 void SessionEditorContent::addNewRow()
@@ -556,38 +654,34 @@ void SessionEditorContent::deleteSelectedRow()
             if (safe == nullptr || result != 1)
                 return;
 
+            safe->pushUndoSnapshot();
             auto& rows = safe->session.rows;
-            safe->lastDeleted.clear();
+            int removedCount = 0;
             for (auto it = doomed.rbegin(); it != doomed.rend(); ++it)
             {
                 if (*it >= rows.size())
                     continue;
-                safe->lastDeleted.emplace_back(*it, rows[*it]);
                 rows.erase(rows.begin() + static_cast<ptrdiff_t>(*it));
+                ++removedCount;
             }
-            std::reverse(safe->lastDeleted.begin(), safe->lastDeleted.end());
-            safe->undoButton.setEnabled(!safe->lastDeleted.empty());
             safe->rebuildFilterAndTable();
             safe->notifyChanged(true);
-            safe->statusLabel.setText("Dihapus: " + juce::String(static_cast<int>(safe->lastDeleted.size()))
-                                          + " baris (Urungkan untuk mengembalikan)",
+            safe->statusLabel.setText("Dihapus: " + juce::String(removedCount)
+                                          + " baris (klik Urungkan untuk mengembalikan)",
                                       juce::dontSendNotification);
         });
 }
 
-void SessionEditorContent::undoDelete()
+void SessionEditorContent::undoLastAction()
 {
-    for (auto& entry : lastDeleted)
-    {
-        const size_t pos = juce::jmin(entry.first, session.rows.size());
-        session.rows.insert(session.rows.begin() + static_cast<ptrdiff_t>(pos), std::move(entry.second));
-    }
-    const int restored = static_cast<int>(lastDeleted.size());
-    lastDeleted.clear();
-    undoButton.setEnabled(false);
+    if (undoHistory.empty())
+        return;
+    session.rows = std::move(undoHistory.back());
+    undoHistory.pop_back();
+    undoButton.setEnabled(!undoHistory.empty());
     rebuildFilterAndTable();
     notifyChanged(true);
-    statusLabel.setText("Dikembalikan: " + juce::String(restored) + " baris", juce::dontSendNotification);
+    statusLabel.setText("Perubahan terakhir berhasil diurungkan.", juce::dontSendNotification);
 }
 
 void SessionEditorContent::addRecordings()
@@ -596,11 +690,12 @@ void SessionEditorContent::addRecordings()
     const int sel = table.getSelectedRow();
     if (instrumen.isEmpty() && sel >= 0 && sel < static_cast<int>(filteredIndices.size()))
         instrumen = session.rows[filteredIndices[static_cast<size_t>(sel)]].instrumen;
-    if (instrumen.isEmpty() || instrumen.equalsIgnoreCase("DEMO"))
+    if (instrumen.isEmpty())
         instrumen = "LAINNYA";
 
-    fileChooser = std::make_unique<juce::FileChooser>("Pilih rekaman .wav (boleh banyak sekaligus)",
-                                                      libraryRoot.getChildFile("Samples"), "*.wav");
+    fileChooser = std::make_unique<juce::FileChooser>("Pilih berkas rekaman audio (boleh banyak sekaligus)",
+                                                      libraryRoot.getChildFile("Samples"),
+                                                      SampleBankLoader::getAudioWildcard());
     juce::Component::SafePointer<SessionEditorContent> safe(this);
     fileChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles
                                  | juce::FileBrowserComponent::canSelectMultipleItems,
@@ -612,6 +707,7 @@ void SessionEditorContent::addRecordings()
         if (files.isEmpty())
             return;
 
+        safe->pushUndoSnapshot();
         const auto* tmpl = safe->session.rows.empty() ? nullptr : &safe->session.rows.back();
         for (const auto& f : files)
         {
@@ -620,7 +716,7 @@ void SessionEditorContent::addRecordings()
             row.instrumen = instrumen;
             row.laras = (instrumen.equalsIgnoreCase("SLOMPRET") || instrumen.equalsIgnoreCase("ANGKLUNG")
                          || instrumen.equalsIgnoreCase("BONANG")) ? "Slendro" : "Non-Laras";
-            row.teknikArtikulasi = f.getFileNameWithoutExtension();
+            row.teknikArtikulasi = f.getFileNameWithoutExtension().replaceCharacter('_', ' ');
             row.wavPath = f.getFullPathName();
             if (tmpl != nullptr) { row.mic = tmpl->mic; row.player = tmpl->player; }
             safe->session.rows.push_back(std::move(row));
@@ -629,7 +725,8 @@ void SessionEditorContent::addRecordings()
         safe->rebuildFilterAndTable();
         safe->table.selectRow(safe->getNumRows() - 1);
         safe->notifyChanged(true);
-        safe->statusLabel.setText("Ditambahkan: " + juce::String(files.size()) + " rekaman", juce::dontSendNotification);
+        safe->statusLabel.setText("Ditambahkan dan langsung dimuat: " + juce::String(files.size()) + " rekaman",
+                                  juce::dontSendNotification);
     });
 }
 
@@ -640,18 +737,26 @@ void SessionEditorContent::assignWavToSelectedRow()
         return;
 
     fileChooser = std::make_unique<juce::FileChooser>(
-        "Pilih File Rekaman .wav untuk Teknik / Artikulasi Ini",
+        "Pilih Berkas Rekaman Audio untuk Baris Ini",
         libraryRoot.getChildFile("Samples"),
-        "*.wav");
+        SampleBankLoader::getAudioWildcard());
 
     auto chooserFlags = juce::FileBrowserComponent::openMode
                       | juce::FileBrowserComponent::canSelectFiles;
 
-    fileChooser->launchAsync(chooserFlags, [this](const juce::FileChooser& fc)
+    juce::Component::SafePointer<SessionEditorContent> safe(this);
+    fileChooser->launchAsync(chooserFlags, [safe](const juce::FileChooser& fc)
     {
+        if (safe == nullptr)
+            return;
         const auto file = fc.getResult();
         if (file.existsAsFile())
-            edWav.setText(file.getFullPathName(), true);
+        {
+            safe->edWav.setText(file.getFullPathName(), true);
+            safe->notifyChanged(true);
+            safe->statusLabel.setText("Berkas ditautkan dan langsung dimuat: " + file.getFileName(),
+                                      juce::dontSendNotification);
+        }
     });
 }
 
@@ -687,11 +792,11 @@ void SessionEditorContent::resized()
     topBar.removeFromRight(6);
     cleanTextButton.setBounds(topBar.removeFromRight(106));
     topBar.removeFromRight(6);
-    saveAsButton.setBounds(topBar.removeFromRight(92));
+    saveAsButton.setBounds(topBar.removeFromRight(116));
     topBar.removeFromRight(4);
-    quickSaveButton.setBounds(topBar.removeFromRight(64));
+    quickSaveButton.setBounds(topBar.removeFromRight(62));
     topBar.removeFromRight(4);
-    importButton.setBounds(topBar.removeFromRight(94));
+    importButton.setBounds(topBar.removeFromRight(90));
     topBar.removeFromRight(8);
     sessionTitleEdit.setBounds(topBar);
 
@@ -747,25 +852,33 @@ void SessionEditorContent::resized()
     auto wavCell = r3.reduced(3, 0);
     lblWav.setBounds(wavCell.removeFromTop(15));
     auto wavRow = wavCell.removeFromTop(24);
-    pickWavButton.setBounds(wavRow.removeFromRight(92));
+    previewWavButton.setBounds(wavRow.removeFromRight(64));
+    wavRow.removeFromRight(5);
+    pickWavButton.setBounds(wavRow.removeFromRight(96));
     wavRow.removeFromRight(6);
     edWav.setBounds(wavRow);
 }
 
 SessionEditorWindow::SessionEditorWindow(SamplingSession& sessionRef,
                                          const juce::File& libraryRootDir,
-                                         std::function<void()> onChanged)
-    : DocumentWindow("VLT Sadalaras - Template & Editor Sesi Sampling (CRUD Excel)",
+                                         std::function<void()> onChanged,
+                                         std::function<juce::String(const juce::File&)> onTogglePreview,
+                                         std::function<void()> onStopPreview,
+                                         std::function<bool()> isPreviewPlaying)
+    : DocumentWindow("VLT Sadalaras - Editor Sesi Sampling (Excel / CSV)",
                      SadalarasPalette::surface,
                      DocumentWindow::closeButton | DocumentWindow::minimiseButton)
 {
     auto* content = new SessionEditorContent(sessionRef, libraryRootDir);
     content->onSessionChanged = std::move(onChanged);
+    content->onTogglePreviewAudio = std::move(onTogglePreview);
+    content->onStopPreviewAudio = std::move(onStopPreview);
+    content->isPreviewAudioPlaying = std::move(isPreviewPlaying);
     setContentOwned(content, true);
     setUsingNativeTitleBar(true);
     setResizable(true, true);
-    setResizeLimits(860, 520, 1480, 940);
-    centreWithSize(1080, 640);
+    setResizeLimits(920, 520, 1480, 940);
+    centreWithSize(1100, 640);
     setVisible(true);
 }
 
@@ -778,6 +891,9 @@ void SessionEditorWindow::refreshFromSession()
 void SessionEditorWindow::closeButtonPressed()
 {
     if (auto* c = dynamic_cast<SessionEditorContent*>(getContentComponent()))
+    {
+        c->stopPreviewIfRunning();
         c->flushPendingChanges();
+    }
     setVisible(false);
 }
