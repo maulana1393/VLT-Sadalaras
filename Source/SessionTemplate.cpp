@@ -222,7 +222,7 @@ bool SessionTemplateIO::loadFromXlsx(const juce::File& xlsxFile,
 
     if (parsed.rows.empty())
     {
-        errorOut = "Tidak ditemukan baris data sampling (pastikan header NO | INTRUMEN | LARAS | MOTIF/RAGAM | TEKNIK / ARTIKULASI | KETERANGAN | MIC | PLAYER ada).";
+        errorOut = "Tidak ditemukan baris data sampling (pastikan header NO | INSTRUMEN | LARAS | MOTIF/RAGAM | TEKNIK / ARTIKULASI | DESKRIPSI TEKNIK | MIKROFON | PEMAIN tersedia).";
         return false;
     }
 
@@ -496,22 +496,114 @@ int SessionTemplateIO::normalizeProfessionalLanguage(SamplingSession& session)
 {
     int changes = 0;
 
-    auto cleanText = [&changes](juce::String& s, bool fixAudioTerms)
+    auto replaceWholeWordIgnoreCase = [](juce::String text, const juce::String& word, const juce::String& replacement) -> juce::String
     {
-        juce::String cleaned = s.trim();
+        const int wordLen = word.length();
+        if (wordLen == 0)
+            return text;
+
+        auto isWordChar = [](juce::juce_wchar ch)
+        {
+            return juce::CharacterFunctions::isLetterOrDigit(ch) || ch == '_';
+        };
+
+        int searchFrom = 0;
+        while (searchFrom < text.length())
+        {
+            const int idx = text.indexOfIgnoreCase(searchFrom, word);
+            if (idx < 0)
+                break;
+
+            const bool leftOk  = (idx == 0) || !isWordChar(text[idx - 1]);
+            const int endIdx   = idx + wordLen;
+            const bool rightOk = (endIdx >= text.length()) || !isWordChar(text[endIdx]);
+
+            if (leftOk && rightOk)
+            {
+                text = text.substring(0, idx) + replacement + text.substring(endIdx);
+                searchFrom = idx + replacement.length();
+            }
+            else
+            {
+                searchFrom = idx + 1;
+            }
+        }
+        return text;
+    };
+
+    auto cleanPunctuationAndSpaces = [](juce::String cleaned) -> juce::String
+    {
+        cleaned = cleaned.trim();
         while (cleaned.contains("  "))
             cleaned = cleaned.replace("  ", " ");
 
-        if (fixAudioTerms)
+        // Hapus spasi sebelum tanda baca penutup dan tambahkan spasi setelah kurung tutup sebelum huruf/angka
+        cleaned = cleaned.replace(" ,", ",")
+                         .replace(" .", ".")
+                         .replace(" ;", ";")
+                         .replace(" :", ":")
+                         .replace(" )", ")")
+                         .replace("( ", "(");
+
+        juce::String spaced;
+        spaced.preallocateBytes(static_cast<size_t>(cleaned.getNumBytesAsUTF8()) + 16);
+        for (int i = 0; i < cleaned.length(); ++i)
         {
-            cleaned = cleaned.replace("Dinamic", "Dynamic")
-                             .replace("dinamic", "Dynamic")
-                             .replace("shure", "Shure")
-                             .replace("SM 58", "SM58")
-                             .replace("milisecond", "ms")
-                             .replace("Milisecond", "ms")
-                             .replace("pithet)tidak", "pithet) tidak");
+            const auto ch = cleaned[i];
+            spaced += ch;
+            if ((ch == ')' || ch == ',' || ch == ';') && i + 1 < cleaned.length())
+            {
+                const auto next = cleaned[i + 1];
+                if (juce::CharacterFunctions::isLetterOrDigit(next))
+                    spaced += ' ';
+            }
         }
+        while (spaced.contains("  "))
+            spaced = spaced.replace("  ", " ");
+        return spaced.trim();
+    };
+
+    auto capitalizeFirstLetter = [](juce::String s) -> juce::String
+    {
+        for (int i = 0; i < s.length(); ++i)
+        {
+            if (juce::CharacterFunctions::isLetter(s[i]))
+            {
+                const auto upper = juce::CharacterFunctions::toUpperCase(s[i]);
+                if (upper != s[i])
+                    s = s.substring(0, i) + juce::String::charToString(upper) + s.substring(i + 1);
+                break;
+            }
+        }
+        return s;
+    };
+
+    auto cleanBase = [&](juce::String& s)
+    {
+        const juce::String cleaned = cleanPunctuationAndSpaces(s);
+        if (cleaned != s)
+        {
+            s = cleaned;
+            ++changes;
+        }
+    };
+
+    auto cleanInstrument = [&](juce::String& s)
+    {
+        juce::String cleaned = cleanPunctuationAndSpaces(s);
+        const juce::String low = cleaned.toLowerCase();
+        // Normalisasi variasi ejaan yang jelas tanpa melebur sub-instrumen arsip (KEMPUL, KETHUK tetap terjaga)
+        if (low == "kendhang" || low == "kendang")       cleaned = "KENDANG";
+        else if (low == "ketipung")                      cleaned = "KETIPUNG";
+        else if (low == "slompret" || low == "selompret") cleaned = "SLOMPRET";
+        else if (low == "angklung")                      cleaned = "ANGKLUNG";
+        else if (low == "bonang")                        cleaned = "BONANG";
+        else if (low == "gong")                          cleaned = "GONG";
+        else if (low == "kenong")                        cleaned = "KENONG";
+        else if (low == "kempul")                        cleaned = "KEMPUL";
+        else if (low == "kethuk" || low == "ketuk")      cleaned = "KETHUK";
+        else if (low == "senggak")                       cleaned = "SENGGAK";
+        else if (low == "demo")                          cleaned = "DEMO";
 
         if (cleaned != s)
         {
@@ -520,17 +612,80 @@ int SessionTemplateIO::normalizeProfessionalLanguage(SamplingSession& session)
         }
     };
 
-    cleanText(session.sessionTitle, false);
+    auto cleanLaras = [&](juce::String& s)
+    {
+        juce::String cleaned = cleanPunctuationAndSpaces(s);
+        const juce::String low = cleaned.toLowerCase();
+        // Pertahankan catatan tuning arsip seperti "t = B" atau "Slendro / Pelog"
+        if (low == "slendro")                                        cleaned = "Slendro";
+        else if (low == "pelog")                                     cleaned = "Pelog";
+        else if (low == "non laras" || low == "non-laras" || low == "nonlaras") cleaned = "Non-Laras";
+        else if (low == "slendro / pelog" || low == "slendro/pelog") cleaned = "Slendro / Pelog";
+
+        if (cleaned != s)
+        {
+            s = cleaned;
+            ++changes;
+        }
+    };
+
+    auto cleanMotif = [&](juce::String& s)
+    {
+        juce::String cleaned = cleanPunctuationAndSpaces(s);
+        cleaned = replaceWholeWordIgnoreCase(cleaned, "obyog", "Obyog");
+        cleaned = replaceWholeWordIgnoreCase(cleaned, "ponoragan", "Ponoragan");
+        cleaned = replaceWholeWordIgnoreCase(cleaned, "umum", "Umum");
+        if (cleaned != s)
+        {
+            s = cleaned;
+            ++changes;
+        }
+    };
+
+    auto cleanAudioAndDesc = [&](juce::String& s, bool capitalizeSentence)
+    {
+        juce::String cleaned = cleanPunctuationAndSpaces(s);
+        cleaned = cleaned.replace("SM 58", "SM58", true)
+                         .replace("SM 57", "SM57", true);
+
+        cleaned = replaceWholeWordIgnoreCase(cleaned, "dinamic", "Dynamic");
+        cleaned = replaceWholeWordIgnoreCase(cleaned, "dynamic", "Dynamic");
+        cleaned = replaceWholeWordIgnoreCase(cleaned, "condenser", "Condenser");
+        cleaned = replaceWholeWordIgnoreCase(cleaned, "kondenser", "Condenser");
+        cleaned = replaceWholeWordIgnoreCase(cleaned, "kondensor", "Condenser");
+        cleaned = replaceWholeWordIgnoreCase(cleaned, "ribbon", "Ribbon");
+        cleaned = replaceWholeWordIgnoreCase(cleaned, "shure", "Shure");
+        cleaned = replaceWholeWordIgnoreCase(cleaned, "milisecond", "ms");
+        cleaned = replaceWholeWordIgnoreCase(cleaned, "millisecond", "ms");
+        cleaned = replaceWholeWordIgnoreCase(cleaned, "milidetik", "ms");
+        cleaned = replaceWholeWordIgnoreCase(cleaned, "khz", "kHz");
+        cleaned = replaceWholeWordIgnoreCase(cleaned, "hz", "Hz");
+        cleaned = replaceWholeWordIgnoreCase(cleaned, "db", "dB");
+        cleaned = replaceWholeWordIgnoreCase(cleaned, "pithet", "pitet");
+        cleaned = replaceWholeWordIgnoreCase(cleaned, "obyog", "Obyog");
+        cleaned = replaceWholeWordIgnoreCase(cleaned, "ponoragan", "Ponoragan");
+
+        if (capitalizeSentence)
+            cleaned = capitalizeFirstLetter(cleaned);
+
+        if (cleaned != s)
+        {
+            s = cleaned;
+            ++changes;
+        }
+    };
+
+    cleanBase(session.sessionTitle);
     for (auto& r : session.rows)
     {
-        cleanText(r.no, false);
-        cleanText(r.instrumen, false);
-        cleanText(r.laras, false);
-        cleanText(r.motifRagam, false);
-        cleanText(r.teknikArtikulasi, false);
-        cleanText(r.keterangan, true);
-        cleanText(r.mic, true);
-        cleanText(r.player, false);
+        cleanBase(r.no);
+        cleanInstrument(r.instrumen);
+        cleanLaras(r.laras);
+        cleanMotif(r.motifRagam);
+        cleanBase(r.teknikArtikulasi);
+        cleanAudioAndDesc(r.keterangan, true);
+        cleanAudioAndDesc(r.mic, false);
+        cleanBase(r.player);
     }
 
     return changes;
@@ -541,7 +696,7 @@ juce::String SessionTemplateIO::buildQualityAdvice(const SamplingSession& sessio
     if (session.rows.empty())
     {
         isCompleteOut = false;
-        return "Saran: Sesi masih kosong. Klik '+ Baris' atau 'Import Excel (.xlsx/.csv)' untuk memulai.";
+        return "Saran: Sesi masih kosong. Klik '+ Baris' atau 'Impor Excel' untuk memulai.";
     }
 
     int missingWav = 0;
@@ -560,19 +715,19 @@ juce::String SessionTemplateIO::buildQualityAdvice(const SamplingSession& sessio
 
     juce::StringArray tips;
     if (missingWav > 0)
-        tips.add(juce::String(missingWav) + " baris belum ditautkan File .WAV");
+        tips.add(juce::String(missingWav) + " baris belum ditautkan berkas audio");
     if (missingDesc > 0)
-        tips.add(juce::String(missingDesc) + " baris belum ada Deskripsi Teknik");
+        tips.add(juce::String(missingDesc) + " baris belum memiliki Deskripsi Teknik");
     if (missingMeta > 0)
         tips.add(juce::String(missingMeta) + " baris belum lengkap Mikrofon/Pemain");
 
     if (tips.isEmpty())
     {
         isCompleteOut = true;
-        return "Status Sesi: Lengkap & profesional (" + juce::String(session.rows.size())
-             + " baris siap arsip / distribusi).";
+        return "Status Sesi: Lengkap dan siap arsip (" + juce::String(session.rows.size())
+             + " baris siap digunakan dan didistribusikan).";
     }
 
     isCompleteOut = false;
-    return "Saran Kualitas: " + tips.joinIntoString("  |  ");
+    return "Saran Kelengkapan: " + tips.joinIntoString("  |  ");
 }

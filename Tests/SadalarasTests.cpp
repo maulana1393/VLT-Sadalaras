@@ -108,11 +108,89 @@ namespace
 
         root.deleteRecursively();
     }
+
+    void testNormalizeProfessionalLanguagePreservesArchiveAndFixesTypos()
+    {
+        SamplingSession s;
+        s.sessionTitle = "  DATA   SAMPLING  GAMELAN  ";
+
+        SamplingSessionRow r1;
+        r1.no = "1";
+        r1.instrumen = "Kendhang";
+        r1.laras = "non laras";
+        r1.motifRagam = "obyog";
+        r1.teknikArtikulasi = "  Dung  ";
+        r1.keterangan = "ditabuh  (pithet)tidak  lama , 50 milisecond";
+        r1.mic = "1x shure SM 58 (dinamic) / kondenser";
+        r1.player = "  Budi  ";
+        s.rows.push_back(r1);
+
+        SamplingSessionRow r2;
+        r2.no = "2";
+        r2.instrumen = "KEMPUL";
+        r2.laras = "t = B";
+        r2.motifRagam = "ponoragan";
+        r2.teknikArtikulasi = "Kempul Penuh";
+        r2.keterangan = "frekuensi 440 hz dan 2 khz , +3 db";
+        r2.mic = "kondensor ribbon";
+        r2.player = "Sari";
+        s.rows.push_back(r2);
+
+        SamplingSessionRow r3;
+        r3.no = "3";
+        r3.instrumen = "KETHUK";
+        r3.laras = "Slendro / Pelog";
+        r3.motifRagam = "Umum";
+        r3.teknikArtikulasi = "Kethuk";
+        r3.keterangan = "pukulan pithet pendek";
+        r3.mic = "Shure SM 57";
+        r3.player = "Ani";
+        s.rows.push_back(r3);
+
+        SamplingSessionRow r4;
+        r4.no = "4";
+        r4.instrumen = "Selompret";
+        r4.laras = "slendro";
+        r4.motifRagam = "Ponoragan";
+        r4.teknikArtikulasi = "2_1";
+        r4.keterangan = "tiupan panjang";
+        r4.mic = "Shure SM58";
+        r4.player = "Dwi";
+        s.rows.push_back(r4);
+
+        const int changed = SessionTemplateIO::normalizeProfessionalLanguage(s);
+        expect(changed > 0, "normalizeProfessionalLanguage reports changes");
+        expect(s.sessionTitle == "DATA SAMPLING GAMELAN", "title spacing collapsed");
+
+        expect(s.rows[0].instrumen == "KENDANG", "Kendhang -> KENDANG, got: " + s.rows[0].instrumen);
+        expect(s.rows[0].laras == "Non-Laras", "non laras -> Non-Laras, got: " + s.rows[0].laras);
+        expect(s.rows[0].motifRagam == "Obyog", "obyog -> Obyog, got: " + s.rows[0].motifRagam);
+        expect(s.rows[0].keterangan == "Ditabuh (pitet) tidak lama, 50 ms",
+               "keterangan normalized cleanly, got: " + s.rows[0].keterangan);
+        expect(s.rows[0].mic == "1x Shure SM58 (Dynamic) / Condenser",
+               "mic normalized cleanly, got: " + s.rows[0].mic);
+
+        expect(s.rows[1].instrumen == "KEMPUL", "KEMPUL preserved for archiving");
+        expect(s.rows[1].laras == "t = B", "tuning t = B preserved for archiving");
+        expect(s.rows[1].motifRagam == "Ponoragan", "ponoragan -> Ponoragan");
+        expect(s.rows[1].keterangan == "Frekuensi 440 Hz dan 2 kHz, +3 dB",
+               "audio units normalized, got: " + s.rows[1].keterangan);
+        expect(s.rows[1].mic == "Condenser Ribbon", "kondensor ribbon -> Condenser Ribbon, got: " + s.rows[1].mic);
+
+        expect(s.rows[2].instrumen == "KETHUK", "KETHUK preserved for archiving");
+        expect(s.rows[2].laras == "Slendro / Pelog", "Slendro / Pelog preserved");
+        expect(s.rows[2].keterangan == "Pukulan pitet pendek", "pithet -> pitet, got: " + s.rows[2].keterangan);
+        expect(s.rows[2].mic == "Shure SM57", "SM 57 -> SM57, got: " + s.rows[2].mic);
+
+        expect(s.rows[3].instrumen == "SLOMPRET", "Selompret -> SLOMPRET, got: " + s.rows[3].instrumen);
+        expect(s.rows[3].laras == "Slendro", "slendro -> Slendro, got: " + s.rows[3].laras);
+    }
 }
 
 int main()
 {
     testSampleBankMultiFormatAndSourceTracking();
+    testNormalizeProfessionalLanguagePreservesArchiveAndFixesTypos();
     if (gFailures == 0)
     {
         std::cout << "ALL TESTS PASSED\n";
