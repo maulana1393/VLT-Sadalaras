@@ -201,7 +201,7 @@ public:
     }
 
     // Real-time safe: tidak pernah mengalokasi memori, hanya try-lock dan mix ke destBuffer.
-    void renderMixInto(juce::AudioBuffer<float>& destBuffer)
+    void renderMixInto(juce::AudioBuffer<float>& destBuffer, float gain = 1.0f)
     {
         if (!playing.load())
             return;
@@ -240,13 +240,13 @@ public:
 
             if (destChannels >= 2)
             {
-                destBuffer.addFrom(0, offset, scratchBuffer, 0, 0, toMix);
+                destBuffer.addFrom(0, offset, scratchBuffer, 0, 0, toMix, gain);
                 const int srcR = clipNumChannels > 1 ? 1 : 0;
-                destBuffer.addFrom(1, offset, scratchBuffer, srcR, 0, toMix);
+                destBuffer.addFrom(1, offset, scratchBuffer, srcR, 0, toMix, gain);
             }
             else
             {
-                destBuffer.addFrom(0, offset, scratchBuffer, 0, 0, toMix);
+                destBuffer.addFrom(0, offset, scratchBuffer, 0, 0, toMix, gain);
             }
 
             playedOutputSamples += toMix;

@@ -52,14 +52,20 @@ VLTSadalarasAudioProcessor::VLTSadalarasAudioProcessor()
         }
     }
 
+    demoReadThread.startThread();
     recorderThread.startThread();
+    demoPlayer.setLooping(true);
     reloadActiveBank();
 }
 
 VLTSadalarasAudioProcessor::~VLTSadalarasAudioProcessor()
 {
+    stopAllDemoAndPreview();
+    audioDemoPlayer.releaseResources();
+    sessionPreviewPlayer.releaseResources();
     stopRecordingWav();
     recorderThread.stopThread(1500);
+    demoReadThread.stopThread(1500);
 }
 
 // Documents sering dialihkan ke OneDrive/iCloud atau dikunci (Controlled Folder Access).
@@ -78,6 +84,52 @@ juce::File VLTSadalarasAudioProcessor::getUserSessionsDirectory()
                    .getChildFile("Sessions");
     }();
     return chosen;
+}
+
+juce::File VLTSadalarasAudioProcessor::getUserRecordingsDirectory()
+{
+    static const juce::File chosen = []
+    {
+        const auto docs = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
+                              .getChildFile("VLT Sadalaras")
+                              .getChildFile("Recordings");
+        if (docs.createDirectory().wasOk() && docs.hasWriteAccess())
+            return docs;
+        return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+                   .getChildFile("VLT Sadalaras")
+                   .getChildFile("Recordings");
+    }();
+    return chosen;
+}
+
+juce::File VLTSadalarasAudioProcessor::getUserSettingsFile()
+{
+    return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+               .getChildFile("VLT Sadalaras")
+               .getChildFile("settings.xml");
+}
+
+bool VLTSadalarasAudioProcessor::shouldAutoShowTutorial() const
+{
+    const auto f = getUserSettingsFile();
+    if (!f.existsAsFile())
+        return true;
+    if (auto xml = juce::XmlDocument::parse(f))
+        return !xml->getBoolAttribute("tutorialCompleted", false);
+    return true;
+}
+
+void VLTSadalarasAudioProcessor::setTutorialCompleted(bool completed)
+{
+    const auto f = getUserSettingsFile();
+    f.getParentDirectory().createDirectory();
+    std::unique_ptr<juce::XmlElement> xml = f.existsAsFile()
+                                                ? juce::XmlDocument::parse(f)
+                                                : nullptr;
+    if (xml == nullptr)
+        xml = std::make_unique<juce::XmlElement>("VLTSadalarasSettings");
+    xml->setAttribute("tutorialCompleted", completed);
+    xml->writeTo(f);
 }
 
 bool VLTSadalarasAudioProcessor::saveSessionAutosave()
@@ -415,6 +467,173 @@ juce::String VLTSadalarasAudioProcessor::addRecordingsAsNewPads(const juce::Arra
     if (added == 0)
         return "Tidak ada berkas suara (.wav, .aif, .aiff, .flac) yang bisa ditambahkan.";
     commitPadEdit(std::move(snap));
+    return {};
+}
+
+juce::String VLTSadalarasAudioProcessor::removeVariationFromSlot(int slotIndex, int variationIndex)
+{
+    auto snap = captureSnapshot();
+    auto bank = getActiveBankSnapshot();
+    if (bank == nullptr || slotIndex < 0 || slotIndex >= static_cast<int>(bank->slots.size()))
+        return "Pad tidak ditemukan.";
+
+    const auto& slot = bank->slots[static_cast<size_t>(slotIndex)];
+    if (variationIndex < 0 || variationIndex >= static_cast<int>(slot.variations.size()))
+        return "Variasi rekaman tidak ditemukan.";
+
+    const auto& var = slot.variations[static_cast<size_t>(variationIndex)];
+    if (var == nullptr || var->sessionRowIndex < 0
+        || static_cast<size_t>(var->sessionRowIndex) >= samplingSession.rows.size())
+    {
+        return "Variasi ini berasal dari folder Samples bawaan sehingga tidak dapat dihapus dari sesi. "
+               "Anda dapat menimpanya dengan menambahkan rekaman baru atau menghapus berkas aslinya di folder Samples.";
+    }
+
+    const auto info = InstrumentModel::getInfo(bank->instrument);
+    PadContext ctx;
+    {
+        const juce::ScopedLock lock(bankLock);
+        ctx = { bank->instrument, bank->laras, info.usesLarasScale, lainnyaAlat };
+    }
+
+    int matchingRowsForSlot = 0;
+    for (const auto& r : samplingSession.rows)
+        if (rowBelongsToSlot(r, ctx, slot))
+            ++matchingRowsForSlot;
+
+    const size_t targetIdx = static_cast<size_t>(var->sessionRowIndex);
+    if (matchingRowsForSlot <= 1)
+    {
+        // Pertahankan baris beserta metadata arsip (deskripsi, mikrofon, pemain); kosongkan tautan audionya saja.
+        samplingSession.rows[targetIdx].wavPath.clear();
+    }
+    else
+    {
+        samplingSession.rows.erase(samplingSession.rows.begin() + static_cast<ptrdiff_t>(targetIdx));
+    }
+
+    commitPadEdit(std::move(snap));
+    return {};
+}
+
+juce::String VLTSadalarasAudioProcessor::replaceVariationInSlot(int slotIndex, int variationIndex, const juce::File& newAudioFile)
+{
+    auto snap = captureSnapshot();
+    auto bank = getActiveBankSnapshot();
+    if (bank == nullptr || slotIndex < 0 || slotIndex >= static_cast<int>(bank->slots.size()))
+        return "Pad tidak ditemukan.";
+    if (!SampleBankLoader::isSupportedAudioFile(newAudioFile))
+        return "Format berkas tidak didukung. Pilih berkas .wav, .aif, .aiff, atau .flac.";
+
+    const auto& slot = bank->slots[static_cast<size_t>(slotIndex)];
+    if (variationIndex < 0 || variationIndex >= static_cast<int>(slot.variations.size()))
+        return "Variasi rekaman tidak ditemukan.";
+
+    const auto& var = slot.variations[static_cast<size_t>(variationIndex)];
+    if (var != nullptr && var->sessionRowIndex >= 0
+        && static_cast<size_t>(var->sessionRowIndex) < samplingSession.rows.size())
+    {
+        samplingSession.rows[static_cast<size_t>(var->sessionRowIndex)].wavPath = newAudioFile.getFullPathName();
+        commitPadEdit(std::move(snap));
+        return {};
+    }
+
+    // Jika variasi lama berasal dari folder Samples, tambahkan berkas pengganti ke pad ini melalui sesi.
+    return addRecordingsToSlot(slotIndex, juce::Array<juce::File> { newAudioFile });
+}
+
+juce::String VLTSadalarasAudioProcessor::exportRecordingFile(const juce::File& sourceFile, const juce::File& targetFile) const
+{
+    if (!sourceFile.existsAsFile())
+        return "Berkas rekaman sumber tidak ditemukan.";
+    if (targetFile == juce::File())
+        return "Lokasi tujuan ekspor tidak valid.";
+
+    targetFile.getParentDirectory().createDirectory();
+    if (sourceFile == targetFile)
+        return {};
+
+    if (!sourceFile.copyFileTo(targetFile))
+        return "Gagal mengekspor berkas rekaman ke " + targetFile.getFullPathName();
+    return {};
+}
+
+juce::String VLTSadalarasAudioProcessor::exportActiveInstrumentArchive(const juce::File& packageFile)
+{
+    auto bank = getActiveBankSnapshot();
+    if (bank == nullptr)
+        return "Instrumen belum siap.";
+
+    if (bank->instrument == InstrumentId::Lainnya && getLainnyaAlat().isNotEmpty())
+        return exportAlatPackage(packageFile);
+
+    const auto& info = InstrumentModel::getInfo(bank->instrument);
+    const juce::String instTitle = (bank->instrument == InstrumentId::Lainnya && getLainnyaAlat().isNotEmpty())
+                                       ? getLainnyaAlat()
+                                       : juce::String(info.displayName);
+
+    SamplingSession pkg;
+    pkg.sessionTitle = "ARSIP REKAMAN: " + instTitle;
+    juce::ZipFile::Builder builder;
+    std::map<juce::String, juce::String> stored;
+    int counter = 0;
+
+    for (const auto& slot : bank->slots)
+    {
+        for (const auto& var : slot.variations)
+        {
+            if (var == nullptr || !var->sourceFile.existsAsFile())
+                continue;
+
+            SamplingSessionRow r;
+            if (var->sessionRowIndex >= 0 && static_cast<size_t>(var->sessionRowIndex) < samplingSession.rows.size())
+            {
+                r = samplingSession.rows[static_cast<size_t>(var->sessionRowIndex)];
+            }
+            else
+            {
+                r.instrumen = instTitle.toUpperCase();
+                r.laras = info.usesLarasScale ? (bank->laras == Laras::Slendro ? "Slendro" : "Pelog") : "Non-Laras";
+                r.teknikArtikulasi = info.usesLarasScale && slot.octave > 0 ? slot.keyId : slot.label;
+            }
+            r.no = juce::String(pkg.rows.size() + 1);
+
+            auto it = stored.find(var->sourceFile.getFullPathName());
+            if (it == stored.end())
+            {
+                const juce::String inside = "rekaman/" + juce::String(++counter) + "_" + var->sourceFile.getFileName();
+                builder.addFile(var->sourceFile, 5, inside);
+                it = stored.emplace(var->sourceFile.getFullPathName(), inside).first;
+            }
+            r.wavPath = it->second;
+            pkg.rows.push_back(std::move(r));
+        }
+    }
+
+    if (pkg.rows.empty())
+        return "Belum ada rekaman audio pada instrumen " + instTitle + " untuk diekspor.";
+
+    juce::TemporaryFile csvTmp(juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("vlt_arsip.csv"));
+    juce::String err;
+    if (!SessionTemplateIO::saveToCsv(csvTmp.getFile(), pkg, err))
+        return err;
+    juce::MemoryBlock csvData;
+    csvTmp.getFile().loadFileAsData(csvData);
+    builder.addEntry(new juce::MemoryInputStream(csvData, true), 6, "alat.csv", juce::Time::getCurrentTime());
+
+    const auto photo = getActiveInstrumentImageFile();
+    if (photo.existsAsFile())
+        builder.addFile(photo, 6, "foto" + photo.getFileExtension().toLowerCase());
+
+    packageFile.getParentDirectory().createDirectory();
+    juce::TemporaryFile out(packageFile);
+    {
+        juce::FileOutputStream os(out.getFile());
+        if (!os.openedOk() || !builder.writeToStream(os, nullptr))
+            return "Gagal menulis arsip rekaman ke " + packageFile.getFullPathName();
+    }
+    if (!out.overwriteTargetFileWithTemporary())
+        return "Gagal menyimpan arsip rekaman ke " + packageFile.getFullPathName();
     return {};
 }
 
@@ -985,13 +1204,37 @@ juce::Array<juce::File> VLTSadalarasAudioProcessor::getAvailablePresets() const
 
 bool VLTSadalarasAudioProcessor::savePresetToFile(const juce::File& presetFile) const
 {
-    return presetManager.savePreset(presetFile);
+    juce::StringArray activeOrder;
+    juce::String activeAlat;
+    {
+        const juce::ScopedLock lock(bankLock);
+        const int idx = juce::jlimit(0, InstrumentModel::kInstrumentCount - 1, static_cast<int>(loadedInstrument));
+        activeOrder = padOrder[idx];
+        if (loadedInstrument == InstrumentId::Lainnya)
+            activeAlat = lainnyaAlat;
+    }
+    return presetManager.savePreset(presetFile, activeOrder.isEmpty() ? nullptr : &activeOrder, activeAlat);
 }
 
 bool VLTSadalarasAudioProcessor::loadPresetFromFile(const juce::File& presetFile)
 {
-    if (presetManager.loadPreset(presetFile))
+    juce::StringArray loadedOrder;
+    bool hasOrder = false;
+    juce::String loadedAlat;
+    bool hasAlat = false;
+    if (presetManager.loadPreset(presetFile, &loadedOrder, &hasOrder, &loadedAlat, &hasAlat))
     {
+        int instIdx = 0;
+        if (auto* p = dynamic_cast<juce::AudioParameterChoice*>(apvts.getParameter("instrument")))
+            instIdx = juce::jlimit(0, InstrumentModel::kInstrumentCount - 1, p->getIndex());
+
+        {
+            const juce::ScopedLock lock(bankLock);
+            if (hasOrder)
+                padOrder[instIdx] = loadedOrder;
+            if (hasAlat && instIdx == static_cast<int>(InstrumentId::Lainnya))
+                lainnyaAlat = loadedAlat;
+        }
         reloadActiveBank();
         return true;
     }
@@ -1037,8 +1280,11 @@ void VLTSadalarasAudioProcessor::reloadActiveBank()
         loadedInstrument = inst;
         loadedLaras = laras;
         samplerEngine.setBank(newBank);
-        if (!demoPlayer.hasCustomMidi())
-            demoPlayer.buildAdaptiveDemoForBank(newBank);
+        const juce::String customName = (inst == InstrumentId::Lainnya && alat.isNotEmpty()) ? alat : juce::String();
+        if (selectedDemoKind == DemoSourceKind::PadPreview)
+            demoPlayer.buildPadPreviewForBank(newBank, customName);
+        else if (!demoPlayer.hasCustomMidi())
+            demoPlayer.buildAdaptiveDemoForBank(newBank, customName);
         bankReloadNeeded.store(false);
     }
 
@@ -1143,6 +1389,7 @@ bool VLTSadalarasAudioProcessor::startRecordingWav(const juce::File& targetFile)
             const juce::ScopedLock lock(recorderLock);
             threadedWriter = std::make_unique<juce::AudioFormatWriter::ThreadedWriter>(
                 writer, recorderThread, 32768);
+            currentRecordingFile = targetFile;
             recordingActive.store(true);
             return true;
         }
@@ -1150,39 +1397,370 @@ bool VLTSadalarasAudioProcessor::startRecordingWav(const juce::File& targetFile)
     return false;
 }
 
-void VLTSadalarasAudioProcessor::stopRecordingWav()
+juce::File VLTSadalarasAudioProcessor::stopRecordingWav()
 {
     recordingActive.store(false);
-    const juce::ScopedLock lock(recorderLock);
-    threadedWriter.reset();
+    juce::File finished;
+    {
+        const juce::ScopedLock lock(recorderLock);
+        threadedWriter.reset();
+        finished = currentRecordingFile;
+        currentRecordingFile = {};
+    }
+    if (finished.existsAsFile())
+    {
+        const juce::ScopedLock lock(bankLock);
+        lastRecordedWavFile = finished;
+    }
+    return finished;
+}
+
+juce::File VLTSadalarasAudioProcessor::getLastRecordedWavFile() const
+{
+    const juce::ScopedLock lock(bankLock);
+    return lastRecordedWavFile;
+}
+
+std::vector<VLTSadalarasAudioProcessor::DemoSourceItem> VLTSadalarasAudioProcessor::getAvailableDemoSources() const
+{
+    std::vector<DemoSourceItem> items;
+    const juce::File root = getLibraryRoot();
+    std::map<juce::String, juce::File> nameIndex;
+    bool indexBuilt = false;
+
+    // 1. Rekaman pada baris DEMO di Sesi Excel
+    for (const auto& r : samplingSession.rows)
+    {
+        if (!r.instrumen.trim().equalsIgnoreCase("DEMO"))
+            continue;
+        if (r.wavPath.trim().isEmpty())
+            continue;
+
+        const juce::File f = SampleBankLoader::resolveWavPath(r.wavPath, root, &samplingSession, nameIndex, indexBuilt);
+        DemoSourceItem item;
+        item.kind = DemoSourceKind::AudioFile;
+        item.group = "Sesi DEMO";
+        item.label = r.teknikArtikulasi.trim().isNotEmpty()
+                         ? r.teknikArtikulasi.trim()
+                         : r.wavPath.replaceCharacter('\\', '/').fromLastOccurrenceOf("/", false, false);
+        item.file = f;
+        item.missing = !f.existsAsFile();
+        items.push_back(std::move(item));
+    }
+
+    // 2. Rekaman audio tersimpan di folder Recordings (pustaka & folder pengguna)
+    juce::StringArray seenPaths;
+    auto collectDir = [&](const juce::File& dir)
+    {
+        if (!dir.isDirectory())
+            return;
+        juce::Array<juce::File> files;
+        dir.findChildFiles(files, juce::File::findFiles, true, SampleBankLoader::getAudioWildcard());
+        std::sort(files.begin(), files.end(), [](const juce::File& a, const juce::File& b)
+        {
+            return a.getLastModificationTime() > b.getLastModificationTime();
+        });
+        for (const auto& f : files)
+        {
+            const juce::String key = f.getFullPathName().toLowerCase();
+            if (seenPaths.contains(key))
+                continue;
+            seenPaths.add(key);
+            DemoSourceItem item;
+            item.kind = DemoSourceKind::AudioFile;
+            item.group = "Rekaman Tersimpan";
+            item.label = f.getFileNameWithoutExtension().replaceCharacter('_', ' ');
+            item.file = f;
+            items.push_back(std::move(item));
+        }
+    };
+
+    const juce::File lastRec = getLastRecordedWavFile();
+    if (lastRec.existsAsFile())
+    {
+        seenPaths.add(lastRec.getFullPathName().toLowerCase());
+        DemoSourceItem item;
+        item.kind = DemoSourceKind::AudioFile;
+        item.group = "Rekaman Tersimpan";
+        item.label = lastRec.getFileNameWithoutExtension().replaceCharacter('_', ' ') + " (Terbaru)";
+        item.file = lastRec;
+        items.push_back(std::move(item));
+    }
+    collectDir(getUserRecordingsDirectory());
+    collectDir(root.getChildFile("Recordings"));
+
+    // 3. Rekaman audio pada pad instrumen aktif
+    if (auto bank = getActiveBankSnapshot())
+    {
+        juce::StringArray seenPadFiles;
+        for (const auto& slot : bank->slots)
+        {
+            for (size_t vi = 0; vi < slot.variations.size(); ++vi)
+            {
+                const auto& v = slot.variations[vi];
+                if (v == nullptr || !v->sourceFile.existsAsFile())
+                    continue;
+                const juce::String key = v->sourceFile.getFullPathName().toLowerCase();
+                if (seenPadFiles.contains(key))
+                    continue;
+                seenPadFiles.add(key);
+                DemoSourceItem item;
+                item.kind = DemoSourceKind::AudioFile;
+                item.group = "Pad Instrumen Aktif";
+                item.label = slot.label + " - " + v->fileName;
+                item.file = v->sourceFile;
+                items.push_back(std::move(item));
+            }
+        }
+    }
+
+    return items;
+}
+
+juce::String VLTSadalarasAudioProcessor::selectDemoAudioFile(const juce::File& file, bool autoStart)
+{
+    stopAllDemoAndPreview();
+
+    juce::String err;
+    if (!audioDemoPlayer.loadAudioFile(file, err))
+        return err;
+
+    audioDemoPlayer.setLooping(demoLooping.load());
+    {
+        const juce::ScopedLock lock(bankLock);
+        selectedDemoKind = DemoSourceKind::AudioFile;
+        selectedDemoFile = file;
+        userSelectedDemoSource = true;
+    }
+
+    if (autoStart && !audioDemoPlayer.start())
+        return "Gagal memulai pemutaran rekaman demo.";
+
+    return {};
+}
+
+juce::String VLTSadalarasAudioProcessor::addDemoRecordingToSession(const juce::File& file)
+{
+    if (!SampleBankLoader::isSupportedAudioFile(file))
+        return "Berkas audio tidak didukung. Gunakan .wav, .aif, .aiff, atau .flac.";
+
+    // Hindari duplikasi baris DEMO dengan berkas yang sama
+    for (const auto& r : samplingSession.rows)
+        if (r.instrumen.trim().equalsIgnoreCase("DEMO") && r.wavPath.equalsIgnoreCase(file.getFullPathName()))
+            return {};
+
+    auto snap = captureSnapshot();
+    SamplingSessionRow row;
+    row.no = juce::String(samplingSession.rows.size() + 1);
+    row.instrumen = "DEMO";
+    row.laras = "Slendro / Pelog";
+    row.motifRagam = "Rekaman Demo";
+    row.teknikArtikulasi = file.getFileNameWithoutExtension().replaceCharacter('_', ' ');
+    row.keterangan = "Rekaman demo audio yang ditambahkan pengguna.";
+    row.mic = "Master Mix";
+    row.player = "Tim Rekaman";
+    row.wavPath = file.getFullPathName();
+    samplingSession.rows.push_back(std::move(row));
+    commitPadEdit(std::move(snap));
+    return {};
+}
+
+void VLTSadalarasAudioProcessor::selectDemoPadPreview(bool autoStart)
+{
+    stopAllDemoAndPreview();
+    auto bank = getActiveBankSnapshot();
+    const juce::String customName = (bank != nullptr && bank->instrument == InstrumentId::Lainnya)
+                                        ? getLainnyaAlat()
+                                        : juce::String();
+    demoPlayer.clearCustomMidi();
+    demoPlayer.buildPadPreviewForBank(bank, customName);
+    demoPlayer.setLooping(demoLooping.load());
+    {
+        const juce::ScopedLock lock(bankLock);
+        selectedDemoKind = DemoSourceKind::PadPreview;
+        selectedDemoFile = {};
+        userSelectedDemoSource = true;
+    }
+    if (autoStart)
+        demoPlayer.start();
+}
+
+void VLTSadalarasAudioProcessor::selectDemoAdaptiveMidi(bool autoStart)
+{
+    stopAllDemoAndPreview();
+    auto bank = getActiveBankSnapshot();
+    const juce::String customName = (bank != nullptr && bank->instrument == InstrumentId::Lainnya)
+                                        ? getLainnyaAlat()
+                                        : juce::String();
+    demoPlayer.clearCustomMidi();
+    demoPlayer.buildAdaptiveDemoForBank(bank, customName);
+    demoPlayer.setLooping(true);
+    {
+        const juce::ScopedLock lock(bankLock);
+        selectedDemoKind = DemoSourceKind::AdaptiveMidi;
+        selectedDemoFile = {};
+        userSelectedDemoSource = true;
+    }
+    if (autoStart)
+        demoPlayer.start();
+}
+
+juce::String VLTSadalarasAudioProcessor::toggleDemoPlayback()
+{
+    if (isAnyDemoPlaying())
+    {
+        stopAllDemoAndPreview();
+        return {};
+    }
+
+    stopSessionPreviewAudio();
+
+    DemoSourceKind kindNow;
+    juce::File fileNow;
+    bool explicitChoice = false;
+    {
+        const juce::ScopedLock lock(bankLock);
+        kindNow = selectedDemoKind;
+        fileNow = selectedDemoFile;
+        explicitChoice = userSelectedDemoSource;
+    }
+
+    // Jika pengguna belum memilih sumber secara manual dan ada rekaman DEMO valid di sesi, utamakan rekaman tersebut.
+    if (!explicitChoice)
+    {
+        for (const auto& item : getAvailableDemoSources())
+        {
+            if (item.group == "Sesi DEMO" && !item.missing && item.file.existsAsFile())
+                return selectDemoAudioFile(item.file, true);
+        }
+    }
+
+    if (kindNow == DemoSourceKind::AudioFile && fileNow != juce::File())
+        return selectDemoAudioFile(fileNow, true);
+
+    if (kindNow == DemoSourceKind::PadPreview)
+    {
+        selectDemoPadPreview(true);
+        return {};
+    }
+
+    if (kindNow == DemoSourceKind::ExternalMidi && demoPlayer.hasCustomMidi())
+    {
+        demoPlayer.setLooping(demoLooping.load());
+        demoPlayer.start();
+        return {};
+    }
+
+    selectDemoAdaptiveMidi(true);
+    return {};
 }
 
 void VLTSadalarasAudioProcessor::toggleMidiDemo()
 {
-    if (demoPlayer.isPlaying())
-    {
-        demoPlayer.stop();
-        return;
-    }
-
-    if (!demoPlayer.hasCustomMidi())
-        demoPlayer.buildAdaptiveDemoForBank(getActiveBankSnapshot());
-    demoPlayer.start();
+    toggleDemoPlayback();
 }
 
 void VLTSadalarasAudioProcessor::stopMidiDemo()
 {
     demoPlayer.stop();
+    audioDemoPlayer.stop();
+}
+
+void VLTSadalarasAudioProcessor::stopAllDemoAndPreview()
+{
+    demoPlayer.stop();
+    audioDemoPlayer.stop();
+    sessionPreviewPlayer.stop();
 }
 
 bool VLTSadalarasAudioProcessor::loadExternalMidiDemo(const juce::File& midiFile)
 {
+    stopAllDemoAndPreview();
     if (demoPlayer.loadMidiFile(midiFile))
     {
+        demoPlayer.setLooping(demoLooping.load());
+        {
+            const juce::ScopedLock lock(bankLock);
+            selectedDemoKind = DemoSourceKind::ExternalMidi;
+            selectedDemoFile = midiFile;
+            userSelectedDemoSource = true;
+        }
         demoPlayer.start();
         return true;
     }
     return false;
+}
+
+juce::String VLTSadalarasAudioProcessor::getActiveDemoLabel() const
+{
+    if (audioDemoPlayer.isPlaying())
+        return audioDemoPlayer.getClipName();
+
+    DemoSourceKind kindNow;
+    juce::File fileNow;
+    {
+        const juce::ScopedLock lock(bankLock);
+        kindNow = selectedDemoKind;
+        fileNow = selectedDemoFile;
+    }
+    if (kindNow == DemoSourceKind::AudioFile && fileNow != juce::File())
+        return fileNow.getFileNameWithoutExtension().replaceCharacter('_', ' ');
+    return demoPlayer.getSequenceName();
+}
+
+juce::String VLTSadalarasAudioProcessor::getActiveDemoSourceKey() const
+{
+    const juce::ScopedLock lock(bankLock);
+    if (selectedDemoKind == DemoSourceKind::AudioFile && selectedDemoFile != juce::File())
+        return "audio:" + selectedDemoFile.getFullPathName().toLowerCase();
+    if (selectedDemoKind == DemoSourceKind::PadPreview)
+        return "pad_preview";
+    if (selectedDemoKind == DemoSourceKind::ExternalMidi)
+        return "ext_midi";
+    return "adaptive_midi";
+}
+
+juce::File VLTSadalarasAudioProcessor::getSelectedDemoAudioFile() const
+{
+    const juce::ScopedLock lock(bankLock);
+    return (selectedDemoKind == DemoSourceKind::AudioFile) ? selectedDemoFile : juce::File();
+}
+
+void VLTSadalarasAudioProcessor::setDemoLooping(bool shouldLoop)
+{
+    demoLooping.store(shouldLoop);
+    audioDemoPlayer.setLooping(shouldLoop);
+    demoPlayer.setLooping(shouldLoop);
+}
+
+void VLTSadalarasAudioProcessor::setDemoTempoBpm(double bpm)
+{
+    demoPlayer.setTempoBpm(bpm);
+}
+
+juce::String VLTSadalarasAudioProcessor::toggleSessionPreviewAudio(const juce::File& audioFile)
+{
+    if (sessionPreviewPlayer.isPlaying() && sessionPreviewPlayer.getLoadedFile() == audioFile)
+    {
+        sessionPreviewPlayer.stop();
+        return {};
+    }
+
+    stopAllDemoAndPreview();
+
+    juce::String err;
+    if (!sessionPreviewPlayer.loadAudioFile(audioFile, err))
+        return err;
+
+    sessionPreviewPlayer.setLooping(false);
+    if (!sessionPreviewPlayer.start())
+        return "Gagal memulai pratinjau audio.";
+    return {};
+}
+
+void VLTSadalarasAudioProcessor::stopSessionPreviewAudio()
+{
+    sessionPreviewPlayer.stop();
 }
 
 juce::String VLTSadalarasAudioProcessor::getActiveSessionSummaryForInstrument(InstrumentId inst) const
@@ -1212,7 +1790,7 @@ juce::String VLTSadalarasAudioProcessor::getActiveSessionSummaryForInstrument(In
     return summary;
 }
 
-void VLTSadalarasAudioProcessor::prepareToPlay(double sampleRate, int)
+void VLTSadalarasAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
     const juce::ScopedLock lock(bankLock);
     currentSampleRate = sampleRate > 0.0 ? sampleRate : 44100.0;
@@ -1220,11 +1798,16 @@ void VLTSadalarasAudioProcessor::prepareToPlay(double sampleRate, int)
     if (activeBank != nullptr)
     {
         samplerEngine.setBank(activeBank);
-        if (!demoPlayer.hasCustomMidi())
-            demoPlayer.buildAdaptiveDemoForBank(activeBank);
+        const juce::String customName = (activeBank->instrument == InstrumentId::Lainnya) ? lainnyaAlat : juce::String();
+        if (selectedDemoKind == DemoSourceKind::PadPreview)
+            demoPlayer.buildPadPreviewForBank(activeBank, customName);
+        else if (!demoPlayer.hasCustomMidi())
+            demoPlayer.buildAdaptiveDemoForBank(activeBank, customName);
     }
 
     demoPlayer.prepareToPlay(currentSampleRate);
+    audioDemoPlayer.prepareToPlay(currentSampleRate, samplesPerBlock);
+    sessionPreviewPlayer.prepareToPlay(currentSampleRate, samplesPerBlock);
 
     toneFilterL.reset();
     toneFilterR.reset();
@@ -1244,6 +1827,9 @@ void VLTSadalarasAudioProcessor::prepareToPlay(double sampleRate, int)
 void VLTSadalarasAudioProcessor::releaseResources()
 {
     keyboardState.reset();
+    stopAllDemoAndPreview();
+    audioDemoPlayer.releaseResources();
+    sessionPreviewPlayer.releaseResources();
     const juce::ScopedLock lock(bankLock);
     samplerEngine.allNotesOff();
     reverb.reset();
@@ -1397,6 +1983,19 @@ void VLTSadalarasAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     gainSmoothed.applyGain(buffer, buffer.getNumSamples());
 
     const int n = buffer.getNumSamples();
+
+    // Real-time safe WAV recording (merekam permainan instrumen saja, sebelum mix Demo/Pratinjau Sesi dry)
+    if (recordingActive.load())
+    {
+        const juce::ScopedTryLock recLock(recorderLock);
+        if (recLock.isLocked() && threadedWriter != nullptr)
+            threadedWriter->write(buffer.getArrayOfReadPointers(), n);
+    }
+
+    // Mix Demo Audio & Pratinjau Sesi Excel secara dry (post-FX) dengan tetap mengikuti Master Gain
+    audioDemoPlayer.renderMixInto(buffer, gain);
+    sessionPreviewPlayer.renderMixInto(buffer, gain);
+
     if (buffer.getNumChannels() >= 2)
     {
         outputLevelL.store(buffer.getMagnitude(0, 0, n));
@@ -1421,14 +2020,6 @@ void VLTSadalarasAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
             wIdx = (wIdx + 1) % kScopeSize;
         }
         scopeWriteIndex.store(wIdx);
-    }
-
-    // Real-time safe WAV recording
-    if (recordingActive.load())
-    {
-        const juce::ScopedTryLock recLock(recorderLock);
-        if (recLock.isLocked() && threadedWriter != nullptr)
-            threadedWriter->write(buffer.getArrayOfReadPointers(), n);
     }
 }
 

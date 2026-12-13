@@ -10,8 +10,14 @@ public:
 
     void ensureFactoryPresets(const juce::File& presetsDir);
     juce::Array<juce::File> listPresets(const juce::File& presetsDir) const;
-    bool savePreset(const juce::File& presetFile) const;
-    bool loadPreset(const juce::File& presetFile);
+    bool savePreset(const juce::File& presetFile,
+                    const juce::StringArray* activePadOrder = nullptr,
+                    const juce::String& lainnyaAlat = {}) const;
+    bool loadPreset(const juce::File& presetFile,
+                    juce::StringArray* outPadOrder = nullptr,
+                    bool* outHasPadOrder = nullptr,
+                    juce::String* outLainnyaAlat = nullptr,
+                    bool* outHasLainnyaAlat = nullptr);
 
 private:
     void writeFactoryPresetIfMissing(const juce::File& presetsDir,

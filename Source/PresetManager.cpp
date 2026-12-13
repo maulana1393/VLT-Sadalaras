@@ -76,21 +76,35 @@ juce::Array<juce::File> PresetManager::listPresets(const juce::File& presetsDir)
     return files;
 }
 
-bool PresetManager::savePreset(const juce::File& presetFile) const
+bool PresetManager::savePreset(const juce::File& presetFile,
+                               const juce::StringArray* activePadOrder,
+                               const juce::String& lainnyaAlat) const
 {
     if (presetFile == juce::File())
         return false;
 
     presetFile.getParentDirectory().createDirectory();
     auto state = apvts.copyState();
+    if (activePadOrder != nullptr && !activePadOrder->isEmpty())
+        state.setProperty("activeInstrumentPadOrder", activePadOrder->joinIntoString("|"), nullptr);
+    if (lainnyaAlat.trim().isNotEmpty())
+        state.setProperty("lainnyaAlat", lainnyaAlat.trim(), nullptr);
+
     if (auto xml = state.createXml())
         return xml->writeTo(presetFile);
 
     return false;
 }
 
-bool PresetManager::loadPreset(const juce::File& presetFile)
+bool PresetManager::loadPreset(const juce::File& presetFile,
+                               juce::StringArray* outPadOrder,
+                               bool* outHasPadOrder,
+                               juce::String* outLainnyaAlat,
+                               bool* outHasLainnyaAlat)
 {
+    if (outHasPadOrder != nullptr)    *outHasPadOrder = false;
+    if (outHasLainnyaAlat != nullptr) *outHasLainnyaAlat = false;
+
     if (!presetFile.existsAsFile())
         return false;
 
@@ -98,6 +112,23 @@ bool PresetManager::loadPreset(const juce::File& presetFile)
     if (xml == nullptr || !xml->hasTagName(apvts.state.getType()))
         return false;
 
-    apvts.replaceState(juce::ValueTree::fromXml(*xml));
+    auto tree = juce::ValueTree::fromXml(*xml);
+    if (tree.hasProperty("activeInstrumentPadOrder") && outPadOrder != nullptr)
+    {
+        outPadOrder->clear();
+        const juce::String saved = tree.getProperty("activeInstrumentPadOrder").toString();
+        if (saved.isNotEmpty())
+            outPadOrder->addTokens(saved, "|", "");
+        if (outHasPadOrder != nullptr)
+            *outHasPadOrder = true;
+    }
+    if (tree.hasProperty("lainnyaAlat") && outLainnyaAlat != nullptr)
+    {
+        *outLainnyaAlat = tree.getProperty("lainnyaAlat").toString().trim();
+        if (outHasLainnyaAlat != nullptr)
+            *outHasLainnyaAlat = true;
+    }
+
+    apvts.replaceState(tree);
     return true;
 }
