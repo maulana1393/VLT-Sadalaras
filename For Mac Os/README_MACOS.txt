@@ -1,49 +1,51 @@
 ========================================================
-  VLT SADALARAS - PANDUAN INSTALASI (FOR MAC OS)
+  VLT SADALARAS v1.4.0 - PANDUAN INSTALASI (MACOS)
 ========================================================
 
-Diuji & di-build native untuk:
-- macOS Sequoia 15.6.1+ (mendukung macOS 11 hingga 15+)
-- Apple Silicon (M1 / M1 Pro / M2 / M3 / M4) & Intel (Universal Binary)
-- Layar Liquid Retina XDR (HiDPI)
+Diuji dan dibangun native sebagai Universal Binary untuk:
+- macOS 11 hingga macOS 15+ (Sequoia / Sonoma / Ventura)
+- Apple Silicon (M1 / M2 / M3 / M4) dan Intel
 
-Cara Install Cepat di macOS Sequoia 15.6.1 (Apple M1 Pro):
-1. Klik 2x file "VLT-Sadalaras-macOS-Universal.dmg".
-2. Di dalam jendela DMG:
-   - Cara 1 (Paling Lengkap - Standalone + VST3 + AU + Library):
-     Jalankan "Install_Plugins_macOS.command".
-     (Jika Sequoia menampilkan peringatan keamanan pada file .command:
-     buka Pengaturan Sistem -> Privasi & Keamanan -> klik "Tetap Buka" / "Open Anyway",
-     atau buka Terminal lalu ketik: bash "/Volumes/VLT Sadalaras/Install_Plugins_macOS.command")
-   - Cara 2 (Standalone saja):
-     Drag "VLT Sadalaras.app" ke folder "Applications".
-     Jika muncul peringatan Sequoia saat pertama dibuka, buka:
-     Pengaturan Sistem -> Privasi & Keamanan -> klik "Tetap Buka" (cukup 1 kali).
+Cara Memasang di macOS:
+1. Klik 2x berkas "VLT-Sadalaras-macOS-Universal.dmg".
+2. Di dalam jendela DMG, pilih salah satu cara:
+   - Cara 1 (Direkomendasikan: Standalone + VST3 + AU + Pustaka Lengkap):
+     Buka Terminal, lalu jalankan:
+       bash "/Volumes/VLT Sadalaras/Install_Plugins_macOS.command"
+   - Cara 2 (Aplikasi Mandiri saja):
+     Seret "VLT Sadalaras.app" ke folder "Applications".
+3. Jika macOS menampilkan peringatan "tidak dapat diverifikasi" (cukup 1 kali):
+   Buka Terminal lalu jalankan:
+     xattr -cr "/Applications/VLT Sadalaras.app"
+     open "/Applications/VLT Sadalaras.app"
+   Atau buka Pengaturan Sistem -> Privasi & Keamanan -> klik "Tetap Buka".
 
-Lokasi terpasang:
-- Standalone : /Applications/VLT Sadalaras.app
-- VST3       : ~/Library/Audio/Plug-Ins/VST3/VLT Sadalaras.vst3
-- AU         : ~/Library/Audio/Plug-Ins/Components/VLT Sadalaras.component
-- Library    : ~/Documents/VLT Sadalaras/ (Samples, Assets, Presets, Sessions)
+Lokasi Terpasang:
+- Aplikasi Mandiri : /Applications/VLT Sadalaras.app
+- Plugin VST3      : ~/Library/Audio/Plug-Ins/VST3/VLT Sadalaras.vst3
+- Plugin AU        : ~/Library/Audio/Plug-Ins/Components/VLT Sadalaras.component
+- Pustaka & Sesi   : ~/Documents/VLT Sadalaras/ (Samples, Assets, Presets, Sessions, Recordings)
 
-Sesi Excel (CRUD):
-- Sesi disimpan otomatis ke ~/Documents/VLT Sadalaras/Sessions (SESI_TERAKHIR.csv) dan dimuat lagi saat aplikasi dibuka.
-- "Simpan Sbg..." bisa menyimpan .csv atau .xlsx. "Hapus" meminta konfirmasi dan bisa di-"Urungkan".
-- Teknik yang sama pada beberapa baris menjadi variasi pada satu pad.
-
-Langkah Terminal (disarankan):
-  bash "/Volumes/VLT Sadalaras/Install_Plugins_macOS.command"
-Jika aplikasi tetap ditolak macOS:
-  xattr -cr "/Applications/VLT Sadalaras.app"
-  open "/Applications/VLT Sadalaras.app"
-Panduan lengkap: PANDUAN.md di repositori.
-
-Alat musik baru: tulis nama alatnya di kolom INSTRUMEN; masuk ke tombol "Lainnya". "+ Rekaman" menambah banyak .wav sekaligus.
-
-Versi 1.3.0 - kelola alat dan pad langsung di jendela utama:
-- Seret file .wav ke sebuah pad = tambah variasi. Seret ke area kosong = pad baru.
-- Klik kanan pad: tambah rekaman, ubah nama, hapus pad.
-- Tombol "Rekaman...": tambah alat musik baru (muncul di tombol "Lainnya"), ubah nama/hapus alat, buka folder.
-- Ctrl+Z (Windows) / Cmd+Z (Mac): urungkan perubahan pad. Rekaman... > Ganti foto instrumen, Bantuan dan pintasan.
-- Alat baru bisa dibuat bernada (pad 1 2 3 5 6 untuk Slendro, 1-7 untuk Pelog) atau pad bebas.
-- Paket alat (.vltalat): Rekaman... > Ekspor alat ini sebagai paket / Impor paket alat. Ctrl/Cmd+F: cari pad. Pad terisi menampilkan gelombang mini.
+Pembaruan Utama Versi 1.4.0:
+1. Sambutan Awal, Tur Interaktif 8 Langkah (tombol "Panduan"), Tooltip 100% aktif,
+   serta pop-up informasi fungsi pada setiap tombol yang diklik.
+2. Pemutar Demo Terpadu (tombol panah "v" di sebelah DEMO):
+   - Memutar rekaman audio dari baris DEMO Sesi Excel, folder Recordings (termasuk hasil REKAM .WAV),
+     pad instrumen aktif, Pratinjau Semua Pad Terisi, atau Pola Demo MIDI (Tempo 70-150 BPM & Loop).
+   - Rekaman demo terpilih dapat langsung disimpan/diekspor kembali.
+3. Tambah Pad & Variasi Seketika (Tanpa Tutup-Buka):
+   - Tombol "+ Pad" atau seret berkas .wav, .aif, .aiff, .flac ke pad / area kosong.
+   - Klik kanan tombol variasi (V1, V2, ...) untuk putar, ganti berkas, ekspor, atau hapus variasi.
+   - Pad menyala secara langsung saat Demo atau MIDI berbunyi.
+4. Sesi Excel & Pratinjau Audio Langsung:
+   - Tombol "Putar / Henti" pada baris terpilih untuk mengecek rekaman tanpa menutup Sesi Excel.
+   - Tombol "Rapikan Bahasa" menstandarkan ejaan & istilah audio/karawitan tanpa merusak data arsip,
+     dilengkapi tombol "Urungkan".
+5. Ekspor Arsip Rekaman (.vltalat):
+   - Menu "Rekaman..." > "Ekspor Arsip Rekaman Instrumen Ini (.vltalat)" untuk berbagi alat dan rekaman
+     lintas macOS dan Windows.
+6. Pintasan Papan Ketik macOS:
+   - Cmd+F: cari pad berdasarkan nama.
+   - Cmd+Z: urungkan perubahan pad, variasi, atau alat terakhir (hingga 30 langkah).
+   - Shift + seret pad (atau Shift + panah kiri/kanan): susun urutan pad.
+   - Esc: tutup panduan interaktif.

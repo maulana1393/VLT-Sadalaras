@@ -9,6 +9,7 @@
 #include "TutorialOverlay.h"
 #include "VariationPanel.h"
 #include <array>
+#include <cstdint>
 
 class SadalarasLookAndFeel final : public juce::LookAndFeel_V4
 {
@@ -124,7 +125,7 @@ private:
     juce::ComboBox alatBox;   // pilihan alat tambahan, hanya tampil di instrumen "Lainnya"
     int presetKey = -1;
     bool suppressActionPopups = true;
-    uint64_t lastKeyboardNoteMask = 0;
+    juce::uint64 lastKeyboardNoteMask = 0;
     ToastBubble toast;
     TutorialOverlay tutorialOverlay;
     std::unique_ptr<juce::ParameterAttachment> larasAttachment;

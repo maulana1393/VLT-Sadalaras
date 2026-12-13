@@ -1,5 +1,5 @@
 #define MyAppName "VLT Sadalaras"
-#define MyAppVersion "1.3.0"
+#define MyAppVersion "1.4.0"
 #define MyAppPublisher "VLT"
 #define MyAppExeName "VLT Sadalaras.exe"
 
@@ -34,6 +34,7 @@ Source: "..\..\Samples\*"; DestDir: "{app}\Samples"; Flags: ignoreversion recurs
 Source: "..\..\Assets\*"; DestDir: "{app}\Assets"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\..\Presets\*"; DestDir: "{app}\Presets"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\..\README.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\PANDUAN.md"; DestDir: "{app}"; Flags: ignoreversion
 ; Pustaka untuk plugin VST3 di DAW dan folder sesi yang bisa ditulis pengguna.
 Source: "..\..\Samples\*"; DestDir: "{commonappdata}\VLT Sadalaras\Samples"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\..\Assets\*"; DestDir: "{commonappdata}\VLT Sadalaras\Assets"; Flags: ignoreversion recursesubdirs createallsubdirs

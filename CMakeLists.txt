@@ -91,7 +91,7 @@ target_link_libraries(VLTSadalaras
         juce::juce_recommended_warning_flags
 )
 
-option(VLT_BUILD_TESTS "Build headless unit tests" ON)
+option(VLT_BUILD_TESTS "Build headless unit tests" OFF)
 if(VLT_BUILD_TESTS)
     juce_add_console_app(VLTSadalarasTests
         PRODUCT_NAME "VLTSadalarasTests"

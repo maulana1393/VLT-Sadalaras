@@ -2,6 +2,7 @@
 #include "PluginEditor.h"
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <map>
 
 VLTSadalarasAudioProcessor::VLTSadalarasAudioProcessor()
@@ -509,7 +510,7 @@ juce::String VLTSadalarasAudioProcessor::removeVariationFromSlot(int slotIndex, 
     }
     else
     {
-        samplingSession.rows.erase(samplingSession.rows.begin() + static_cast<ptrdiff_t>(targetIdx));
+        samplingSession.rows.erase(samplingSession.rows.begin() + static_cast<std::ptrdiff_t>(targetIdx));
     }
 
     commitPadEdit(std::move(snap));

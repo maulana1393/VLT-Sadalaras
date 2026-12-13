@@ -1,5 +1,7 @@
 #include "LarasKeyboard.h"
 #include "SadalarasPalette.h"
+#include <cmath>
+#include <cstdint>
 
 namespace
 {
@@ -90,16 +92,16 @@ void LarasKeyboardComponent::setBank(std::shared_ptr<LoadedInstrumentBank> bank)
     repaint();
 }
 
-uint64_t LarasKeyboardComponent::computeActiveNoteMask() const noexcept
+juce::uint64 LarasKeyboardComponent::computeActiveNoteMask() const noexcept
 {
     if (currentBank == nullptr)
         return 0;
-    uint64_t mask = 0;
+    juce::uint64 mask = 0;
     const size_t limit = juce::jmin<size_t>(currentBank->slots.size(), 64);
     for (size_t i = 0; i < limit; ++i)
     {
         if (keyboardState.isNoteOn(1, currentBank->slots[i].midiNote))
-            mask |= (uint64_t(1) << i);
+            mask |= (juce::uint64(1) << i);
     }
     return mask;
 }

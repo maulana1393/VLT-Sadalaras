@@ -31,6 +31,9 @@ cp -R "$ROOT_DIR/Assets" "$STAGE_DIR/"
 cp -R "$ROOT_DIR/Presets" "$STAGE_DIR/"
 cp -R "$ROOT_DIR/Sessions" "$STAGE_DIR/"
 cp "$ROOT_DIR/README.md" "$STAGE_DIR/"
+if [ -f "$ROOT_DIR/PANDUAN.md" ]; then
+    cp "$ROOT_DIR/PANDUAN.md" "$STAGE_DIR/"
+fi
 
 cp "$ROOT_DIR/installer/macos/Install_Plugins_macOS.command" "$STAGE_DIR/"
 chmod +x "$STAGE_DIR/Install_Plugins_macOS.command"

@@ -2,6 +2,7 @@
 #include "PluginProcessor.h"
 #include "SampleBank.h"
 #include <algorithm>
+#include <cstddef>
 
 SessionEditorContent::SessionEditorContent(SamplingSession& sessionRef,
                                            const juce::File& libraryRootDir)
@@ -654,7 +655,7 @@ void SessionEditorContent::duplicateSelectedRow()
     const size_t realIdx = filteredIndices[static_cast<size_t>(sel)];
     SamplingSessionRow copy = session.rows[realIdx];
     copy.teknikArtikulasi = copy.teknikArtikulasi + " (Variasi)";
-    session.rows.insert(session.rows.begin() + static_cast<ptrdiff_t>(realIdx + 1), std::move(copy));
+    session.rows.insert(session.rows.begin() + static_cast<std::ptrdiff_t>(realIdx + 1), std::move(copy));
     rebuildFilterAndTable();
     table.selectRow(juce::jmin(getNumRows() - 1, sel + 1));
     notifyChanged(true);
@@ -699,7 +700,7 @@ void SessionEditorContent::deleteSelectedRow()
             {
                 if (*it >= rows.size())
                     continue;
-                rows.erase(rows.begin() + static_cast<ptrdiff_t>(*it));
+                rows.erase(rows.begin() + static_cast<std::ptrdiff_t>(*it));
                 ++removedCount;
             }
             safe->rebuildFilterAndTable();

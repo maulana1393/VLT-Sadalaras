@@ -1,6 +1,7 @@
 #include "PluginEditor.h"
 #include "SadalarasPalette.h"
 #include <cmath>
+#include <cstdlib>
 
 namespace
 {
@@ -672,7 +673,7 @@ void VLTSadalarasAudioProcessorEditor::timerCallback()
                                             audioProcessor.getAudioDemoPositionSec(),
                                             audioProcessor.getAudioDemoDurationSec());
 
-    const uint64_t noteMaskNow = larasKeyboard.computeActiveNoteMask();
+    const juce::uint64 noteMaskNow = larasKeyboard.computeActiveNoteMask();
     if (noteMaskNow != lastKeyboardNoteMask)
     {
         lastKeyboardNoteMask = noteMaskNow;

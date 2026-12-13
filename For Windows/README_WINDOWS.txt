@@ -1,40 +1,50 @@
 ========================================================
-  VLT SADALARAS - PANDUAN PENGGUNAAN (FOR WINDOWS)
+  VLT SADALARAS v1.4.0 - PANDUAN PENGGUNAAN (WINDOWS)
 ========================================================
 
-Isi folder ini:
-1. VLT Sadalaras.exe                -> Aplikasi Standalone (langsung klik 2x tanpa DAW)
-2. VLT Sadalaras.vst3\              -> Plugin VST3 untuk DAW (FL Studio, Ableton, Cubase, Reaper)
-3. Install_VST3.bat                 -> Klik kanan -> Run as Administrator untuk memasang VST3 ke sistem
+Isi paket siap kirim ini:
+1. VLT Sadalaras.exe                  -> Aplikasi Mandiri (langsung klik 2x tanpa DAW)
+2. VLT Sadalaras.vst3\                -> Plugin VST3 untuk DAW (FL Studio, Ableton, Cubase, Reaper)
+3. Install_VST3.bat                   -> Klik kanan -> Run as Administrator untuk memasang VST3
 4. VLT-Sadalaras-Windows-Portable.zip -> Paket ZIP siap kirim ke komputer Windows lain
-5. Samples\, Assets\, Presets\, Sessions\ -> Library rekaman .wav, foto instrumen, preset, & template Excel/CSV
+5. VLT-Sadalaras-Windows-Setup.exe    -> Pemasang otomatis Windows (jika tersedia)
+6. Samples\, Assets\, Presets\, Sessions\ -> Pustaka rekaman audio, foto instrumen, preset, dan templat Excel/CSV
+7. PANDUAN.md                         -> Panduan lengkap pemasangan dan penggunaan
 
-Cara Pakai Cepat:
-- Klik 2x "VLT Sadalaras.exe" untuk langsung memainkan instrumen.
-- Klik tombol "Sesi Excel" di bagian atas aplikasi untuk mengimpor & mengedit file Excel (.xlsx / .csv)
-  berformat: NO | INTRUMEN | LARAS | MOTIF/RAGAM | TEKNIK / ARTIKULASI | KETERANGAN | MIC | PLAYER.
+Cara Mulai Cepat:
+- Klik 2x "VLT Sadalaras.exe" untuk langsung membuka aplikasi.
+- Saat pertama dibuka, muncul Pop-up Sambutan Awal dan Tur Panduan Interaktif 8 Langkah.
+  Anda dapat membukanya kembali kapan saja lewat tombol "Panduan" di pojok kanan atas.
+- Arahkan kursor ke tombol, kenop, atau kolom mana pun untuk membaca tooltip fungsinya.
+  Setiap tombol yang diklik juga menampilkan pop-up informasi singkat sesuai fungsinya.
 
-Sesi Excel (CRUD):
-- Perubahan sesi disimpan otomatis ke Documents\VLT Sadalaras\Sessions (SESI_TERAKHIR.csv)
-  dan dimuat lagi saat aplikasi dibuka. Template bawaan tidak menimpa sesi Anda.
-- "Simpan Sbg..." bisa menyimpan .csv atau .xlsx (Excel).
-- "Hapus" meminta konfirmasi dan bisa dibatalkan dengan "Urungkan". Beberapa baris bisa dipilih sekaligus.
-- Kolom FILE AUDIO boleh berisi nama berkas saja atau jalur relatif; tanda "! tidak ditemukan" berarti berkasnya belum ketemu.
-- Teknik yang sama pada beberapa baris menjadi variasi (round robin) pada SATU pad, bukan pad baru.
-- Urutan pad bisa digeser di panel pad (lihat petunjuk di bawah papan pad).
+Pembaruan Utama Versi 1.4.0:
+1. Pemutar Demo Terpadu (Rekaman Audio & MIDI):
+   - Klik tombol panah (v) di sebelah tombol DEMO untuk memilih rekaman dari baris DEMO Sesi Excel,
+     folder Recordings (termasuk hasil REKAM .WAV terbaru), rekaman pad instrumen aktif,
+     Pratinjau Semua Pad Terisi, atau Pola Demo MIDI (dengan Tempo 70 sampai 150 BPM dan Loop).
+   - Rekaman demo terpilih dapat langsung diekspor kembali melalui menu Demo.
+2. Tambah Pad & Variasi Secara Seketika (Tanpa Tutup-Buka):
+   - Klik tombol "+ Pad" di panel Ruang Variasi, atau seret berkas .wav, .aif, .aiff, atau .flac
+     ke pad (menambah variasi) maupun ke area kosong (langsung membuat pad baru).
+   - Klik kanan tombol variasi (V1, V2, ...) untuk putar, ganti berkas, ekspor berkas, atau hapus variasi.
+   - Pad ikut menyala secara langsung saat Demo atau MIDI berbunyi.
+3. Sesi Excel (Untuk Tim Rekaman dan Pengarsipan):
+   - Mendukung impor dan ekspor .xlsx / .csv, serta "+ Rekaman" banyak berkas sekaligus.
+   - Tombol "Putar / Henti" langsung di jendela Sesi Excel untuk mendengarkan pratinjau audio baris terpilih.
+   - Tombol "Rapikan Bahasa" menstandarkan ejaan & istilah audio/karawitan tanpa merusak metadata arsip,
+     dan dapat dibatalkan kapan saja lewat tombol "Urungkan".
+   - Perubahan tersimpan otomatis ke Documents\VLT Sadalaras\Sessions\SESI_TERAKHIR.csv
+     dan langsung memperbarui pad serta daftar Demo seketika.
+4. Ekspor Arsip Rekaman:
+   - Menu "Rekaman..." > "Ekspor Arsip Rekaman Instrumen Ini (.vltalat)" untuk mengemas seluruh rekaman,
+     daftar pad, dan foto instrumen aktif agar mudah dibagikan ke Windows maupun macOS.
+5. Pintasan Papan Ketik:
+   - Ctrl+F: cari pad berdasarkan nama.
+   - Ctrl+Z: urungkan perubahan pad, variasi, atau alat terakhir (hingga 30 langkah).
+   - Shift + seret pad (atau Shift + panah kiri/kanan): susun urutan pad.
+   - Esc: tutup panduan interaktif.
 
-Pemasangan dan penggunaan lengkap: lihat PANDUAN.md di repositori
-(https://github.com/maulana1393/VLT-Sadalaras). Ringkas:
-- Pemasang: VLT-Sadalaras-Windows-Setup.exe. Jika muncul "Windows protected your PC": More info > Run anyway.
-- Tanpa memasang: ekstrak zip portabel, jalankan VLT Sadalaras.exe.
-
-- Pemasang menaruh rekaman, preset, dan templat di C:\ProgramData\VLT Sadalaras.
-- Alat musik baru: tulis nama alatnya di kolom INSTRUMEN; masuk ke tombol "Lainnya". "+ Rekaman" menambah banyak .wav sekaligus.
-
-Versi 1.3.0 - kelola alat dan pad langsung di jendela utama:
-- Seret file .wav ke sebuah pad = tambah variasi. Seret ke area kosong = pad baru.
-- Klik kanan pad: tambah rekaman, ubah nama, hapus pad.
-- Tombol "Rekaman...": tambah alat musik baru (muncul di tombol "Lainnya"), ubah nama/hapus alat, buka folder.
-- Ctrl+Z (Windows) / Cmd+Z (Mac): urungkan perubahan pad. Rekaman... > Ganti foto instrumen, Bantuan dan pintasan.
-- Alat baru bisa dibuat bernada (pad 1 2 3 5 6 untuk Slendro, 1-7 untuk Pelog) atau pad bebas.
-- Paket alat (.vltalat): Rekaman... > Ekspor alat ini sebagai paket / Impor paket alat. Ctrl/Cmd+F: cari pad. Pad terisi menampilkan gelombang mini.
+Catatan Keamanan Windows:
+- Jika muncul "Windows protected your PC" saat menjalankan pemasang atau aplikasi,
+  klik "More info" lalu klik "Run anyway" (aplikasi internal belum bertanda tangan digital).

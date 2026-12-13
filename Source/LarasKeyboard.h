@@ -3,6 +3,7 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "SampleBank.h"
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <vector>
@@ -24,7 +25,7 @@ public:
     int getSelectedSlotIndex() const noexcept { return selectedSlotIndex; }
     void setReorderMode(bool enabled);
     bool isReorderMode() const noexcept { return reorderMode; }
-    uint64_t computeActiveNoteMask() const noexcept;
+    juce::uint64 computeActiveNoteMask() const noexcept;
 
     void paint(juce::Graphics& g) override;
     void paintOverChildren(juce::Graphics& g) override;

@@ -1,5 +1,6 @@
 #include "InstrumentDisplay.h"
 #include "SadalarasPalette.h"
+#include <cmath>
 
 InstrumentDisplay::InstrumentDisplay()
 {

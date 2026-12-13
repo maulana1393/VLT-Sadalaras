@@ -52,7 +52,20 @@ jobs:
         run: cmake -B build -DCMAKE_BUILD_TYPE=Release
 
       - name: Build
+        if: runner.os == 'Windows'
         run: cmake --build build --config Release --parallel
+
+      - name: Build
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -o pipefail
+          if ! cmake --build build --config Release --parallel 2>&1 | tee build.log; then
+            grep -E "error:|fatal error:|undefined reference|Undefined symbols|ld: symbol" build.log | head -n 40 | while IFS= read -r line; do
+              echo "::error::${line}"
+            done
+            exit 1
+          fi
 
       - name: Package macOS Universal DMG
         if: runner.os == 'macOS'
