@@ -48,7 +48,21 @@ juce::String SampleBankLoader::stripVariationSuffix(const juce::String& stem)
     return result;
 }
 
-std::shared_ptr<SampleVariation> SampleBankLoader::loadWavFile(const juce::File& file)
+bool SampleBankLoader::isSupportedAudioFile(const juce::File& file)
+{
+    return file.existsAsFile()
+        && (file.hasFileExtension("wav")
+            || file.hasFileExtension("aif")
+            || file.hasFileExtension("aiff")
+            || file.hasFileExtension("flac"));
+}
+
+juce::String SampleBankLoader::getAudioWildcard()
+{
+    return "*.wav;*.aif;*.aiff;*.flac";
+}
+
+std::shared_ptr<SampleVariation> SampleBankLoader::loadWavFile(const juce::File& file, int sessionRowIndex)
 {
     std::unique_ptr<juce::AudioFormatReader> reader(formatManager.createReaderFor(file));
     if (reader == nullptr || reader->lengthInSamples <= 0)
@@ -56,6 +70,8 @@ std::shared_ptr<SampleVariation> SampleBankLoader::loadWavFile(const juce::File&
 
     auto variation = std::make_shared<SampleVariation>();
     variation->fileName = file.getFileName();
+    variation->sourceFile = file;
+    variation->sessionRowIndex = sessionRowIndex;
     variation->sampleRate = reader->sampleRate > 0.0 ? reader->sampleRate : 44100.0;
     variation->velocityLayer = detectVelocityLayer(file.getFileNameWithoutExtension());
 
@@ -101,10 +117,11 @@ std::shared_ptr<LoadedInstrumentBank> SampleBankLoader::loadBank(const juce::Fil
                                        .getChildFile(larasDirName)
                                        .getChildFile(info.folderName);
 
-    auto hasAnyWavRecursive = [](const juce::File& dir)
+    const juce::String audioWildcard = getAudioWildcard();
+    auto hasAnyWavRecursive = [&audioWildcard](const juce::File& dir)
     {
         return dir.isDirectory()
-            && !dir.findChildFiles(juce::File::findFiles, true, "*.wav").isEmpty();
+            && !dir.findChildFiles(juce::File::findFiles, true, audioWildcard).isEmpty();
     };
 
     if (!hasAnyWavRecursive(samplesDir))
@@ -148,7 +165,7 @@ std::shared_ptr<LoadedInstrumentBank> SampleBankLoader::loadBank(const juce::Fil
                 continue;
 
             juce::Array<juce::File> noteWavs;
-            noteDir.findChildFiles(noteWavs, juce::File::findFiles, false, "*.wav");
+            noteDir.findChildFiles(noteWavs, juce::File::findFiles, false, audioWildcard);
             noteWavs.sort();
 
             for (const auto& file : noteWavs)
@@ -170,7 +187,7 @@ std::shared_ptr<LoadedInstrumentBank> SampleBankLoader::loadBank(const juce::Fil
         juce::Array<juce::File> topLevelWavs;
         if (samplesDir.isDirectory())
         {
-            samplesDir.findChildFiles(topLevelWavs, juce::File::findFiles, false, "*.wav");
+            samplesDir.findChildFiles(topLevelWavs, juce::File::findFiles, false, audioWildcard);
             topLevelWavs.sort();
         }
 
@@ -216,11 +233,12 @@ std::shared_ptr<LoadedInstrumentBank> SampleBankLoader::loadBank(const juce::Fil
             }
         }
 
-        // 3. Also load any WAVs linked via Sesi Excel matching melodic keyId or technique name
+        // 3. Also load any audio files linked via Sesi Excel matching melodic keyId or technique name
         if (session != nullptr)
         {
-            for (const auto& row : session->rows)
+            for (size_t rowIdx = 0; rowIdx < session->rows.size(); ++rowIdx)
             {
+                const auto& row = session->rows[rowIdx];
                 if (!rowMatchesInstrument(row))
                     continue;
 
@@ -264,7 +282,7 @@ std::shared_ptr<LoadedInstrumentBank> SampleBankLoader::loadBank(const juce::Fil
                 const juce::File wavFile = wavFor(row);
                 if (target != nullptr && wavFile.existsAsFile())
                 {
-                    if (auto var = loadWavFile(wavFile))
+                    if (auto var = loadWavFile(wavFile, static_cast<int>(rowIdx)))
                     {
                         target->variations.push_back(std::move(var));
                         bank->totalAudioFiles++;
@@ -278,7 +296,7 @@ std::shared_ptr<LoadedInstrumentBank> SampleBankLoader::loadBank(const juce::Fil
                 else if (target != nullptr && row.wavPath.trim().isNotEmpty())
                 {
                     bank->failedAudioFiles++;
-                    bank->lastErrorMessage = "File tidak ditemukan: " + row.wavPath.trim();
+                    bank->lastErrorMessage = "Berkas tidak ditemukan: " + row.wavPath.trim();
                 }
             }
         }
@@ -321,7 +339,7 @@ std::shared_ptr<LoadedInstrumentBank> SampleBankLoader::loadBank(const juce::Fil
                 auto& slot = getOrCreateSlot(key, label);
 
                 juce::Array<juce::File> subWavs;
-                subDir.findChildFiles(subWavs, juce::File::findFiles, false, "*.wav");
+                subDir.findChildFiles(subWavs, juce::File::findFiles, false, audioWildcard);
                 subWavs.sort();
 
                 for (const auto& file : subWavs)
@@ -339,9 +357,9 @@ std::shared_ptr<LoadedInstrumentBank> SampleBankLoader::loadBank(const juce::Fil
                 }
             }
 
-            // 2. Also load flat WAV files grouped by stem (e.g. dung_v1.wav, dung_v2.wav).
+            // 2. Also load flat audio files grouped by stem (e.g. dung_v1.wav, dung_v2.flac).
             juce::Array<juce::File> topWavs;
-            samplesDir.findChildFiles(topWavs, juce::File::findFiles, false, "*.wav");
+            samplesDir.findChildFiles(topWavs, juce::File::findFiles, false, audioWildcard);
             topWavs.sort();
 
             for (const auto& file : topWavs)
@@ -358,11 +376,12 @@ std::shared_ptr<LoadedInstrumentBank> SampleBankLoader::loadBank(const juce::Fil
         }
 
         // 3. Merge rows from Sesi Excel (automatically adds new pads for every Teknik/Artikulasi
-        //    and loads any linked .wav files into that pad's variation list!)
+        //    and loads any linked audio files into that pad's variation list!)
         if (session != nullptr)
         {
-            for (const auto& row : session->rows)
+            for (size_t rowIdx = 0; rowIdx < session->rows.size(); ++rowIdx)
             {
+                const auto& row = session->rows[rowIdx];
                 if (!rowMatchesInstrument(row))
                     continue;
 
@@ -380,7 +399,7 @@ std::shared_ptr<LoadedInstrumentBank> SampleBankLoader::loadBank(const juce::Fil
                     const juce::File wavFile = wavFor(row);
                     if (wavFile.existsAsFile())
                     {
-                        if (auto var = loadWavFile(wavFile))
+                        if (auto var = loadWavFile(wavFile, static_cast<int>(rowIdx)))
                         {
                             slot.variations.push_back(std::move(var));
                             bank->totalAudioFiles++;
@@ -394,7 +413,7 @@ std::shared_ptr<LoadedInstrumentBank> SampleBankLoader::loadBank(const juce::Fil
                     else
                     {
                         bank->failedAudioFiles++;
-                        bank->lastErrorMessage = "File tidak ditemukan: " + row.wavPath.trim();
+                        bank->lastErrorMessage = "Berkas tidak ditemukan: " + row.wavPath.trim();
                     }
                 }
             }
@@ -494,36 +513,52 @@ juce::File SampleBankLoader::resolveWavPath(const juce::String& rawPath,
         bases.push_back(docs.getChildFile("Recordings"));
         bases.push_back(juce::File::getSpecialLocation(juce::File::userDesktopDirectory));
 
+        auto hasAudioExt = [](const juce::String& p)
+        {
+            return p.endsWithIgnoreCase(".wav") || p.endsWithIgnoreCase(".aif")
+                || p.endsWithIgnoreCase(".aiff") || p.endsWithIgnoreCase(".flac");
+        };
+
         for (const auto& b : bases)
         {
             if (auto f = existing(b.getChildFile(path)); f != juce::File())
                 return f;
-            if (!path.endsWithIgnoreCase(".wav"))
-                if (auto f = existing(b.getChildFile(path + ".wav")); f != juce::File())
-                    return f;
+            if (!hasAudioExt(path))
+            {
+                for (const char* ext : { ".wav", ".aif", ".aiff", ".flac" })
+                    if (auto f = existing(b.getChildFile(path + ext)); f != juce::File())
+                        return f;
+            }
         }
     }
 
-    // Terakhir: cari berdasarkan nama berkas saja (mis. path Windows dibuka di Mac).
+    // Terakhir: cari berdasarkan nama berkas saja (mis. jalur Windows dibuka di macOS).
     if (!indexBuilt)
     {
         indexBuilt = true;
         const juce::File docs = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("VLT Sadalaras");
+        const juce::String wildcard = getAudioWildcard();
         for (const auto& dir : { libraryRoot.getChildFile("Samples"), libraryRoot.getChildFile("Recordings"),
                                  docs.getChildFile("Samples"), docs.getChildFile("Recordings") })
         {
             if (!dir.isDirectory())
                 continue;
-            for (const auto& f : dir.findChildFiles(juce::File::findFiles, true, "*.wav"))
+            for (const auto& f : dir.findChildFiles(juce::File::findFiles, true, wildcard))
                 nameIndex.emplace(f.getFileName().toLowerCase(), f);
         }
     }
 
-    juce::String name = path.fromLastOccurrenceOf("/", false, false).toLowerCase();
-    if (!name.endsWith(".wav"))
-        name << ".wav";
-    const auto it = nameIndex.find(name);
-    return it != nameIndex.end() ? it->second : juce::File();
+    const juce::String name = path.fromLastOccurrenceOf("/", false, false).toLowerCase();
+    if (const auto it = nameIndex.find(name); it != nameIndex.end())
+        return it->second;
+
+    if (!(name.endsWith(".wav") || name.endsWith(".aif") || name.endsWith(".aiff") || name.endsWith(".flac")))
+    {
+        for (const char* ext : { ".wav", ".aif", ".aiff", ".flac" })
+            if (const auto it = nameIndex.find(name + ext); it != nameIndex.end())
+                return it->second;
+    }
+    return {};
 }
 
 juce::File SampleBankLoader::findInstrumentImage(const juce::File& libraryRoot,

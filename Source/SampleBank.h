@@ -11,6 +11,8 @@
 struct SampleVariation
 {
     juce::String fileName;
+    juce::File sourceFile;
+    int sessionRowIndex = -1; // >= 0 jika dimuat dari baris Sesi Excel, -1 jika dari folder Samples
     juce::AudioBuffer<float> buffer;
     double sampleRate = 44100.0;
     VelocityLayer velocityLayer = VelocityLayer::Any;
@@ -51,6 +53,9 @@ public:
     static juce::File findInstrumentImage(const juce::File& libraryRoot,
                                           InstrumentId instrument);
 
+    static bool isSupportedAudioFile(const juce::File& file);
+    static juce::String getAudioWildcard();
+
     // Dipakai juga editor sesi untuk menandai berkas rekaman yang tidak ditemukan.
     static juce::File resolveWavPath(const juce::String& rawPath,
                                      const juce::File& libraryRoot,
@@ -59,7 +64,7 @@ public:
                                      bool& indexBuilt);
 
 private:
-    std::shared_ptr<SampleVariation> loadWavFile(const juce::File& file);
+    std::shared_ptr<SampleVariation> loadWavFile(const juce::File& file, int sessionRowIndex = -1);
     static juce::String stripVariationSuffix(const juce::String& stem);
     static VelocityLayer detectVelocityLayer(const juce::String& stem);
 

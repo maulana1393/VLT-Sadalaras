@@ -87,3 +87,35 @@ target_link_libraries(VLTSadalaras
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags
 )
+
+option(VLT_BUILD_TESTS "Build headless unit tests" ON)
+if(VLT_BUILD_TESTS)
+    juce_add_console_app(VLTSadalarasTests
+        PRODUCT_NAME "VLTSadalarasTests"
+    )
+    target_sources(VLTSadalarasTests
+        PRIVATE
+            Tests/SadalarasTests.cpp
+            Source/SampleBank.cpp
+            Source/SampleBank.h
+            Source/SessionTemplate.cpp
+            Source/SessionTemplate.h
+            Source/InstrumentModel.h
+            Source/MidiDemoPlayer.h
+    )
+    target_include_directories(VLTSadalarasTests PRIVATE Source)
+    target_compile_definitions(VLTSadalarasTests
+        PRIVATE
+            JUCE_WEB_BROWSER=0
+            JUCE_USE_CURL=0
+    )
+    target_link_libraries(VLTSadalarasTests
+        PRIVATE
+            juce::juce_audio_formats
+            juce::juce_audio_basics
+            juce::juce_core
+        PUBLIC
+            juce::juce_recommended_config_flags
+            juce::juce_recommended_warning_flags
+    )
+endif()
