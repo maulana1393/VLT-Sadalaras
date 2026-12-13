@@ -86,6 +86,72 @@ void LarasKeyboardComponent::setBank(std::shared_ptr<LoadedInstrumentBank> bank)
         }
     }
     selectedSlotIndex = (currentBank != nullptr && !currentBank->slots.empty()) ? 0 : -1;
+    scrollOffsetY = 0.0f;
+    repaint();
+}
+
+uint64_t LarasKeyboardComponent::computeActiveNoteMask() const noexcept
+{
+    if (currentBank == nullptr)
+        return 0;
+    uint64_t mask = 0;
+    const size_t limit = juce::jmin<size_t>(currentBank->slots.size(), 64);
+    for (size_t i = 0; i < limit; ++i)
+    {
+        if (keyboardState.isNoteOn(1, currentBank->slots[i].midiNote))
+            mask |= (uint64_t(1) << i);
+    }
+    return mask;
+}
+
+void LarasKeyboardComponent::computeGrid(int& numColsOut, int& totalRowsOut,
+                                         float& cellWOut, float& cellHOut,
+                                         float& maxScrollOut) const
+{
+    const auto area = padArea();
+    const int count = (currentBank != nullptr) ? static_cast<int>(currentBank->slots.size()) : 0;
+    const bool usesLaras = (currentBank != nullptr) && InstrumentModel::getInfo(currentBank->instrument).usesLarasScale;
+
+    if (count <= 0)
+    {
+        numColsOut = 1;
+        totalRowsOut = 1;
+        cellWOut = static_cast<float>(area.getWidth());
+        cellHOut = static_cast<float>(area.getHeight());
+        maxScrollOut = 0.0f;
+        return;
+    }
+
+    int visibleRows = 1;
+    if (!usesLaras)
+    {
+        if (count <= 8)       { visibleRows = 1; numColsOut = count; }
+        else if (count <= 16) { visibleRows = 2; numColsOut = (count + 1) / 2; }
+        else if (count <= 24) { visibleRows = 3; numColsOut = (count + 2) / 3; }
+        else                  { visibleRows = 3; numColsOut = 8; }
+    }
+    else
+    {
+        visibleRows = (count > 24) ? 2 : 1;
+        numColsOut = (count + visibleRows - 1) / visibleRows;
+    }
+
+    totalRowsOut = (count + numColsOut - 1) / numColsOut;
+    const float usableW = static_cast<float>(area.getWidth() - (totalRowsOut > visibleRows ? 6 : 0));
+    cellWOut = usableW / static_cast<float>(juce::jmax(1, numColsOut));
+    cellHOut = static_cast<float>(area.getHeight()) / static_cast<float>(juce::jmax(1, visibleRows));
+    maxScrollOut = juce::jmax(0.0f, static_cast<float>(totalRowsOut) * cellHOut - static_cast<float>(area.getHeight()));
+}
+
+void LarasKeyboardComponent::mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails& wheel)
+{
+    int cols = 1, rows = 1;
+    float cellW = 1.0f, cellH = 1.0f, maxScroll = 0.0f;
+    computeGrid(cols, rows, cellW, cellH, maxScroll);
+    if (maxScroll <= 0.0f)
+        return;
+
+    scrollOffsetY = juce::jlimit(0.0f, maxScroll, scrollOffsetY - wheel.deltaY * 48.0f);
     repaint();
 }
 
@@ -131,15 +197,13 @@ int LarasKeyboardComponent::findSlotIndexAt(juce::Point<int> pos) const
         return -1;
 
     const int count = static_cast<int>(currentBank->slots.size());
-    const bool usesLaras = InstrumentModel::getInfo(currentBank->instrument).usesLarasScale;
-    const int numRows = ((!usesLaras && count > 8) || count > 24) ? 2 : 1;
-    const int numCols = (count + numRows - 1) / numRows;
+    int numCols = 1, totalRows = 1;
+    float cellW = 1.0f, cellH = 1.0f, maxScroll = 0.0f;
+    computeGrid(numCols, totalRows, cellW, cellH, maxScroll);
 
-    const float cellW = static_cast<float>(area.getWidth()) / static_cast<float>(numCols);
-    const float cellH = static_cast<float>(area.getHeight()) / static_cast<float>(numRows);
-
-    const int col = juce::jlimit(0, numCols - 1, static_cast<int>((pos.x - area.getX()) / cellW));
-    const int row = juce::jlimit(0, numRows - 1, static_cast<int>((pos.y - area.getY()) / cellH));
+    const float clampedScroll = juce::jlimit(0.0f, maxScroll, scrollOffsetY);
+    const int col = juce::jlimit(0, numCols - 1, static_cast<int>((static_cast<float>(pos.x - area.getX())) / cellW));
+    const int row = juce::jlimit(0, totalRows - 1, static_cast<int>((static_cast<float>(pos.y - area.getY()) + clampedScroll) / cellH));
     const int idx = row * numCols + col;
     return (idx >= 0 && idx < count) ? idx : -1;
 }
@@ -149,14 +213,12 @@ juce::Rectangle<float> LarasKeyboardComponent::padRect(int slotIndex) const
     if (currentBank == nullptr || slotIndex < 0 || slotIndex >= static_cast<int>(currentBank->slots.size()))
         return {};
     const auto area = padArea();
-    const int count = static_cast<int>(currentBank->slots.size());
-    const bool usesLaras = InstrumentModel::getInfo(currentBank->instrument).usesLarasScale;
-    const int numRows = ((!usesLaras && count > 8) || count > 24) ? 2 : 1;
-    const int numCols = (count + numRows - 1) / numRows;
-    const float cellW = static_cast<float>(area.getWidth()) / static_cast<float>(numCols);
-    const float cellH = static_cast<float>(area.getHeight()) / static_cast<float>(numRows);
+    int numCols = 1, totalRows = 1;
+    float cellW = 1.0f, cellH = 1.0f, maxScroll = 0.0f;
+    computeGrid(numCols, totalRows, cellW, cellH, maxScroll);
+    const float clampedScroll = juce::jlimit(0.0f, maxScroll, scrollOffsetY);
     return { static_cast<float>(area.getX()) + static_cast<float>(slotIndex % numCols) * cellW + 1.5f,
-             static_cast<float>(area.getY()) + static_cast<float>(slotIndex / numCols) * cellH + 1.5f,
+             static_cast<float>(area.getY()) + static_cast<float>(slotIndex / numCols) * cellH - clampedScroll + 1.5f,
              cellW - 3.0f, cellH - 3.0f };
 }
 
@@ -418,8 +480,8 @@ void LarasKeyboardComponent::paint(juce::Graphics& g)
         g.setColour(textMuted);
         g.setFont(juce::FontOptions(13.0f));
         g.drawFittedText(currentBank->instrument == InstrumentId::Lainnya
-                             ? "Belum ada alat tambahan.\nKlik Rekaman... lalu Tambah alat musik, atau seret file .wav ke sini."
-                             : "Belum ada pad.\nSeret file .wav ke sini untuk membuat pad pertama.",
+                             ? "Belum ada alat tambahan.\nKlik Rekaman... lalu Tambah Alat Musik, tombol + Pad, atau seret berkas audio ke sini."
+                             : "Belum ada pad.\nKlik + Pad atau seret berkas audio (.wav, .aif, .flac) ke sini untuk membuat pad pertama.",
                          getLocalBounds().reduced(24, 8), juce::Justification::centred, 3);
         return;
     }
@@ -432,142 +494,160 @@ void LarasKeyboardComponent::paint(juce::Graphics& g)
 
     if (canReorder())
     {
-        g.setColour(textMuted.withAlpha(0.8f));
+        g.setColour(textMuted.withAlpha(0.85f));
         g.setFont(juce::FontOptions(10.0f));
-        g.drawText("Geser urutan pad: Shift + seret pad, atau Shift + panah kiri/kanan",
+        g.drawText("Susun pad: tahan Shift lalu seret, atau Shift + panah kiri/kanan  |  Klik kanan pad untuk opsi",
                    getLocalBounds().removeFromBottom(15).reduced(6, 0),
-                   juce::Justification::centredLeft);
+                   juce::Justification::centredLeft, true);
     }
-    const int numRows = ((!usesLaras && count > 8) || count > 24) ? 2 : 1;
-    const int numCols = (count + numRows - 1) / numRows;
-    const float cellW = static_cast<float>(area.getWidth()) / static_cast<float>(numCols);
-    const float cellH = static_cast<float>(area.getHeight()) / static_cast<float>(numRows);
 
-    for (int i = 0; i < count; ++i)
+    int numCols = 1, totalRows = 1;
+    float cellW = 1.0f, cellH = 1.0f, maxScroll = 0.0f;
+    computeGrid(numCols, totalRows, cellW, cellH, maxScroll);
+    const float clampedScroll = juce::jlimit(0.0f, maxScroll, scrollOffsetY);
+
     {
-        const auto& slot = currentBank->slots[static_cast<size_t>(i)];
-        const bool isPressed = (i == pressedSlotIndex);
-        const bool hasSamples = !slot.variations.empty();
-        const bool techniquePad = !usesLaras || slot.octave == 0;
-        const juce::Colour keyAccent = !techniquePad ? octaveAccentColour(slot.octave) : octave2;
+        juce::Graphics::ScopedSaveState clipState(g);
+        g.reduceClipRegion(area);
 
-        const int row = i / numCols;
-        const int col = i % numCols;
-
-        juce::Rectangle<float> cell(
-            static_cast<float>(area.getX()) + static_cast<float>(col) * cellW + 1.5f,
-            static_cast<float>(area.getY()) + static_cast<float>(row) * cellH + 1.5f,
-            cellW - 3.0f,
-            cellH - 3.0f);
-
-        // 3D metallic gamelan bilah surface gradient
-        if (isPressed)
+        for (int i = 0; i < count; ++i)
         {
-            juce::ColourGradient pressGrad(keyAccent.brighter(0.18f), cell.getTopLeft(),
-                                           keyAccent.darker(0.18f), cell.getBottomLeft(), false);
-            g.setGradientFill(pressGrad);
-        }
-        else if (hasSamples)
-        {
-            juce::ColourGradient bilahGrad(knobBody.brighter(0.16f), cell.getTopLeft(),
-                                           knobBody.darker(0.24f), cell.getBottomLeft(), false);
-            g.setGradientFill(bilahGrad);
-        }
-        else
-        {
-            juce::ColourGradient emptyGrad(surfaceInner.brighter(0.05f), cell.getTopLeft(),
-                                           background, cell.getBottomLeft(), false);
-            g.setGradientFill(emptyGrad);
-        }
-        g.fillRoundedRectangle(cell, 5.0f);
+            const auto& slot = currentBank->slots[static_cast<size_t>(i)];
+            const bool isPressed = (i == pressedSlotIndex) || keyboardState.isNoteOn(1, slot.midiNote);
+            const bool hasSamples = !slot.variations.empty();
+            const bool techniquePad = !usesLaras || slot.octave == 0;
+            const juce::Colour keyAccent = !techniquePad ? octaveAccentColour(slot.octave) : octave2;
 
-        // Top bevel highlight + octave color bar
-        if (!isPressed)
-        {
-            g.setColour(hasSamples ? keyAccent : keyAccent.withAlpha(0.45f));
-            g.fillRoundedRectangle(cell.withHeight(4.0f), 2.0f);
-            g.setColour(textPrimary.withAlpha(hasSamples ? 0.12f : 0.04f));
-            g.drawHorizontalLine(static_cast<int>(cell.getY() + 5.0f), cell.getX() + 3.0f, cell.getRight() - 3.0f);
-        }
+            const int row = i / numCols;
+            const int col = i % numCols;
 
-        const bool isSelected = (i == selectedSlotIndex);
-        g.setColour(isSelected ? (hasKeyboardFocus(true) ? focusRing : keyAccent) : border);
-        g.drawRoundedRectangle(cell, 5.0f, isSelected ? 1.8f : 1.0f);
+            juce::Rectangle<float> cell(
+                static_cast<float>(area.getX()) + static_cast<float>(col) * cellW + 1.5f,
+                static_cast<float>(area.getY()) + static_cast<float>(row) * cellH - clampedScroll + 1.5f,
+                cellW - 3.0f,
+                cellH - 3.0f);
 
-        // Top-right QWERTY shortcut hint
-        if (i < 21)
-        {
-            g.setColour(isPressed ? textDark.withAlpha(0.75f) : textMuted.withAlpha(0.7f));
-            g.setFont(juce::FontOptions(8.5f));
-            g.drawText(juce::String::charToString(static_cast<juce::juce_wchar>(kQwertyKeys[i])),
-                       cell.reduced(3.0f, 4.0f).withHeight(12.0f).toNearestInt(),
-                       juce::Justification::centredRight);
-        }
+            if (cell.getBottom() < static_cast<float>(area.getY()) || cell.getY() > static_cast<float>(area.getBottom()))
+                continue;
 
-        if (hasSamples && static_cast<size_t>(i) < padPeaks.size() && !padPeaks[static_cast<size_t>(i)].empty()
-            && cell.getHeight() > 70.0f)
-        {
-            const auto& pk = padPeaks[static_cast<size_t>(i)];
-            const auto wave = cell.reduced(10.0f, 0.0f).withTop(cell.getCentreY() + 14.0f).withBottom(cell.getBottom() - 20.0f);
-            if (wave.getHeight() > 8.0f)
+            // 3D metallic gamelan bilah surface gradient
+            if (isPressed)
             {
-                g.setColour((isPressed ? textDark : keyAccent).withAlpha(isPressed ? 0.7f : 0.6f));
-                const float step = wave.getWidth() / static_cast<float>(pk.size());
-                for (size_t b = 0; b < pk.size(); ++b)
+                juce::ColourGradient pressGrad(keyAccent.brighter(0.18f), cell.getTopLeft(),
+                                               keyAccent.darker(0.18f), cell.getBottomLeft(), false);
+                g.setGradientFill(pressGrad);
+            }
+            else if (hasSamples)
+            {
+                juce::ColourGradient bilahGrad(knobBody.brighter(0.16f), cell.getTopLeft(),
+                                               knobBody.darker(0.24f), cell.getBottomLeft(), false);
+                g.setGradientFill(bilahGrad);
+            }
+            else
+            {
+                juce::ColourGradient emptyGrad(surfaceInner.brighter(0.05f), cell.getTopLeft(),
+                                               background, cell.getBottomLeft(), false);
+                g.setGradientFill(emptyGrad);
+            }
+            g.fillRoundedRectangle(cell, 5.0f);
+
+            // Top bevel highlight + octave color bar
+            if (!isPressed)
+            {
+                g.setColour(hasSamples ? keyAccent : keyAccent.withAlpha(0.45f));
+                g.fillRoundedRectangle(cell.withHeight(4.0f), 2.0f);
+                g.setColour(textPrimary.withAlpha(hasSamples ? 0.12f : 0.04f));
+                g.drawHorizontalLine(static_cast<int>(cell.getY() + 5.0f), cell.getX() + 3.0f, cell.getRight() - 3.0f);
+            }
+
+            const bool isSelected = (i == selectedSlotIndex);
+            const bool isDragTarget = (dragFromIndex >= 0 && i == dragHoverIndex);
+            g.setColour(isDragTarget ? okGreen : (isSelected ? (hasKeyboardFocus(true) ? focusRing : keyAccent) : border));
+            g.drawRoundedRectangle(cell, 5.0f, (isSelected || isDragTarget) ? 1.8f : 1.0f);
+
+            // Top-right QWERTY shortcut hint
+            if (i < 21)
+            {
+                g.setColour(isPressed ? textDark.withAlpha(0.75f) : textMuted.withAlpha(0.7f));
+                g.setFont(juce::FontOptions(8.5f));
+                g.drawText(juce::String::charToString(static_cast<juce::juce_wchar>(kQwertyKeys[i])),
+                           cell.reduced(3.0f, 4.0f).withHeight(12.0f).toNearestInt(),
+                           juce::Justification::centredRight);
+            }
+
+            if (hasSamples && static_cast<size_t>(i) < padPeaks.size() && !padPeaks[static_cast<size_t>(i)].empty()
+                && cell.getHeight() > 70.0f)
+            {
+                const auto& pk = padPeaks[static_cast<size_t>(i)];
+                const auto wave = cell.reduced(10.0f, 0.0f).withTop(cell.getCentreY() + 14.0f).withBottom(cell.getBottom() - 20.0f);
+                if (wave.getHeight() > 8.0f)
                 {
-                    const float h = juce::jmax(1.5f, pk[b] * wave.getHeight());
-                    g.fillRect(wave.getX() + static_cast<float>(b) * step + 0.5f, wave.getCentreY() - h * 0.5f,
-                               juce::jmax(1.0f, step - 1.0f), h);
+                    g.setColour((isPressed ? textDark : keyAccent).withAlpha(isPressed ? 0.7f : 0.6f));
+                    const float step = wave.getWidth() / static_cast<float>(pk.size());
+                    for (size_t b = 0; b < pk.size(); ++b)
+                    {
+                        const float h = juce::jmax(1.5f, pk[b] * wave.getHeight());
+                        g.fillRect(wave.getX() + static_cast<float>(b) * step + 0.5f, wave.getCentreY() - h * 0.5f,
+                                   juce::jmax(1.0f, step - 1.0f), h);
+                    }
                 }
             }
-        }
 
-        if (!hasSamples && !isPressed && cell.getHeight() > 44.0f)
-        {
-            g.setColour(textMuted.withAlpha(0.55f));
-            g.setFont(juce::FontOptions(9.0f));
-            g.drawText("seret .wav", cell.reduced(4.0f, 6.0f).removeFromBottom(12.0f).toNearestInt(), juce::Justification::centred);
-        }
+            if (!hasSamples && !isPressed && cell.getHeight() > 44.0f)
+            {
+                g.setColour(textMuted.withAlpha(0.6f));
+                g.setFont(juce::FontOptions(9.0f));
+                g.drawText("seret audio", cell.reduced(4.0f, 6.0f).removeFromBottom(12.0f).toNearestInt(), juce::Justification::centred);
+            }
 
-        if (!techniquePad)
-        {
-            // Octave tag (top-left)
-            g.setColour(isPressed ? textDark : keyAccent);
-            g.setFont(juce::FontOptions(9.0f, juce::Font::bold));
-            g.drawText("O" + juce::String(slot.octave),
-                       cell.reduced(3.0f, 4.0f).withHeight(12.0f).toNearestInt(),
-                       juce::Justification::centredLeft);
+            if (!techniquePad)
+            {
+                g.setColour(isPressed ? textDark : keyAccent);
+                g.setFont(juce::FontOptions(9.0f, juce::Font::bold));
+                g.drawText("O" + juce::String(slot.octave),
+                           cell.reduced(3.0f, 4.0f).withHeight(12.0f).toNearestInt(),
+                           juce::Justification::centredLeft);
 
-            // Center Laras number
-            auto centerArea = cell.reduced(2.0f, 16.0f);
-            g.setColour(isPressed ? textDark
-                                  : (hasSamples ? textPrimary : textMuted));
-            g.setFont(juce::FontOptions(15.5f, juce::Font::bold));
-            g.drawText(slot.label, centerArea.removeFromTop(centerArea.getHeight() * 0.62f).toNearestInt(),
-                       juce::Justification::centred);
+                auto centerArea = cell.reduced(2.0f, 16.0f);
+                g.setColour(isPressed ? textDark
+                                      : (hasSamples ? textPrimary : textMuted));
+                g.setFont(juce::FontOptions(15.5f, juce::Font::bold));
+                g.drawText(slot.label, centerArea.removeFromTop(centerArea.getHeight() * 0.62f).toNearestInt(),
+                           juce::Justification::centred);
 
-            // Traditional Javanese solfege name (Ji, Ro, Lu, Pat, Ma, Nem, Pi)
-            g.setColour(isPressed ? textDark.withAlpha(0.85f) : textMuted);
-            g.setFont(juce::FontOptions(9.5f));
-            g.drawText(larasDegreeToJavanese(slot.label), centerArea.toNearestInt(),
-                       juce::Justification::centred);
-        }
-        else
-        {
-            g.setColour(isPressed ? textDark
-                                  : (hasSamples ? textPrimary : textMuted));
-            g.setFont(juce::FontOptions(11.5f, juce::Font::bold));
-            g.drawFittedText(slot.label, cell.reduced(4.0f, 14.0f).toNearestInt(),
-                             juce::Justification::centred, 2);
-        }
+                g.setColour(isPressed ? textDark.withAlpha(0.85f) : textMuted);
+                g.setFont(juce::FontOptions(9.5f));
+                g.drawText(larasDegreeToJavanese(slot.label), centerArea.toNearestInt(),
+                           juce::Justification::centred);
+            }
+            else
+            {
+                g.setColour(isPressed ? textDark
+                                      : (hasSamples ? textPrimary : textMuted));
+                g.setFont(juce::FontOptions(11.5f, juce::Font::bold));
+                g.drawFittedText(slot.label, cell.reduced(4.0f, 12.0f).toNearestInt(),
+                                 juce::Justification::centred, 2);
+            }
 
-        if (hasSamples)
-        {
-            g.setColour(isPressed ? textDark : keyAccent);
-            g.setFont(juce::FontOptions(9.0f, juce::Font::bold));
-            g.drawText(juce::String(slot.variations.size()) + "v",
-                       cell.removeFromBottom(14.0f).toNearestInt(),
-                       juce::Justification::centred);
+            if (hasSamples)
+            {
+                g.setColour(isPressed ? textDark : keyAccent);
+                g.setFont(juce::FontOptions(9.0f, juce::Font::bold));
+                g.drawText(juce::String(slot.variations.size()) + "v",
+                           cell.removeFromBottom(14.0f).toNearestInt(),
+                           juce::Justification::centred);
+            }
         }
+    }
+
+    // Indikator gulir vertikal halus bila pad lebih dari 24
+    if (maxScroll > 0.0f)
+    {
+        const float trackH = static_cast<float>(area.getHeight()) - 6.0f;
+        const float ratio = static_cast<float>(area.getHeight()) / (static_cast<float>(area.getHeight()) + maxScroll);
+        const float thumbH = juce::jmax(18.0f, trackH * ratio);
+        const float thumbY = static_cast<float>(area.getY()) + 3.0f + (trackH - thumbH) * (clampedScroll / maxScroll);
+        g.setColour(accent.withAlpha(0.65f));
+        g.fillRoundedRectangle(static_cast<float>(area.getRight() - 4), thumbY, 3.0f, thumbH, 1.5f);
     }
 }

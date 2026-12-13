@@ -1,13 +1,35 @@
 #include "VariationPanel.h"
 #include "SadalarasPalette.h"
 
+namespace
+{
+    class VariationSlotButton final : public juce::TextButton
+    {
+    public:
+        explicit VariationSlotButton(const juce::String& name) : juce::TextButton(name) {}
+        std::function<void()> onRightClick;
+
+        void mouseDown(const juce::MouseEvent& e) override
+        {
+            if (e.mods.isPopupMenu() && onRightClick != nullptr)
+            {
+                onRightClick();
+                return;
+            }
+            juce::TextButton::mouseDown(e);
+        }
+    };
+}
+
 VariationPanel::VariationPanel()
 {
-    moveLeftButton.setTooltip("Geser pad terpilih 1 posisi ke kiri (sesuaikan posisi tangan)");
-    moveRightButton.setTooltip("Geser pad terpilih 1 posisi ke kanan (sesuaikan posisi tangan)");
-    reorderModeButton.setTooltip("Aktifkan untuk tarik & lepas (drag-and-drop) urutan pad secara bebas");
-    resetOrderButton.setTooltip("Kembalikan urutan pad instrumen ini ke bawaan");
+    addPadButton.setTooltip("Tambahkan pad baru langsung dari satu atau beberapa berkas audio (.wav, .aif, .flac)");
+    moveLeftButton.setTooltip("Geser pad terpilih 1 posisi ke kiri untuk menyesuaikan tata letak permainan");
+    moveRightButton.setTooltip("Geser pad terpilih 1 posisi ke kanan untuk menyesuaikan tata letak permainan");
+    reorderModeButton.setTooltip("Aktifkan mode susun untuk menyeret dan memindahkan urutan pad secara bebas");
+    resetOrderButton.setTooltip("Kembalikan urutan pad instrumen ini ke susunan bawaan");
 
+    addPadButton.onClick    = [this]() { if (onAddPadClicked != nullptr) onAddPadClicked(); };
     moveLeftButton.onClick  = [this]() { if (onMovePadLeft != nullptr) onMovePadLeft(); };
     moveRightButton.onClick = [this]() { if (onMovePadRight != nullptr) onMovePadRight(); };
 
@@ -20,6 +42,7 @@ VariationPanel::VariationPanel()
 
     resetOrderButton.onClick = [this]() { if (onResetPadOrder != nullptr) onResetPadOrder(); };
 
+    addAndMakeVisible(addPadButton);
     addChildComponent(moveLeftButton);
     addChildComponent(moveRightButton);
     addChildComponent(reorderModeButton);
@@ -45,8 +68,8 @@ void VariationPanel::setSlot(const SampleSlot* slot, bool usesLarasScale, int ac
     if (slot == nullptr)
     {
         currentMidiNote = -1;
-        headerText = "RUANG VARIASI BUNYI PER NADA";
-        subText = "Klik salah satu nada/pad di bawah untuk melihat variasi bunyinya";
+        headerText = "RUANG VARIASI BUNYI";
+        subText = "Klik salah satu nada atau pad di bawah untuk melihat variasi bunyinya";
         hasRealVariations = false;
         rebuildButtons();
         repaint();
@@ -54,7 +77,7 @@ void VariationPanel::setSlot(const SampleSlot* slot, bool usesLarasScale, int ac
     }
 
     currentMidiNote = slot->midiNote;
-    if (usesLarasScale)
+    if (usesLarasScale && slot->octave > 0)
         headerText = "RUANG VARIASI: OKTAF " + juce::String(slot->octave) + " - NADA " + slot->label;
     else
         headerText = "RUANG VARIASI: " + slot->label.toUpperCase();
@@ -62,14 +85,14 @@ void VariationPanel::setSlot(const SampleSlot* slot, bool usesLarasScale, int ac
     if (slot->variations.empty())
     {
         hasRealVariations = false;
-        subText = "Belum ada .wav di folder " + slot->keyId + "/";
+        subText = "Belum ada berkas audio untuk pad ini";
     }
     else
     {
         hasRealVariations = true;
-        subText = juce::String(slot->variations.size()) + " variasi (klik untuk tes)";
+        subText = juce::String(slot->variations.size()) + " variasi (klik: putar, klik kanan: kelola)";
         for (const auto& v : slot->variations)
-            variationNames.add(v != nullptr ? v->fileName : "variation.wav");
+            variationNames.add(v != nullptr ? v->fileName : "variasi.wav");
     }
 
     rebuildButtons();
@@ -100,8 +123,8 @@ void VariationPanel::rebuildButtons()
         const int count = juce::jmin(variationNames.size(), 10);
         for (int i = 0; i < count; ++i)
         {
-            auto btn = std::make_unique<juce::TextButton>("V" + juce::String(i + 1));
-            btn->setTooltip(variationNames[i]);
+            auto btn = std::make_unique<VariationSlotButton>("V" + juce::String(i + 1));
+            btn->setTooltip(variationNames[i] + " (klik kiri: putar, klik kanan: ganti, ekspor, atau hapus variasi)");
             btn->setClickingTogglesState(false);
             btn->setToggleState(i == activeVarIndex, juce::dontSendNotification);
             const int midi = currentMidiNote;
@@ -110,6 +133,11 @@ void VariationPanel::rebuildButtons()
                 setActiveVariationIndex(i);
                 if (onVariationClicked != nullptr && midi >= 0)
                     onVariationClicked(midi, i);
+            };
+            btn->onRightClick = [this, midi, i]()
+            {
+                if (onVariationContextMenu != nullptr && midi >= 0)
+                    onVariationContextMenu(midi, i);
             };
             addAndMakeVisible(btn.get());
             varButtons.push_back(std::move(btn));
@@ -139,12 +167,11 @@ void VariationPanel::paint(juce::Graphics& g)
     g.drawRoundedRectangle(bounds, 8.0f, 1.0f);
 
     auto top = getLocalBounds().reduced(12, 6).removeFromTop(18);
-    if (reorderControlsVisible)
-        top.removeFromRight(292);
+    top.removeFromRight(reorderControlsVisible ? 350 : 62);
 
     g.setColour(accent);
     g.setFont(juce::FontOptions(11.0f, juce::Font::bold));
-    g.drawText(headerText, top.removeFromLeft(230), juce::Justification::centredLeft, true);
+    g.drawText(headerText, top.removeFromLeft(220), juce::Justification::centredLeft, true);
 
     g.setColour(textMuted);
     g.setFont(juce::FontOptions(10.5f));
@@ -156,15 +183,17 @@ void VariationPanel::resized()
     auto full = getLocalBounds().reduced(12, 5);
     auto topBar = full.removeFromTop(20);
 
+    addPadButton.setBounds(topBar.removeFromRight(54));
     if (reorderControlsVisible)
     {
-        resetOrderButton.setBounds(topBar.removeFromRight(52));
         topBar.removeFromRight(4);
-        reorderModeButton.setBounds(topBar.removeFromRight(78));
+        resetOrderButton.setBounds(topBar.removeFromRight(50));
         topBar.removeFromRight(4);
-        moveRightButton.setBounds(topBar.removeFromRight(68));
+        reorderModeButton.setBounds(topBar.removeFromRight(76));
         topBar.removeFromRight(4);
-        moveLeftButton.setBounds(topBar.removeFromRight(68));
+        moveRightButton.setBounds(topBar.removeFromRight(66));
+        topBar.removeFromRight(4);
+        moveLeftButton.setBounds(topBar.removeFromRight(66));
     }
 
     if (varButtons.empty())

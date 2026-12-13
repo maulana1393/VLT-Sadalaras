@@ -26,6 +26,27 @@ void InstrumentDisplay::setSessionSummaryText(const juce::String& text)
     }
 }
 
+void InstrumentDisplay::setDemoPlaybackStatus(bool playing, const juce::String& demoTitle,
+                                              bool isAudioDemo, float progressNorm,
+                                              double posSec, double durSec)
+{
+    const bool changed = (demoPlaying != playing)
+                      || (demoIsAudio != isAudioDemo)
+                      || (demoTitleText != demoTitle)
+                      || (std::abs(demoProgress - progressNorm) > 0.004f)
+                      || (static_cast<int>(demoPosSec) != static_cast<int>(posSec));
+    if (changed)
+    {
+        demoPlaying = playing;
+        demoIsAudio = isAudioDemo;
+        demoTitleText = demoTitle;
+        demoProgress = juce::jlimit(0.0f, 1.0f, progressNorm);
+        demoPosSec = posSec;
+        demoDurSec = durSec;
+        repaint();
+    }
+}
+
 void InstrumentDisplay::resized()
 {
     auto content = getLocalBounds().reduced(12);
@@ -127,7 +148,7 @@ void InstrumentDisplay::paint(juce::Graphics& g)
     {
         g.setColour(accent);
         g.setFont(juce::FontOptions(13.0f, juce::Font::bold));
-        g.drawText("Memuat rekaman .wav...", content.toNearestInt(), juce::Justification::centred);
+        g.drawText("Memuat berkas rekaman audio...", content.toNearestInt(), juce::Justification::centred);
     }
     else if (customImage.isValid())
     {
@@ -135,21 +156,58 @@ void InstrumentDisplay::paint(juce::Graphics& g)
                           static_cast<int>(content.getX()) + 8,
                           static_cast<int>(content.getY()) + 8,
                           static_cast<int>(content.getWidth()) - 16,
-                          static_cast<int>(content.getHeight()) - 16,
+                          static_cast<int>(content.getHeight()) - (demoPlaying ? 36 : 16),
                           juce::RectanglePlacement::centred | juce::RectanglePlacement::onlyReduceInSize);
     }
     else
     {
         drawFallbackIllustration(g, content.reduced(16.0f, 20.0f));
 
-        // Explicit placeholder label (R-23)
         auto noteArea = content.reduced(8.0f, 4.0f).removeFromBottom(16.0f);
-        g.setColour(textMuted);
-        g.setFont(juce::FontOptions(10.0f));
-        g.drawText(instrument == InstrumentId::Lainnya
-                       ? juce::String("Belum ada foto alat. Pilih lewat Rekaman... > Tambah alat musik")
-                       : "PLACEHOLDER ILUSTRASI (taruh Assets/images/" + juce::String(info.folderName) + ".png)",
-                   noteArea.toNearestInt(), juce::Justification::centredRight, true);
+        if (!demoPlaying)
+        {
+            g.setColour(textMuted);
+            g.setFont(juce::FontOptions(10.0f));
+            g.drawText(instrument == InstrumentId::Lainnya
+                           ? juce::String("Ilustrasi bawaan (unggah foto lewat Rekaman... > Ganti Foto Instrumen)")
+                           : "Ilustrasi bawaan (ganti foto lewat Rekaman... > Ganti Foto Instrumen)",
+                       noteArea.toNearestInt(), juce::Justification::centredRight, true);
+        }
+    }
+
+    if (demoPlaying)
+    {
+        auto formatTime = [](double sec)
+        {
+            const int total = juce::jmax(0, static_cast<int>(sec));
+            const int mins = total / 60;
+            const int secs = total % 60;
+            return juce::String(mins).paddedLeft('0', 2) + ":" + juce::String(secs).paddedLeft('0', 2);
+        };
+
+        auto demoStrip = content.reduced(6.0f, 4.0f).removeFromBottom(24.0f);
+        g.setColour(background.withAlpha(0.90f));
+        g.fillRoundedRectangle(demoStrip, 4.0f);
+        g.setColour(accent.withAlpha(0.75f));
+        g.drawRoundedRectangle(demoStrip, 4.0f, 1.0f);
+
+        auto textRow = demoStrip.reduced(6.0f, 2.0f).removeFromTop(14.0f);
+        g.setColour(accent);
+        g.setFont(juce::FontOptions(10.0f, juce::Font::bold));
+        const juce::String suffix = (demoIsAudio && demoDurSec > 0.05)
+                                        ? (" (" + formatTime(demoPosSec) + " / " + formatTime(demoDurSec) + ")")
+                                        : juce::String();
+        g.drawText("Memutar Demo: " + demoTitleText + suffix,
+                   textRow.toNearestInt(), juce::Justification::centredLeft, true);
+
+        if (demoIsAudio)
+        {
+            auto bar = demoStrip.reduced(6.0f, 2.0f).removeFromBottom(3.0f);
+            g.setColour(trackOff);
+            g.fillRoundedRectangle(bar, 1.5f);
+            g.setColour(accent);
+            g.fillRoundedRectangle(bar.withWidth(bar.getWidth() * demoProgress), 1.5f);
+        }
     }
 
     // Footer text: loading / error / loaded / empty state (R-27)
@@ -159,25 +217,25 @@ void InstrumentDisplay::paint(juce::Graphics& g)
     if (loading)
     {
         g.setColour(accent);
-        g.drawText("Status: memuat bank sample...", countRow.toNearestInt(), juce::Justification::centredLeft);
+        g.drawText("Status: memuat bank rekaman...", countRow.toNearestInt(), juce::Justification::centredLeft);
     }
     else if (failedCount > 0)
     {
         g.setColour(error);
-        const juce::String errText = juce::String(failedCount) + " file gagal dibaca ("
+        const juce::String errText = juce::String(failedCount) + " berkas gagal dibaca ("
                                    + errorMessage + ")";
         g.drawText(errText, countRow.toNearestInt(), juce::Justification::centredLeft, true);
     }
     else if (fileCount > 0)
     {
         g.setColour(textPrimary);
-        g.drawText(juce::String(fileCount) + " file .wav termuat (" + juce::String(slotCount) + " slot)",
+        g.drawText(juce::String(fileCount) + " berkas audio termuat (" + juce::String(slotCount) + " pad)",
                    countRow.toNearestInt(), juce::Justification::centredLeft);
     }
     else
     {
         g.setColour(textMuted);
-        g.drawText("Kosong: belum ada .wav di folder " + juce::String(info.folderName),
+        g.drawText("Kosong: belum ada berkas audio pada instrumen " + juce::String(info.displayName),
                    countRow.toNearestInt(), juce::Justification::centredLeft);
     }
 
@@ -375,6 +433,26 @@ void InstrumentDisplay::drawFallbackIllustration(juce::Graphics& g, juce::Rectan
                 const float bh = juce::jmin(h * 0.68f, 84.0f) * heights[i];
                 g.fillRoundedRectangle(startX + static_cast<float>(i) * (barW + gap),
                                        cy - bh * 0.5f, barW, bh, 3.5f);
+            }
+            break;
+        }
+
+        case InstrumentId::Lainnya:
+        {
+            const float r = juce::jmin(w, h) * 0.34f;
+            g.setColour(woodDark);
+            g.fillEllipse(cx - r, cy - r, r * 2.0f, r * 2.0f);
+            g.setColour(bronzeLight);
+            g.drawEllipse(cx - r, cy - r, r * 2.0f, r * 2.0f, 2.0f);
+            g.drawEllipse(cx - r * 0.72f, cy - r * 0.72f, r * 1.44f, r * 1.44f, 1.2f);
+            g.setColour(accent);
+            static constexpr float barsH[5] = { 0.42f, 0.76f, 1.0f, 0.72f, 0.46f };
+            const float bw = 5.0f, gap = 5.0f;
+            const float sx = cx - (5.0f * bw + 4.0f * gap) * 0.5f;
+            for (int i = 0; i < 5; ++i)
+            {
+                const float bh = r * 0.9f * barsH[i];
+                g.fillRoundedRectangle(sx + static_cast<float>(i) * (bw + gap), cy - bh * 0.5f, bw, bh, 2.5f);
             }
             break;
         }

@@ -6,12 +6,15 @@
 #include <memory>
 #include <vector>
 
-class VariationPanel final : public juce::Component
+class VariationPanel final : public juce::Component,
+                             public juce::SettableTooltipClient
 {
 public:
     VariationPanel();
 
     std::function<void(int midiNote, int variationIndex)> onVariationClicked;
+    std::function<void(int midiNote, int variationIndex)> onVariationContextMenu;
+    std::function<void()> onAddPadClicked;
     std::function<void()> onMovePadLeft;
     std::function<void()> onMovePadRight;
     std::function<void(bool enabled)> onReorderModeToggled;
@@ -35,6 +38,7 @@ private:
     int activeVarIndex = -1;
     bool hasRealVariations = false;
 
+    juce::TextButton addPadButton      { "+ Pad" };
     juce::TextButton moveLeftButton    { "< Geser" };
     juce::TextButton moveRightButton   { "Geser >" };
     juce::TextButton reorderModeButton { "Susun Pad" };

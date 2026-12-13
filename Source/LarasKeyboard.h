@@ -8,7 +8,8 @@
 #include <vector>
 
 class LarasKeyboardComponent final : public juce::Component,
-                                       public juce::FileDragAndDropTarget
+                                       public juce::FileDragAndDropTarget,
+                                       public juce::SettableTooltipClient
 {
 public:
     explicit LarasKeyboardComponent(juce::MidiKeyboardState& state);
@@ -23,9 +24,11 @@ public:
     int getSelectedSlotIndex() const noexcept { return selectedSlotIndex; }
     void setReorderMode(bool enabled);
     bool isReorderMode() const noexcept { return reorderMode; }
+    uint64_t computeActiveNoteMask() const noexcept;
 
     void paint(juce::Graphics& g) override;
     void paintOverChildren(juce::Graphics& g) override;
+    void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override;
 
     bool isInterestedInFileDrag(const juce::StringArray& files) override;
     void fileDragEnter(const juce::StringArray& files, int x, int y) override;
@@ -42,9 +45,11 @@ public:
 private:
     int findSlotIndexAt(juce::Point<int> pos) const;
     juce::Rectangle<float> padRect(int slotIndex) const;
+    void computeGrid(int& numColsOut, int& totalRowsOut, float& cellWOut, float& cellHOut, float& maxScrollOut) const;
     bool dropActive = false;
     std::vector<std::vector<float>> padPeaks;   // bentuk gelombang mini tiap pad (0..1)
     int dropHoverIndex = -1;
+    float scrollOffsetY = 0.0f;
     void triggerSlot(int slotIndex);
     void releaseCurrentSlot();
 

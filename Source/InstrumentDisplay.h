@@ -4,7 +4,8 @@
 #include "InstrumentModel.h"
 #include "StudioMeters.h"
 
-class InstrumentDisplay final : public juce::Component
+class InstrumentDisplay final : public juce::Component,
+                                public juce::SettableTooltipClient
 {
 public:
     InstrumentDisplay();
@@ -16,6 +17,9 @@ public:
     void setLoading(bool isLoadingNow);
     void setLastTriggeredText(const juce::String& text);
     void setSessionSummaryText(const juce::String& text);
+    void setDemoPlaybackStatus(bool playing, const juce::String& demoTitle,
+                               bool isAudioDemo, float progressNorm,
+                               double posSec, double durSec);
     void setWaveformSample(std::shared_ptr<SampleVariation> var);
     void updateOscilloscope(const float* samples, int numSamples);
 
@@ -35,6 +39,12 @@ private:
     juce::String errorMessage;
     juce::String lastTriggered { "Belum ada nada dimainkan" };
     juce::String sessionSummary;
+    bool demoPlaying = false;
+    bool demoIsAudio = false;
+    juce::String demoTitleText;
+    float demoProgress = 0.0f;
+    double demoPosSec = 0.0;
+    double demoDurSec = 0.0;
     MiniWaveformDisplay waveformDisplay;
     LiveOscilloscope oscilloscope;
 };

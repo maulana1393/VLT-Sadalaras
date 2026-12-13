@@ -10,7 +10,8 @@
 #include <memory>
 #include <vector>
 
-class StereoLevelMeter final : public juce::Component
+class StereoLevelMeter final : public juce::Component,
+                               public juce::SettableTooltipClient
 {
 public:
     void setLevels(float leftLinear, float rightLinear)
@@ -89,7 +90,8 @@ private:
     float peakR  = 0.0f;
 };
 
-class AdsrCurveDisplay final : public juce::Component
+class AdsrCurveDisplay final : public juce::Component,
+                               public juce::SettableTooltipClient
 {
 public:
     void setParameters(float a, float d, float s, float r)
