@@ -1,61 +1,41 @@
 # VLT Sadalaras
 
-Cross-platform JUCE 8 virtual instrument sampler untuk alat musik tradisi berbasis rekaman `.wav` asli, **tanpa 12-TET**, dengan skala **3 oktaf Laras Slendro** dan **3 oktaf Laras Pelog**.
+Instrumen virtual dan perangkat pengarsipan rekaman musik tradisi lintas platform (Windows, macOS, Linux) berbasis JUCE 8 dengan rekaman asli (`.wav`, `.aif`, `.aiff`, `.flac`), **tanpa konversi 12-TET**, mendukung skala **3 oktaf Laras Slendro** dan **3 oktaf Laras Pelog**.
 
 ## Instrumen yang Didukung
-- **Melodis (3 Oktaf Slendro / Pelog)**: `Slompret`, `Angklung`, `Bonang`
-- **Perkusi, Kolotomis & Vokal**: `Kendang`, `Ketipung`, `Gong`, `Kethuk`, `Senggak`
+- **Melodis (3 Oktaf Slendro / Pelog):** `Slompret`, `Angklung`, `Bonang`
+- **Perkusi, Kolotomis, dan Vokal:** `Kendang`, `Ketipung`, `Gong` (dan Kempul), `Kenong` (dan Kethuk), `Senggak`
+- **Alat Tambahan (`Lainnya`):** Tambah alat musik tradisi apa pun beserta pad, rekaman, dan fotonya, serta ekspor/impor sebagai paket `.vltalat`.
 
-Setiap kali instrumen dipilih, tampilan utama otomatis menampilkan gambar instrumen yang aktif beserta keyboard/pad sesuai larasnya.
+## Fitur Utama
+- **Panduan Interaktif & Tooltip 100% Aktif:** Pop-up sambutan awal, tur panduan interaktif 8 langkah (tombol **Panduan**), tooltip pada seluruh tombol/kenop/kolom Sesi Excel, serta pop-up informasi singkat saat tombol diklik.
+- **Pemutar Demo Terpadu (Audio & MIDI):** Memutar rekaman audio terpilih dari baris `DEMO` Sesi Excel, folder `Recordings/` (termasuk hasil **REKAM .WAV**), rekaman pad instrumen aktif, **Pratinjau Semua Pad Terisi**, pola Demo MIDI adaptif (dengan pengatur **Tempo 70 hingga 150 BPM** dan **Loop**), maupun berkas `.mid` eksternal.
+- **Pembaruan Seketika (Live Reload):** Menambah pad (`+ Pad` atau seret berkas), mengganti/menghapus variasi (`V1`, `V2`, ...), merekam `.wav`, atau menyunting Sesi Excel langsung aktif tanpa perlu menutup dan membuka ulang aplikasi.
+- **Editor Sesi Sampling (Excel `.xlsx` / `.csv`):** Mendukung impor/ekspor Excel & CSV, pratinjau audio langsung (**Putar / Henti**) pada baris terpilih, serta tombol **Rapikan Bahasa** yang menstandarkan ejaan dan istilah audio/karawitan tanpa merusak metadata arsip (dilengkapi tombol **Urungkan**).
+- **Ekspor Rekaman & Arsip:** Ekspor arsip rekaman instrumen aktif (`.vltalat`), ekspor berkas rekaman demo terpilih, serta ekspor variasi audio individual.
+- **Pengolahan Studio:** Variasi round-robin/acak/manual, Velocity Layer (Pelan/Sedang/Keras), Pitet (redam halus ~18 ms), Fine Pitch, Ombak Detune, Warna Nada, amplop ADSR, EQ 3-Band, Kehangatan Analog, Pan Stereo, Reverb Pendopo, dan perekam langsung `.wav` 24-bit stereo.
 
-## Struktur Folder Rekaman (`.wav`), Ruang Variasi per Nada & Gambar Instrumen
-
-Letakkan file rekaman `.wav` asli (diputar pada pitch rekaman murni, tanpa konversi 12-TET) ke ruang folder masing-masing nada:
+## Struktur Folder Rekaman (`Samples/`)
 
 ```text
 Samples/
   slendro/
-    slompret/
-      1_1/      -> semua variasi .wav untuk Oktaf 1 Nada 1 (V1, V2, V3, ...)
-      1_2/      -> semua variasi .wav untuk Oktaf 1 Nada 2
-      ...
-      3_6/      -> semua variasi .wav untuk Oktaf 3 Nada 6 (total 15 folder nada)
+    slompret/   -> 1_1/ .. 3_6/ (15 folder nada)
     angklung/   -> 1_1/ .. 3_6/
     bonang/     -> 1_1/ .. 3_6/
-    kendang/    -> dung/, tak/, dang/, tong/, ket/, dlang/ (tiap folder berisi variasi .wav)
-    ketipung/   -> dung/, tak/, tong/, plak/
-    gong/       -> gong_ageng/, gong_suwukan/, kempul/
-    kethuk/     -> kethuk/, kempyang/
-    senggak/    -> senggak_1/, senggak_2/, senggak_3/, senggak_4/
   pelog/
-    slompret/   -> 1_1/ .. 1_7/, 2_1/ .. 2_7/, 3_1/ .. 3_7/ (total 21 folder nada)
+    slompret/   -> 1_1/ .. 3_7/ (21 folder nada)
     angklung/   -> 1_1/ .. 3_7/
     bonang/     -> 1_1/ .. 3_7/
-    ...
-  common/       -> opsional: fallback jika instrumen perkusi/senggak sama untuk Slendro & Pelog
+  common/
+    kendang/    -> dung/, tak/, dang/, tong/, ket/, dlang/
+    ketipung/   -> dung/, tak/, tong/, plak/
+    gong/       -> gong_ageng/, gong_suwukan/, kempul/
+    kenong/     -> kenong/, kethuk/, kempyang/
+    senggak/    -> senggak_1/ .. senggak_4/
 ```
 
-### Variasi Bunyi per Nada (Round-Robin / Random / Pilih Manual)
-- Cara 1 (Direkomendasikan): taruh beberapa file `.wav` langsung di dalam folder nada yang bersangkutan (misalnya `Samples/slendro/bonang/2_5/v1.wav`, `v2.wav`, `v3.wav`).
-- Cara 2 (Alternatif datar): tambahkan akhiran `_v1`, `_v2`, `_v3` (atau `_rr1`, `_rr2`) di folder instrumen, misalnya `2_5_v1.wav`, `2_5_v2.wav`.
-- Di UI plugin, panel **Ruang Variasi Bunyi per Nada** otomatis menampilkan tombol `V1`, `V2`, `V3`, ... milik nada yang sedang dipilih dan bisa diklik langsung untuk tes atau dipilih pada mode **Pilih Manual**.
-
-### Velocity Layering (Pelan / Sedang / Keras)
-Tambahkan kata kunci dinamika pada nama file `.wav` agar plugin otomatis memilih rekaman sesuai kekuatan pukul MIDI saat tombol **VEL. LAYER** aktif:
-- **Pelan** (`velocity < 42%`): `_pelan`, `_soft`, `_p`, `_pp`, `_low` (contoh: `v1_pelan.wav`)
-- **Sedang** (`42% - 78%`): `_sedang`, `_med`, `_medium`, `_mf`, `_mid` (contoh: `v1_sedang.wav`)
-- **Keras** (`> 78%`): `_keras`, `_hard`, `_f`, `_ff`, `_high` (contoh: `v1_keras.wav`)
-
-### Fitur Permainan & Ruang
-- **Pitet / Mute**: meredam getaran nada sebelumnya secara halus (~18 ms, tanpa klik) saat nada baru dipukul, cocok untuk teknik *pitet* Bonang dan pukulan redam Kendang/Ketipung.
-- **Reverb Ruang (Pendopo / Studio)**: knob `RUANG` (ukuran ruang) dan `REVERB` (kadar pantulan ruang).
-- **Preset Manager**: menyimpan & memuat preset `.xml` di folder `Presets/` (dilengkapi 5 preset bawaan tradisi otomatis saat pertama kali dibuka).
-
-### Gambar Instrumen
-Letakkan gambar `.png` atau `.jpg` di `Assets/images/` dengan nama:
-- `kendang.png`, `slompret.png`, `gong.png`, `kethuk.png`, `angklung.png`, `bonang.png`, `ketipung.png`, `senggak.png`
-
-Jika file gambar belum ada, plugin menampilkan ilustrasi vektor bawaan untuk setiap instrumen.
+Format audio yang didukung di seluruh folder, papan pad, Sesi Excel, dan Pemutar Demo: `.wav`, `.aif`, `.aiff`, dan `.flac`.
 
 ## Build Cross-Platform
 
@@ -64,11 +44,16 @@ Jika file gambar belum ada, plugin menampilkan ilustrasi vektor bawaan untuk set
 cmake -B build
 cmake --build build --config Release --parallel
 ```
-Hasil build ada di `build\VLTSadalaras_artefacts\Release\`:
+Hasil build berada di `build\VLTSadalaras_artefacts\Release\`:
 - `VST3\VLT Sadalaras.vst3`
 - `Standalone\VLT Sadalaras.exe`
 
-### macOS
+Menjalankan uji otomatis headless:
+```powershell
+.\build\VLTSadalarasTests_artefacts\Release\VLTSadalarasTests.exe
+```
+
+### macOS (Universal Intel & Apple Silicon)
 ```bash
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release --parallel

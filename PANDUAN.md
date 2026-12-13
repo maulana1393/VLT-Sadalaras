@@ -1,69 +1,84 @@
-# VLT Sadalaras: Pemasangan dan Penggunaan
+# VLT Sadalaras: Panduan Pemasangan dan Penggunaan
 
 Unduh versi terbaru di https://github.com/maulana1393/VLT-Sadalaras/releases/latest
 
 ## Windows 10 / 11 (64-bit)
 
-**Cara termudah: pemasang**
-1. Unduh `VLT-Sadalaras-Windows-Setup.exe`, klik dua kali.
+**Cara termudah: pemasang (installer)**
+1. Unduh `VLT-Sadalaras-Windows-Setup.exe`, lalu klik dua kali.
 2. Jika Windows menampilkan "Windows protected your PC": klik **More info**, lalu **Run anyway** (aplikasi belum bertanda tangan digital).
-3. Ikuti langkah pemasang. Aplikasi mandiri dan plugin VST3 terpasang, dan rekaman, preset, serta templat sesi disalin ke `C:\ProgramData\VLT Sadalaras`.
+3. Ikuti langkah pemasang. Aplikasi mandiri dan plugin VST3 terpasang, serta berkas rekaman, preset, dan templat sesi disalin ke `C:\ProgramData\VLT Sadalaras`.
 4. Buka lewat menu Start: **VLT Sadalaras**.
 
-**Tanpa memasang: zip portabel**
-1. Unduh `VLT-Sadalaras-Windows-Portable.zip`, klik kanan, **Extract All**.
+**Tanpa memasang: paket portabel (.zip)**
+1. Unduh `VLT-Sadalaras-Windows-Portable.zip`, klik kanan, lalu pilih **Extract All**.
 2. Jalankan `VLT Sadalaras.exe` dari folder hasil ekstrak.
-3. Untuk plugin di DAW: klik kanan `Install_VST3.bat`, **Run as administrator**, lalu **Rescan plugins** di DAW.
+3. Untuk plugin di DAW: klik kanan `Install_VST3.bat`, pilih **Run as administrator**, lalu jalankan **Rescan plugins** di DAW Anda.
 
-## macOS 11 atau lebih baru (Intel dan Apple Silicon)
+## macOS 11 atau Lebih Baru (Intel dan Apple Silicon)
 
-1. Unduh `VLT-Sadalaras-macOS-Universal.dmg`, klik dua kali.
+1. Unduh `VLT-Sadalaras-macOS-Universal.dmg`, lalu klik dua kali.
 2. Buka **Terminal** (Spotlight, ketik "Terminal"), lalu jalankan:
 
    ```bash
    bash "/Volumes/VLT Sadalaras/Install_Plugins_macOS.command"
    ```
 
-   Skrip ini memasang aplikasi ke `/Applications`, plugin VST3 dan Audio Unit, serta menyalin rekaman ke `~/Documents/VLT Sadalaras`.
-3. Jika macOS tetap menolak membuka aplikasi ("tidak dapat diverifikasi"), jalankan:
+   Skrip ini memasang aplikasi ke `/Applications`, plugin VST3 dan Audio Unit, serta menyalin pustaka rekaman ke `~/Documents/VLT Sadalaras`.
+3. Jika macOS menolak membuka aplikasi ("tidak dapat diverifikasi"), jalankan:
 
    ```bash
    xattr -cr "/Applications/VLT Sadalaras.app"
    open "/Applications/VLT Sadalaras.app"
    ```
 
-   Atau: klik kanan aplikasi, **Buka**, lalu **Buka** lagi. Alternatif lain: **Pengaturan Sistem, Privasi & Keamanan, Tetap Buka**. Cukup sekali.
-4. Di DAW, lakukan rescan plugin (Logic: otomatis; Ableton/Reaper: Rescan).
+   Atau klik kanan aplikasi, pilih **Buka**, lalu **Buka** lagi. Alternatif lain: **Pengaturan Sistem, Privasi & Keamanan, Tetap Buka** (cukup dilakukan sekali).
+4. Di DAW, lakukan pemindaian ulang plugin (Logic: otomatis; Ableton/Reaper: Rescan).
 
-## Memakai aplikasi
+## Panduan Cepat Memakai Aplikasi
 
-1. Pilih **instrumen** (Kendang, Ketipung, Gong, Kethuk, Senggak, Slompret, Angklung, Bonang) dan **laras** (Slendro atau Pelog) untuk instrumen melodis.
-2. Mainkan lewat klik pad, keyboard komputer, atau MIDI.
-3. **Atur urutan pad:** tahan Shift lalu seret pad, atau Shift + panah kiri/kanan. Urutan tersimpan.
-4. **Tambah rekaman:** seret file `.wav` (atau `.aif`, `.flac`) dari Explorer/Finder ke sebuah pad untuk menambahkannya sebagai variasi pad itu. Seret ke area kosong untuk membuat pad baru (satu file, satu pad).
-5. **Klik kanan pad:** tambah rekaman, ubah nama pad, hapus pad, atau buat pad baru dari file. Pad nada (angka laras) hanya bisa dikosongkan, tidak bisa diganti nama.
-6. **Tombol Rekaman...** di bagian atas: **Tambah alat musik** (nama, nama pad, foto opsional), tambah rekaman atau pad, ubah nama atau hapus alat tambahan, buka folder rekaman atau sesi, ganti folder pustaka.
-7. **Alat tambahan:** alat baru muncul di tombol **Lainnya**. Pilih alatnya lewat kotak pilihan di atas foto. Foto alat disimpan di `Documents/VLT Sadalaras/Alat` (atau folder data aplikasi jika Documents tidak bisa ditulisi).
-8. **Alat bernada:** saat menambah alat, pilih jenis "Alat bernada Slendro" (pad 1 2 3 5 6) atau "Pelog" (pad 1 sampai 7), atau pilih "Pad bebas" dan tulis nama pad sendiri.
-9. **Ganti foto:** menu **Rekaman... > Ganti foto instrumen ini** berlaku untuk instrumen bawaan maupun alat tambahan. **Kembalikan foto bawaan** membatalkannya.
-10. **Urungkan:** `Ctrl+Z` (Windows) atau `Cmd+Z` (Mac), atau menu Rekaman..., mengurungkan sampai 30 perubahan pad, alat, atau rekaman terakhir.
-11. **Pesan singkat** muncul di atas papan pad setelah setiap perubahan. Pad kosong menampilkan tulisan "seret .wav". **Bantuan dan pintasan...** di menu Rekaman... merangkum semua ini.
-12. **Paket alat:** **Rekaman... > Ekspor alat ini sebagai paket** menyimpan satu alat tambahan (foto, semua rekaman, daftar pad) menjadi satu berkas `.vltalat`. **Impor paket alat** memasangnya di komputer lain (Windows atau macOS). Bila nama alat sudah ada, paket diberi nama baru otomatis, misalnya "Rebab (2)". Impor bisa diurungkan.
-13. **Gelombang mini:** setiap pad yang berisi rekaman menampilkan bentuk gelombang suaranya, jadi pad yang terisi langsung terlihat.
-14. **Cari pad:** `Ctrl+F` (Windows) atau `Cmd+F` (Mac) membuka pencarian nama pad. Mengulang pencarian yang sama melompat ke pad cocok berikutnya.
-15. Semua perubahan pad ikut tersimpan di sesi dan terbaca di Sesi Excel.
+1. **Sambutan Awal dan Tur Interaktif:** Saat pertama kali dibuka, VLT Sadalaras menampilkan pop-up sambutan dan **Tur Panduan Interaktif 8 Langkah** yang menyorot langsung setiap bagian layar. Anda dapat membukanya kembali kapan saja lewat tombol **Panduan** di kanan atas, serta mengarahkan kursor ke tombol atau kenop mana pun untuk membaca tooltip fungsinya.
+2. **Pilih Instrumen dan Laras:** Pilih instrumen bawaan (**Kendang**, **Slompret**, **Gong**, **Kenong** / Kethuk, **Angklung**, **Bonang**, **Ketipung**, **Senggak**) atau **Lainnya** (untuk alat musik tambahan), lalu pilih laras **SLENDRO** atau **PELOG** untuk instrumen melodis.
+3. **Mainkan Instrumen:** Klik pad, tekan tombol huruf `A` sampai `Z` pada papan ketik komputer, atau gunakan controller MIDI. Pad ikut menyala secara langsung saat Demo atau MIDI berbunyi.
+4. **Pemutar Demo (Rekaman Audio dan MIDI):**
+   - Klik tombol panah (**v**) di samping tombol **DEMO** untuk memilih sumber Demo:
+     - **Rekaman Demo (Sesi Excel):** seluruh berkas audio yang dimasukkan pada baris ber-instrumen `DEMO`.
+     - **Rekaman Tersimpan (`Recordings`):** seluruh rekaman audio di folder `Recordings`, termasuk hasil tombol **REKAM .WAV** yang baru saja selesai (langsung muncul tanpa menutup aplikasi).
+     - **Rekaman Pad Instrumen Aktif:** memutar langsung berkas audio dari salah satu pad instrumen aktif.
+     - **Pratinjau Semua Pad Terisi:** memutar berurutan seluruh pad terisi pada instrumen aktif.
+     - **Pola Demo MIDI Bawaan** (dengan pilihan **Tempo 70 hingga 150 BPM**) atau **Muat Berkas MIDI (`.mid`)**.
+   - Pilih **Pilih dan Tambahkan Berkas Audio Demo...** untuk langsung menambahkan sekaligus memutar berkas `.wav`, `.aif`, `.aiff`, atau `.flac`.
+   - Pilih **Simpan / Ekspor Rekaman Demo Terpilih...** untuk menyalin berkas rekaman demo ke lokasi tujuan lain.
+5. **Tambah Pad dan Variasi Secara Seketika:**
+   - Klik tombol **+ Pad** di panel Ruang Variasi, atau seret berkas audio (`.wav`, `.aif`, `.aiff`, `.flac`) ke area kosong papan pad untuk langsung membuat pad baru (tanpa perlu menutup dan membuka ulang aplikasi).
+   - Seret berkas audio ke pad yang sudah ada untuk menambahkannya sebagai variasi (`V1`, `V2`, ...).
+   - **Klik kanan tombol variasi (`V1`, `V2`, ...):** putar variasi, ganti berkas audio variasi, ekspor berkas audio variasi, hapus variasi dari sesi (metadata arsip tetap aman bila merupakan variasi terakhir), atau buka lokasi berkas di folder.
+   - **Klik kanan pad:** tambah rekaman, ubah nama pad, kosongkan atau hapus pad, atau buat pad baru.
+6. **Atur Urutan Pad:** Tahan `Shift` lalu seret pad, gunakan `Shift` + panah kiri/kanan, atau aktifkan tombol **Susun Pad**. Urutan tersimpan otomatis dan ikut tersimpan pada preset instrumen aktif.
+7. **Menu Rekaman... dan Ekspor Arsip:**
+   - **Tambah Alat Musik:** buat alat tambahan baru (Pad bebas, bernada Slendro, atau bernada Pelog) lengkap dengan foto opsional.
+   - **Ekspor Arsip Rekaman Instrumen Ini (`.vltalat`):** menyimpan seluruh rekaman, daftar pad/metadata CSV, dan foto instrumen aktif menjadi satu berkas portabel lintas Windows dan macOS.
+   - **Impor Paket Alat (`.vltalat`):** memasang paket alat dari komputer lain (nama duplikat otomatis diberi penomoran).
+   - **Ekspor Rekaman Terakhir (`.wav`):** menyalin hasil perekaman langsung terakhir Anda ke lokasi pilihan.
+   - **Ganti Foto Instrumen Ini / Kembalikan Foto Bawaan:** berlaku untuk instrumen bawaan maupun alat tambahan.
+8. **Pintasan Papan Ketik:**
+   - `Ctrl+F` (Windows) atau `Cmd+F` (macOS): cari pad berdasarkan nama.
+   - `Ctrl+Z` (Windows) atau `Cmd+Z` (macOS): urungkan sampai 30 perubahan pad, variasi, atau alat terakhir.
+   - `Esc`: menutup jendela tur panduan.
 
-### Sesi Excel (untuk tim pencatat)
-1. Klik **Sesi Excel**. Templat ada di folder `Sessions` pustaka (Windows: `C:\ProgramData\VLT Sadalaras\Sessions`, macOS: `~/Documents/VLT Sadalaras/Sessions`), berkas `TEMPLATE_SESI_SAMPLING.csv`.
-2. **Import Excel** (.xlsx atau .csv), atau isi baris lewat **+ Baris**, **+ Rekaman** (pilih banyak file .wav sekaligus, tiap file jadi satu baris), **Duplikat**, **Hapus** (ada konfirmasi dan tombol **Urungkan**).
-   **Menambah alat musik baru:** tulis nama alat apa pun di kolom INSTRUMEN (misalnya Suling, Rebab). Alat yang bukan bawaan masuk ke tombol instrumen **Lainnya**, dan tiap kombinasi alat + teknik menjadi satu pad.
-3. Kolom **FILE AUDIO** boleh berisi nama berkas saja (misalnya `tak1.wav`), jalur relatif, atau jalur lengkap. Tanda merah **! tidak ditemukan** berarti berkas belum ketemu. Letakkan rekaman di folder `Recordings` atau `Samples` pada pustaka.
-4. Teknik yang sama di beberapa baris menjadi **variasi (round robin)** pada satu pad, bukan pad baru.
-5. Perubahan **tersimpan otomatis** (`SESI_TERAKHIR.csv`) dan dimuat saat aplikasi dibuka lagi. **Simpan Sbg...** menyimpan `.csv` atau `.xlsx`.
+## Sesi Excel (Untuk Tim Rekaman dan Pengarsipan)
 
-Jika `Documents` tidak bisa ditulisi (misalnya dikunci OneDrive), sesi disimpan di `%APPDATA%\VLT Sadalaras\Sessions` (Windows) atau `~/Library/VLT Sadalaras/Sessions` (macOS).
+1. Klik tombol **Sesi Excel**. Templat tersedia di folder `Sessions` pustaka (`TEMPLATE_SESI_SAMPLING.csv`).
+2. Gunakan **Impor Excel** (`.xlsx` atau `.csv`), **+ Baris**, **+ Rekaman** (mendukung `.wav`, `.aif`, `.aiff`, `.flac` sekaligus), **Duplikat**, dan **Hapus**.
+3. **Pratinjau Audio Langsung:** Pilih baris pada tabel, lalu klik **Putar** / **Henti** di sisi kanan bidang **BERKAS AUDIO** untuk mendengarkan rekaman murni tanpa efek instrumen dan tanpa menutup jendela Sesi Excel.
+4. **Rapikan Bahasa:** Menstandarkan spasi, tanda baca, kapitalisasi kalimat deskripsi, serta istilah audio/karawitan baku (`Dynamic`, `Condenser`, `Shure SM58`, `ms`, `Hz`, `kHz`, `dB`, `pitet`, `Obyog`, `Ponoragan`) sambil menjaga perbedaan arsip (`KEMPUL`, `KETHUK`, `t = B`, `Slendro / Pelog`). Perubahan dapat dibatalkan kapan saja lewat tombol **Urungkan**.
+5. **Menambah Rekaman Demo:** Isi kolom **INSTRUMEN** dengan `DEMO` dan tautkan berkas audionya; rekaman langsung tersedia dan dapat diputar di menu tombol **DEMO** seketika itu juga.
+6. **Menambah Alat Musik Baru:** Tulis nama alat baru pada kolom **INSTRUMEN** (misalnya `Suling`, `Rebab`); alat otomatis muncul di tab **Lainnya**.
+7. Perubahan tersimpan otomatis ke `SESI_TERAKHIR.csv` dan langsung memperbarui papan pad serta daftar Demo. Gunakan **Simpan Sebagai...** untuk mengekspor ke `.csv` atau `.xlsx`.
 
-## Masalah umum
-- **Pad tidak bertambah setelah impor:** pastikan nama instrumen dikenali dan berkas audio ditemukan (tanda merah). Teknik yang sama menjadi variasi, bukan pad baru.
-- **Plugin tidak muncul di DAW:** rescan plugin; di Windows pastikan `Install_VST3.bat` dijalankan sebagai administrator.
-- **Tidak ada suara:** pilih instrumen yang rekamannya ada di `Samples`.
+Jika folder `Documents` tidak dapat ditulisi (misalnya dibatasi OneDrive), data sesi dan rekaman otomatis disimpan di `%APPDATA%\VLT Sadalaras` (Windows) atau `~/Library/VLT Sadalaras` (macOS).
+
+## Masalah Umum
+- **Pad tidak bertambah setelah impor:** Pastikan kolom instrumen dan teknik terisi serta berkas audio ditemukan (tidak bertanda merah `! tidak ditemukan`). Teknik yang sama pada beberapa baris digabung menjadi variasi (`V1`, `V2`, ...) pada satu pad.
+- **Plugin tidak muncul di DAW:** Lakukan rescan plugin; di Windows pastikan `Install_VST3.bat` dijalankan sebagai administrator.
+- **Tidak ada suara:** Pastikan pad sudah terisi rekaman audio (terlihat bentuk gelombang mini dan tanda `1v`, `2v`, ...) atau tekan tombol **Muat Ulang**.
