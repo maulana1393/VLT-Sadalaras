@@ -6,6 +6,7 @@
 #include "LarasKeyboard.h"
 #include "SessionEditorWindow.h"
 #include "StudioMeters.h"
+#include "TutorialOverlay.h"
 #include "VariationPanel.h"
 #include <array>
 
@@ -24,7 +25,7 @@ public:
                               bool shouldDrawButtonAsDown) override;
 };
 
-// Pesan singkat yang muncul di atas papan pad lalu hilang sendiri.
+// Pop-up informasi kontekstual singkat yang muncul saat tombol diklik atau aksi dijalankan.
 class ToastBubble final : public juce::Component, private juce::Timer
 {
 public:
@@ -32,23 +33,23 @@ public:
     void show(const juce::String& message, juce::Rectangle<int> within)
     {
         text = message;
-        const int w = juce::jmin(within.getWidth() - 20, 60 + text.length() * 7);
-        setBounds(within.getCentreX() - w / 2, within.getBottom() - 46, w, 30);
+        const int w = juce::jlimit(240, juce::jmax(240, within.getWidth() - 24), 48 + text.length() * 7);
+        setBounds(within.getCentreX() - w / 2, within.getY() + 8, w, 32);
         setVisible(true);
         toFront(false);
-        startTimer(3600);
+        startTimer(4200);
         repaint();
     }
     void paint(juce::Graphics& g) override
     {
         auto r = getLocalBounds().toFloat().reduced(1.0f);
-        g.setColour(SadalarasPalette::surface.withAlpha(0.96f));
-        g.fillRoundedRectangle(r, 15.0f);
+        g.setColour(SadalarasPalette::surface.withAlpha(0.97f));
+        g.fillRoundedRectangle(r, 8.0f);
         g.setColour(SadalarasPalette::accent);
-        g.drawRoundedRectangle(r, 15.0f, 1.5f);
+        g.drawRoundedRectangle(r, 8.0f, 1.5f);
         g.setColour(SadalarasPalette::textPrimary);
-        g.setFont(juce::FontOptions(12.5f));
-        g.drawFittedText(text, getLocalBounds().reduced(12, 2), juce::Justification::centred, 1);
+        g.setFont(juce::FontOptions(12.0f));
+        g.drawFittedText(text, getLocalBounds().reduced(12, 3), juce::Justification::centred, 1);
     }
 private:
     void timerCallback() override { stopTimer(); setVisible(false); }
@@ -70,7 +71,7 @@ private:
     void timerCallback() override;
     void configureRotarySlider(juce::Slider& slider, juce::Label& label,
                                const juce::String& text, const juce::String& suffix,
-                               double defaultValue);
+                               double defaultValue, const juce::String& tooltipText);
     void setActiveRackTab(int tabIndex);
     void refreshInstrumentView();
     void refreshVariationPanel(int slotIndex);
@@ -80,6 +81,12 @@ private:
     void openSessionEditor();
     void toggleWavRecording();
     void loadMidiDemoFile();
+    void showDemoMenu();
+    void showGuideMenu();
+    void startTutorial(bool includeWelcome);
+    void showVariationMenu(int midiNote, int variationIndex);
+    void exportRecordingWithChooser(const juce::File& sourceFile, const juce::String& dialogTitle);
+    void exportActiveInstrumentArchive();
     int presetKeyNow() const;
     void showRecordingMenu();
     void showPadMenu(int slotIndex);
@@ -100,20 +107,26 @@ private:
 
     VLTSadalarasAudioProcessor& audioProcessor;
     SadalarasLookAndFeel lookAndFeel;
+    juce::TooltipWindow tooltipWindow { this, 450 };
 
     juce::ComboBox presetBox;
     juce::TextButton savePresetButton { "Simpan" };
     juce::Array<juce::File> presetFiles;
 
-    juce::TextButton slendroButton { "SLENDRO" };
-    juce::TextButton pelogButton   { "PELOG" };
-    juce::TextButton demoButton    { "DEMO" };
-    juce::TextButton sessionButton { "Sesi Excel" };
-    juce::TextButton reloadButton  { "Reload" };
-    juce::TextButton folderButton  { "Rekaman..." };
+    juce::TextButton slendroButton  { "SLENDRO" };
+    juce::TextButton pelogButton    { "PELOG" };
+    juce::TextButton demoButton     { "DEMO" };
+    juce::TextButton demoMenuButton { "v" };
+    juce::TextButton sessionButton  { "Sesi Excel" };
+    juce::TextButton reloadButton   { "Muat Ulang" };
+    juce::TextButton folderButton   { "Rekaman..." };
+    juce::TextButton guideButton    { "Panduan" };
     juce::ComboBox alatBox;   // pilihan alat tambahan, hanya tampil di instrumen "Lainnya"
     int presetKey = -1;
+    bool suppressActionPopups = true;
+    uint64_t lastKeyboardNoteMask = 0;
     ToastBubble toast;
+    TutorialOverlay tutorialOverlay;
     std::unique_ptr<juce::ParameterAttachment> larasAttachment;
 
     std::array<juce::TextButton, InstrumentModel::kInstrumentCount> instrumentButtons;
@@ -141,8 +154,8 @@ private:
     juce::TextButton velLayerButton { "VEL. LAYER" };
 
     // Tab 1 controls
-    juce::TextButton loadMidiButton  { "Load .mid" };
-    juce::TextButton recordWavButton { "REC .WAV" };
+    juce::TextButton loadMidiButton  { "Muat .MID" };
+    juce::TextButton recordWavButton { "REKAM .WAV" };
     juce::Label fxHintLabel;
 
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> variationAttachment;

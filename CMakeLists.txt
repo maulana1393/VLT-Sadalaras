@@ -69,6 +69,8 @@ target_sources(VLTSadalaras
         Source/SessionTemplate.cpp
         Source/SessionTemplate.h
         Source/StudioMeters.h
+        Source/TutorialOverlay.cpp
+        Source/TutorialOverlay.h
         Source/VariationPanel.cpp
         Source/VariationPanel.h
 )
