@@ -33,9 +33,16 @@ public:
     void buildAdaptiveDemoForBank(const std::shared_ptr<LoadedInstrumentBank>& bank,
                                   const juce::String& customDisplayName = {})
     {
-        auto seq = std::make_shared<DemoSequence>();
         if (bank == nullptr || bank->slots.empty())
+        {
+            const juce::SpinLock::ScopedLockType lock(seqLock);
+            activeSequence.reset();
+            customMidiLoaded.store(false);
+            playheadSec = 0.0;
+            nextEventIdx = 0;
             return;
+        }
+        auto seq = std::make_shared<DemoSequence>();
 
         std::vector<int> playableNotes;
         for (const auto& slot : bank->slots)
@@ -100,7 +107,7 @@ public:
 
         const juce::SpinLock::ScopedLockType lock(seqLock);
         activeSequence = std::move(seq);
-        customMidiLoaded = false;
+        customMidiLoaded.store(false);
         playheadSec = 0.0;
         nextEventIdx = 0;
     }
@@ -109,9 +116,16 @@ public:
     void buildPadPreviewForBank(const std::shared_ptr<LoadedInstrumentBank>& bank,
                                 const juce::String& customDisplayName = {})
     {
-        auto seq = std::make_shared<DemoSequence>();
         if (bank == nullptr || bank->slots.empty())
+        {
+            const juce::SpinLock::ScopedLockType lock(seqLock);
+            activeSequence.reset();
+            customMidiLoaded.store(false);
+            playheadSec = 0.0;
+            nextEventIdx = 0;
             return;
+        }
+        auto seq = std::make_shared<DemoSequence>();
 
         std::vector<int> playableNotes;
         for (const auto& slot : bank->slots)
@@ -146,7 +160,7 @@ public:
 
         const juce::SpinLock::ScopedLockType lock(seqLock);
         activeSequence = std::move(seq);
-        customMidiLoaded = false;
+        customMidiLoaded.store(false);
         playheadSec = 0.0;
         nextEventIdx = 0;
     }
@@ -154,7 +168,7 @@ public:
     void clearCustomMidi()
     {
         const juce::SpinLock::ScopedLockType lock(seqLock);
-        customMidiLoaded = false;
+        customMidiLoaded.store(false);
     }
 
     bool loadMidiFile(const juce::File& midiFile)
@@ -205,7 +219,7 @@ public:
 
         const juce::SpinLock::ScopedLockType lock(seqLock);
         activeSequence = std::move(seq);
-        customMidiLoaded = true;
+        customMidiLoaded.store(true);
         playheadSec = 0.0;
         nextEventIdx = 0;
         return true;
@@ -232,7 +246,7 @@ public:
     bool isLooping() const noexcept { return looping.load(); }
 
     bool isPlaying() const noexcept { return playing.load(); }
-    bool hasCustomMidi() const noexcept { return customMidiLoaded; }
+    bool hasCustomMidi() const noexcept { return customMidiLoaded.load(); }
 
     juce::String getSequenceName() const
     {
@@ -291,7 +305,7 @@ private:
     std::shared_ptr<DemoSequence> activeSequence;
     double playheadSec = 0.0;
     size_t nextEventIdx = 0;
-    bool customMidiLoaded = false;
+    std::atomic<bool> customMidiLoaded { false };
     std::atomic<double> tempoBpm { 110.0 };
     std::atomic<bool> looping { true };
     std::atomic<bool> playing { false };

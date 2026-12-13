@@ -554,7 +554,10 @@ int SessionTemplateIO::normalizeProfessionalLanguage(SamplingSession& session)
             if ((ch == ')' || ch == ',' || ch == ';') && i + 1 < cleaned.length())
             {
                 const auto next = cleaned[i + 1];
-                if (juce::CharacterFunctions::isLetterOrDigit(next))
+                const bool decimalComma = (ch == ',') && i > 0
+                                       && juce::CharacterFunctions::isDigit(cleaned[i - 1])
+                                       && juce::CharacterFunctions::isDigit(next);
+                if (!decimalComma && juce::CharacterFunctions::isLetterOrDigit(next))
                     spaced += ' ';
             }
         }

@@ -186,6 +186,15 @@ namespace
 
         expect(s.rows[3].instrumen == "SLOMPRET", "Selompret -> SLOMPRET, got: " + s.rows[3].instrumen);
         expect(s.rows[3].laras == "Slendro", "slendro -> Slendro, got: " + s.rows[3].laras);
+
+        // Indonesian decimal commas must never get a space inserted
+        SamplingSession decSession;
+        SamplingSessionRow dr;
+        dr.keterangan = "durasi 0,5 detik, jarak 1,25 meter,redaman cepat";
+        decSession.rows.push_back(dr);
+        SessionTemplateIO::normalizeProfessionalLanguage(decSession);
+        expect(decSession.rows[0].keterangan == "Durasi 0,5 detik, jarak 1,25 meter, redaman cepat",
+               "decimal commas preserved, got: " + decSession.rows[0].keterangan);
     }
 
     void testAudioDemoPlayerStreamsAndHandlesMissingFile()
@@ -197,7 +206,9 @@ namespace
         player.prepareToPlay(44100.0, 512);
 
         juce::String err;
-        expect(!player.loadAudioFile(juce::File("D:/nonexistent_sadalaras_999.wav"), err),
+        const auto missingFile = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                                     .getChildFile("nonexistent_sadalaras_999.wav");
+        expect(!player.loadAudioFile(missingFile, err),
                "missing file returns false");
         expect(err.isNotEmpty(), "missing file provides error text");
         expect(!player.isPlaying(), "not playing after failed load");
@@ -215,7 +226,6 @@ namespace
         expect(player.start(), "start playback ok");
         expect(player.isPlaying(), "isPlaying true after start");
 
-        // Give background BufferingAudioSource a brief moment to fill initial buffer
         juce::Thread::sleep(40);
 
         juce::AudioBuffer<float> mix(2, 512);
@@ -237,6 +247,31 @@ namespace
         expect(maxEnergy > 0.05f, "rendered non-zero streamed audio energy");
         expect(sawMidProgress, "progress advanced smoothly during playback");
         expect(!player.isPlaying(), "stopped automatically at end when not looping");
+
+        // Regression test (Critical #3): calling start() again without reloading must replay non-zero audio from 0
+        expect(player.start(), "restart playback without reloading");
+        juce::Thread::sleep(40);
+        float replayEnergy = 0.0f;
+        for (int b = 0; b < 40 && player.isPlaying(); ++b)
+        {
+            mix.clear();
+            player.renderMixInto(mix);
+            replayEnergy = juce::jmax(replayEnergy, mix.getMagnitude(0, 0, mix.getNumSamples()));
+            juce::Thread::sleep(2);
+        }
+        expect(replayEnergy > 0.05f, "replaying without reload renders non-zero audio");
+
+        // Regression test (Critical #1): replacing loaded audio repeatedly must not UAF/crash
+        for (int k = 0; k < 3; ++k)
+        {
+            expect(player.loadAudioFile(tmp, err), "reload valid wav cleanly");
+            player.setLooping(k == 1);
+            expect(player.start(), "start after reload");
+            juce::Thread::sleep(15);
+            mix.clear();
+            player.renderMixInto(mix);
+            player.stop();
+        }
 
         player.releaseResources();
         readThread.stopThread(1000);
@@ -306,6 +341,16 @@ namespace
         const int slowBlocks = blocksUntilSecondNote(80.0);
         const int fastBlocks = blocksUntilSecondNote(160.0);
         expect(fastBlocks < slowBlocks, "160 BPM advances faster than 80 BPM");
+
+        // Regression test (Important #7): switching to an empty bank must clear stale sequence
+        auto emptyBank = std::make_shared<LoadedInstrumentBank>();
+        emptyBank->instrument = InstrumentId::Lainnya;
+        midi.buildAdaptiveDemoForBank(emptyBank, "");
+        midi.start();
+        juce::MidiBuffer emptyMb;
+        midi.renderMidi(emptyMb, 512);
+        expect(emptyMb.isEmpty(), "empty bank clears previous MIDI sequence");
+        expect(midi.getSequenceName() == "Demo MIDI", "empty bank resets sequence name, got: " + midi.getSequenceName());
     }
 }
 

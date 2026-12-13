@@ -23,6 +23,7 @@ public:
     std::function<juce::String(const juce::File&)> onTogglePreviewAudio;
     std::function<void()> onStopPreviewAudio;
     std::function<bool()> isPreviewAudioPlaying;
+    std::function<juce::File()> getPreviewAudioFile;
 
     void paint(juce::Graphics& g) override;
     void resized() override;
@@ -70,7 +71,12 @@ private:
     bool changePending = false;
     int pendingFlushTicks = 0;
 
-    std::vector<std::vector<SamplingSessionRow>> undoHistory;
+    struct UndoSnapshot
+    {
+        juce::String title;
+        std::vector<SamplingSessionRow> rows;
+    };
+    std::vector<UndoSnapshot> undoHistory;
     std::map<juce::String, juce::File> wavNameIndex;
     bool wavIndexBuilt = false;
     std::map<juce::String, bool> wavFound;
@@ -113,7 +119,8 @@ public:
                         std::function<void()> onChanged,
                         std::function<juce::String(const juce::File&)> onTogglePreview = {},
                         std::function<void()> onStopPreview = {},
-                        std::function<bool()> isPreviewPlaying = {});
+                        std::function<bool()> isPreviewPlaying = {},
+                        std::function<juce::File()> getPreviewFile = {});
 
     void closeButtonPressed() override;
     void refreshFromSession();

@@ -188,7 +188,7 @@ void SessionEditorContent::flushPendingChanges()
 
 void SessionEditorContent::pushUndoSnapshot()
 {
-    undoHistory.push_back(session.rows);
+    undoHistory.push_back({ session.sessionTitle, session.rows });
     if (undoHistory.size() > 20)
         undoHistory.erase(undoHistory.begin());
     undoButton.setEnabled(!undoHistory.empty());
@@ -196,19 +196,45 @@ void SessionEditorContent::pushUndoSnapshot()
 
 void SessionEditorContent::updatePreviewButtonState()
 {
-    const bool playing = (isPreviewAudioPlaying != nullptr) && isPreviewAudioPlaying();
-    previewWavButton.setButtonText(playing ? "Henti" : "Putar");
+    bool showStop = false;
+    if (isPreviewAudioPlaying != nullptr && isPreviewAudioPlaying())
+    {
+        if (getPreviewAudioFile != nullptr)
+        {
+            const juce::File playingFile = getPreviewAudioFile();
+            const int sel = table.getSelectedRow();
+            if (sel >= 0 && sel < static_cast<int>(filteredIndices.size()))
+            {
+                const auto& r = session.rows[filteredIndices[static_cast<size_t>(sel)]];
+                if (r.wavPath.trim().isNotEmpty())
+                {
+                    const auto resolved = SampleBankLoader::resolveWavPath(r.wavPath, libraryRoot, &session,
+                                                                           wavNameIndex, wavIndexBuilt);
+                    showStop = (resolved == playingFile);
+                }
+            }
+        }
+        else
+        {
+            showStop = true;
+        }
+    }
+
+    previewWavButton.setButtonText(showStop ? "Henti" : "Putar");
     previewWavButton.setColour(juce::TextButton::buttonColourId,
-                               playing ? SadalarasPalette::accent : SadalarasPalette::knobBody);
+                               showStop ? SadalarasPalette::accent : SadalarasPalette::knobBody);
     previewWavButton.setColour(juce::TextButton::textColourOffId,
-                               playing ? SadalarasPalette::textDark : SadalarasPalette::textPrimary);
+                               showStop ? SadalarasPalette::textDark : SadalarasPalette::textPrimary);
 }
 
 void SessionEditorContent::toggleSelectedRowAudioPreview()
 {
+    const bool currentlyPlaying = (isPreviewAudioPlaying != nullptr) && isPreviewAudioPlaying();
     const int sel = table.getSelectedRow();
     if (sel < 0 || sel >= static_cast<int>(filteredIndices.size()))
     {
+        if (currentlyPlaying)
+            stopPreviewIfRunning();
         statusLabel.setText("Pilih satu baris terlebih dahulu untuk memutar pratinjau.", juce::dontSendNotification);
         return;
     }
@@ -216,6 +242,8 @@ void SessionEditorContent::toggleSelectedRowAudioPreview()
     const auto& r = session.rows[filteredIndices[static_cast<size_t>(sel)]];
     if (r.wavPath.trim().isEmpty())
     {
+        if (currentlyPlaying)
+            stopPreviewIfRunning();
         statusLabel.setText("Baris ini belum memiliki tautan berkas audio.", juce::dontSendNotification);
         return;
     }
@@ -224,6 +252,8 @@ void SessionEditorContent::toggleSelectedRowAudioPreview()
                                                                  wavNameIndex, wavIndexBuilt);
     if (!resolved.existsAsFile())
     {
+        if (currentlyPlaying)
+            stopPreviewIfRunning();
         statusLabel.setText("Berkas audio tidak ditemukan: " + r.wavPath.trim(), juce::dontSendNotification);
         return;
     }
@@ -452,8 +482,11 @@ void SessionEditorContent::importSessionFile()
     auto chooserFlags = juce::FileBrowserComponent::openMode
                       | juce::FileBrowserComponent::canSelectFiles;
 
-    fileChooser->launchAsync(chooserFlags, [this](const juce::FileChooser& fc)
+    juce::Component::SafePointer<SessionEditorContent> safe(this);
+    fileChooser->launchAsync(chooserFlags, [safe](const juce::FileChooser& fc)
     {
+        if (safe == nullptr)
+            return;
         const auto file = fc.getResult();
         if (!file.existsAsFile())
             return;
@@ -466,20 +499,22 @@ void SessionEditorContent::importSessionFile()
 
         if (ok)
         {
-            session = std::move(loaded);
-            activeCsvFile = file.hasFileExtension(".csv")
-                                ? file
-                                : VLTSadalarasAudioProcessor::getUserSessionsDirectory()
-                                      .getChildFile(file.getFileNameWithoutExtension() + ".csv");
-            sessionTitleEdit.setText(session.sessionTitle, false);
-            instrumentFilter.setSelectedId(1, juce::dontSendNotification);
-            searchBox.clear();
-            rebuildFilterAndTable();
-            notifyChanged(true);
+            safe->session = std::move(loaded);
+            safe->undoHistory.clear();
+            safe->undoButton.setEnabled(false);
+            safe->activeCsvFile = file.hasFileExtension(".csv")
+                                      ? file
+                                      : VLTSadalarasAudioProcessor::getUserSessionsDirectory()
+                                            .getChildFile(file.getFileNameWithoutExtension() + ".csv");
+            safe->sessionTitleEdit.setText(safe->session.sessionTitle, false);
+            safe->instrumentFilter.setSelectedId(1, juce::dontSendNotification);
+            safe->searchBox.clear();
+            safe->rebuildFilterAndTable();
+            safe->notifyChanged(true);
         }
         else
         {
-            statusLabel.setText("Error: " + err, juce::dontSendNotification);
+            safe->statusLabel.setText("Galat: " + err, juce::dontSendNotification);
         }
     });
 }
@@ -527,8 +562,11 @@ void SessionEditorContent::exportSessionCsvAs()
                       | juce::FileBrowserComponent::canSelectFiles
                       | juce::FileBrowserComponent::warnAboutOverwriting;
 
-    fileChooser->launchAsync(chooserFlags, [this](const juce::FileChooser& fc)
+    juce::Component::SafePointer<SessionEditorContent> safe(this);
+    fileChooser->launchAsync(chooserFlags, [safe](const juce::FileChooser& fc)
     {
+        if (safe == nullptr)
+            return;
         auto target = fc.getResult();
         if (target == juce::File())
             return;
@@ -537,30 +575,30 @@ void SessionEditorContent::exportSessionCsvAs()
             target = target.withFileExtension(".csv");
 
         juce::String err;
-        if (asXlsx ? SessionTemplateIO::saveToXlsx(target, session, err)
-                   : SessionTemplateIO::saveToCsv(target, session, err))
+        if (asXlsx ? SessionTemplateIO::saveToXlsx(target, safe->session, err)
+                   : SessionTemplateIO::saveToCsv(target, safe->session, err))
         {
             if (!asXlsx)
-                activeCsvFile = target;
-            statusLabel.setText("Tersimpan & pad diperbarui: " + target.getFileName(),
-                                juce::dontSendNotification);
-            if (onSessionChanged != nullptr)
-                onSessionChanged();
+                safe->activeCsvFile = target;
+            safe->statusLabel.setText("Tersimpan & pad diperbarui: " + target.getFileName(),
+                                      juce::dontSendNotification);
+            if (safe->onSessionChanged != nullptr)
+                safe->onSessionChanged();
         }
         else
         {
-            statusLabel.setText("Error: " + err, juce::dontSendNotification);
+            safe->statusLabel.setText("Galat: " + err, juce::dontSendNotification);
         }
     });
 }
 
 void SessionEditorContent::normalizeLanguageAction()
 {
-    auto snapshot = session.rows;
+    UndoSnapshot snap { session.sessionTitle, session.rows };
     const int fixed = SessionTemplateIO::normalizeProfessionalLanguage(session);
     if (fixed > 0)
     {
-        undoHistory.push_back(std::move(snapshot));
+        undoHistory.push_back(std::move(snap));
         if (undoHistory.size() > 20)
             undoHistory.erase(undoHistory.begin());
         undoButton.setEnabled(true);
@@ -676,8 +714,11 @@ void SessionEditorContent::undoLastAction()
 {
     if (undoHistory.empty())
         return;
-    session.rows = std::move(undoHistory.back());
+    auto snap = std::move(undoHistory.back());
     undoHistory.pop_back();
+    session.sessionTitle = std::move(snap.title);
+    session.rows = std::move(snap.rows);
+    sessionTitleEdit.setText(session.sessionTitle, false);
     undoButton.setEnabled(!undoHistory.empty());
     rebuildFilterAndTable();
     notifyChanged(true);
@@ -864,7 +905,8 @@ SessionEditorWindow::SessionEditorWindow(SamplingSession& sessionRef,
                                          std::function<void()> onChanged,
                                          std::function<juce::String(const juce::File&)> onTogglePreview,
                                          std::function<void()> onStopPreview,
-                                         std::function<bool()> isPreviewPlaying)
+                                         std::function<bool()> isPreviewPlaying,
+                                         std::function<juce::File()> getPreviewFile)
     : DocumentWindow("VLT Sadalaras - Editor Sesi Sampling (Excel / CSV)",
                      SadalarasPalette::surface,
                      DocumentWindow::closeButton | DocumentWindow::minimiseButton)
@@ -874,6 +916,7 @@ SessionEditorWindow::SessionEditorWindow(SamplingSession& sessionRef,
     content->onTogglePreviewAudio = std::move(onTogglePreview);
     content->onStopPreviewAudio = std::move(onStopPreview);
     content->isPreviewAudioPlaying = std::move(isPreviewPlaying);
+    content->getPreviewAudioFile = std::move(getPreviewFile);
     setContentOwned(content, true);
     setUsingNativeTitleBar(true);
     setResizable(true, true);

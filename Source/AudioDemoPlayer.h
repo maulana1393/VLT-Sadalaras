@@ -7,59 +7,49 @@
 #include <cmath>
 #include <memory>
 
-// Pemutar audio streaming dari disk (real-time safe) untuk Demo rekaman panjang dan pratinjau Sesi Excel.
-class AudioDemoPlayer
+// Pemutar audio streaming dari disk berbasis ring buffer lock-free (AbstractFifo).
+// Thread latar belakang (TimeSliceThread) membaca & melakukan resampling; audio thread
+// (renderMixInto) murni lock-free dan wait-free tanpa alokasi memori.
+class AudioDemoPlayer final : private juce::TimeSliceClient
 {
 public:
     explicit AudioDemoPlayer(juce::TimeSliceThread& backgroundThread)
         : readThread(backgroundThread)
     {
         formatManager.registerBasicFormats();
+        ringBuffer.setSize(2, kRingCapacity, false, true, true);
+        readThread.addTimeSliceClient(this);
     }
 
-    ~AudioDemoPlayer()
+    ~AudioDemoPlayer() override
     {
         releaseResources();
+        readThread.removeTimeSliceClient(this);
     }
 
-    void prepareToPlay(double sampleRate, int samplesPerBlock)
+    void prepareToPlay(double sampleRate, int /*samplesPerBlock*/)
     {
         const double safeRate = sampleRate > 0.0 ? sampleRate : 44100.0;
-        const int safeBlock = juce::jmax(256, samplesPerBlock);
-
-        std::unique_ptr<juce::ResamplingAudioSource> oldResampler;
-        std::unique_ptr<juce::BufferingAudioSource> oldBuffering;
-        std::unique_ptr<juce::AudioFormatReaderSource> oldReader;
-        {
-            const juce::SpinLock::ScopedLockType lock(sourceLock);
-            hostSampleRate = safeRate;
-            maxBlockSize = safeBlock;
-            scratchBuffer.setSize(2, safeBlock, false, true, true);
-            if (resamplingSource != nullptr && clipSampleRate > 0.0)
-            {
-                resamplingSource->setResamplingRatio(clipSampleRate / hostSampleRate);
-                resamplingSource->prepareToPlay(maxBlockSize, hostSampleRate);
-                totalOutputSamples = static_cast<juce::int64>(std::ceil(durationSec.load() * hostSampleRate));
-            }
-        }
+        const juce::ScopedLock lock(readerLock);
+        hostSampleRate.store(safeRate);
+        if (reader != nullptr && clipSampleRate > 0.0)
+            totalOutputSamples.store(static_cast<juce::int64>(std::ceil(durationSec.load() * safeRate)));
     }
 
     void releaseResources()
     {
         playing.store(false);
-        std::unique_ptr<juce::ResamplingAudioSource> oldResampler;
-        std::unique_ptr<juce::BufferingAudioSource> oldBuffering;
-        std::unique_ptr<juce::AudioFormatReaderSource> oldReader;
-        {
-            const juce::SpinLock::ScopedLockType lock(sourceLock);
-            if (resamplingSource != nullptr)
-                resamplingSource->releaseResources();
-            oldResampler = std::move(resamplingSource);
-            oldBuffering = std::move(bufferingSource);
-            oldReader    = std::move(readerSource);
-            playedOutputSamples = 0;
-            positionSec.store(0.0);
-        }
+        const juce::ScopedLock lock(readerLock);
+        reader.reset();
+        loadedFile = {};
+        clipName.clear();
+        fifo.reset();
+        srcReadPos = 0.0;
+        streamEof.store(true);
+        playedOutputSamples.store(0);
+        positionSec.store(0.0);
+        durationSec.store(0.0);
+        totalOutputSamples.store(0);
     }
 
     bool loadAudioFile(const juce::File& file, juce::String& errorOut)
@@ -70,102 +60,60 @@ public:
             return false;
         }
 
-        std::unique_ptr<juce::AudioFormatReader> reader(formatManager.createReaderFor(file));
-        if (reader == nullptr || reader->lengthInSamples <= 0 || reader->sampleRate <= 0.0)
+        std::unique_ptr<juce::AudioFormatReader> newReader(formatManager.createReaderFor(file));
+        if (newReader == nullptr || newReader->lengthInSamples <= 0 || newReader->sampleRate <= 0.0)
         {
             errorOut = "Berkas audio tidak dapat dibaca atau rusak: " + file.getFileName();
             return false;
         }
 
-        const double srcRate = reader->sampleRate;
-        const double dur = static_cast<double>(reader->lengthInSamples) / srcRate;
-        const int numCh = juce::jlimit(1, 2, static_cast<int>(reader->numChannels));
-
-        auto newReaderSource = std::make_unique<juce::AudioFormatReaderSource>(reader.release(), true);
-        newReaderSource->setLooping(looping.load());
-
-        const int readAhead = 32768;
-        auto newBuffering = std::make_unique<juce::BufferingAudioSource>(
-            newReaderSource.get(), readThread, false, readAhead, numCh, true);
-        auto newResampler = std::make_unique<juce::ResamplingAudioSource>(
-            newBuffering.get(), false, 2);
-
-        double rateNow = 44100.0;
-        int blockNow = 512;
-        {
-            const juce::SpinLock::ScopedLockType lock(sourceLock);
-            rateNow = hostSampleRate;
-            blockNow = maxBlockSize;
-        }
-
-        newResampler->setResamplingRatio(srcRate / rateNow);
-        newResampler->prepareToPlay(blockNow, rateNow);
-
         playing.store(false);
 
-        std::unique_ptr<juce::ResamplingAudioSource> oldResampler;
-        std::unique_ptr<juce::BufferingAudioSource> oldBuffering;
-        std::unique_ptr<juce::AudioFormatReaderSource> oldReader;
-        {
-            const juce::SpinLock::ScopedLockType lock(sourceLock);
-            if (resamplingSource != nullptr)
-                resamplingSource->releaseResources();
-            oldResampler = std::move(resamplingSource);
-            oldBuffering = std::move(bufferingSource);
-            oldReader    = std::move(readerSource);
+        const juce::ScopedLock lock(readerLock);
+        reader = std::move(newReader);
+        loadedFile = file;
+        clipName = file.getFileNameWithoutExtension().replaceCharacter('_', ' ');
+        clipSampleRate = reader->sampleRate;
+        clipNumChannels = juce::jlimit(1, 2, static_cast<int>(reader->numChannels));
+        clipLengthSamples = reader->lengthInSamples;
 
-            readerSource     = std::move(newReaderSource);
-            bufferingSource  = std::move(newBuffering);
-            resamplingSource = std::move(newResampler);
-            loadedFile       = file;
-            clipName         = file.getFileNameWithoutExtension().replaceCharacter('_', ' ');
-            clipSampleRate   = srcRate;
-            clipNumChannels  = numCh;
-            durationSec.store(dur);
-            positionSec.store(0.0);
-            playedOutputSamples = 0;
-            totalOutputSamples = static_cast<juce::int64>(std::ceil(dur * rateNow));
-            if (scratchBuffer.getNumSamples() < blockNow)
-                scratchBuffer.setSize(2, blockNow, false, true, true);
-        }
+        const double dur = static_cast<double>(clipLengthSamples) / clipSampleRate;
+        const double rate = hostSampleRate.load();
+        durationSec.store(dur);
+        totalOutputSamples.store(static_cast<juce::int64>(std::ceil(dur * rate)));
 
-        // Old sources destroyed outside spinlock
+        resetStreamLocked();
+        fillRingChunkLocked(8192);
         return true;
     }
 
     bool start()
     {
-        const juce::SpinLock::ScopedLockType lock(sourceLock);
-        if (readerSource == nullptr || resamplingSource == nullptr)
-            return false;
-
-        readerSource->setLooping(looping.load());
-        readerSource->setNextReadPosition(0);
-        resamplingSource->flushBuffers();
-        playedOutputSamples = 0;
-        positionSec.store(0.0);
+        playing.store(false);
+        {
+            const juce::ScopedLock lock(readerLock);
+            if (reader == nullptr)
+                return false;
+            resetStreamLocked();
+            fillRingChunkLocked(8192);
+        }
         playing.store(true);
+        readThread.notify();
         return true;
     }
 
     void stop()
     {
         playing.store(false);
-        const juce::SpinLock::ScopedLockType lock(sourceLock);
-        if (readerSource != nullptr)
-            readerSource->setNextReadPosition(0);
-        if (resamplingSource != nullptr)
-            resamplingSource->flushBuffers();
-        playedOutputSamples = 0;
-        positionSec.store(0.0);
+        const juce::ScopedLock lock(readerLock);
+        resetStreamLocked();
     }
 
-    void setLooping(bool shouldLoop)
+    void setLooping(bool shouldLoop) noexcept
     {
         looping.store(shouldLoop);
-        const juce::SpinLock::ScopedLockType lock(sourceLock);
-        if (readerSource != nullptr)
-            readerSource->setLooping(shouldLoop);
+        if (shouldLoop && playing.load())
+            readThread.notify();
     }
 
     bool isLooping() const noexcept { return looping.load(); }
@@ -173,19 +121,19 @@ public:
 
     bool hasLoadedFile() const
     {
-        const juce::SpinLock::ScopedLockType lock(sourceLock);
-        return readerSource != nullptr && loadedFile.existsAsFile();
+        const juce::ScopedLock lock(readerLock);
+        return reader != nullptr && loadedFile.existsAsFile();
     }
 
     juce::File getLoadedFile() const
     {
-        const juce::SpinLock::ScopedLockType lock(sourceLock);
+        const juce::ScopedLock lock(readerLock);
         return loadedFile;
     }
 
     juce::String getClipName() const
     {
-        const juce::SpinLock::ScopedLockType lock(sourceLock);
+        const juce::ScopedLock lock(readerLock);
         return clipName;
     }
 
@@ -200,94 +148,196 @@ public:
         return static_cast<float>(juce::jlimit(0.0, 1.0, positionSec.load() / dur));
     }
 
-    // Real-time safe: tidak pernah mengalokasi memori, hanya try-lock dan mix ke destBuffer.
+    // Murni lock-free & wait-free pada audio thread.
     void renderMixInto(juce::AudioBuffer<float>& destBuffer, float gain = 1.0f)
     {
         if (!playing.load())
             return;
 
-        const juce::SpinLock::ScopedTryLockType lock(sourceLock);
-        if (!lock.isLocked() || resamplingSource == nullptr || readerSource == nullptr)
-            return;
-
-        const int totalBlock = destBuffer.getNumSamples();
+        const int numSamples = destBuffer.getNumSamples();
         const int destChannels = destBuffer.getNumChannels();
-        if (totalBlock <= 0 || destChannels <= 0 || scratchBuffer.getNumSamples() <= 0)
+        if (numSamples <= 0 || destChannels <= 0)
             return;
 
-        int offset = 0;
-        while (offset < totalBlock && playing.load())
+        const int available = fifo.getNumReady();
+        const int toRead = juce::jmin(numSamples, available);
+
+        if (toRead > 0)
         {
-            const int chunk = juce::jmin(totalBlock - offset, scratchBuffer.getNumSamples());
-            scratchBuffer.clear(0, chunk);
+            int start1 = 0, size1 = 0, start2 = 0, size2 = 0;
+            fifo.prepareToRead(toRead, start1, size1, start2, size2);
 
-            juce::AudioSourceChannelInfo info(&scratchBuffer, 0, chunk);
-            resamplingSource->getNextAudioBlock(info);
-
-            int toMix = chunk;
-            const bool loopNow = looping.load();
-            if (!loopNow && totalOutputSamples > 0)
+            auto mixSegment = [&](int ringStart, int destOffset, int count)
             {
-                const juce::int64 remaining = totalOutputSamples - playedOutputSamples;
-                if (remaining <= 0)
-                {
-                    playing.store(false);
-                    positionSec.store(durationSec.load());
-                    break;
-                }
-                toMix = static_cast<int>(juce::jmin<juce::int64>(chunk, remaining));
-            }
+                if (count <= 0)
+                    return;
+                destBuffer.addFrom(0, destOffset, ringBuffer, 0, ringStart, count, gain);
+                if (destChannels >= 2)
+                    destBuffer.addFrom(1, destOffset, ringBuffer, 1, ringStart, count, gain);
+            };
 
-            if (destChannels >= 2)
-            {
-                destBuffer.addFrom(0, offset, scratchBuffer, 0, 0, toMix, gain);
-                const int srcR = clipNumChannels > 1 ? 1 : 0;
-                destBuffer.addFrom(1, offset, scratchBuffer, srcR, 0, toMix, gain);
-            }
-            else
-            {
-                destBuffer.addFrom(0, offset, scratchBuffer, 0, 0, toMix, gain);
-            }
+            mixSegment(start1, 0, size1);
+            mixSegment(start2, size1, size2);
+            fifo.finishedRead(size1 + size2);
 
-            playedOutputSamples += toMix;
-            if (totalOutputSamples > 0)
+            const juce::int64 totalOut = totalOutputSamples.load();
+            juce::int64 played = playedOutputSamples.load() + (size1 + size2);
+            if (totalOut > 0)
             {
-                if (loopNow)
-                    playedOutputSamples %= totalOutputSamples;
-                else if (playedOutputSamples >= totalOutputSamples)
-                {
-                    playing.store(false);
-                    positionSec.store(durationSec.load());
-                    break;
-                }
+                if (looping.load())
+                    played %= totalOut;
+                else if (played >= totalOut)
+                    played = totalOut;
             }
+            playedOutputSamples.store(played);
+            const double rate = hostSampleRate.load();
+            positionSec.store(rate > 0.0 ? static_cast<double>(played) / rate : 0.0);
+        }
 
-            positionSec.store(static_cast<double>(playedOutputSamples) / hostSampleRate);
-            offset += chunk;
+        // Berhenti otomatis bila tidak loop dan seluruh data di ring buffer sudah selesai diputar
+        if (!looping.load() && streamEof.load() && fifo.getNumReady() == 0)
+        {
+            playing.store(false);
+            positionSec.store(durationSec.load());
         }
     }
 
 private:
+    static constexpr int kRingCapacity = 65536;
+
+    int useTimeSlice() override
+    {
+        if (!playing.load())
+            return 25;
+
+        const juce::ScopedTryLock lock(readerLock);
+        if (!lock.isLocked() || reader == nullptr)
+            return 5;
+
+        if (fifo.getFreeSpace() >= 2048)
+            fillRingChunkLocked(4096);
+
+        return (fifo.getFreeSpace() >= 4096 && (!streamEof.load() || looping.load())) ? 1 : 12;
+    }
+
+    void resetStreamLocked()
+    {
+        fifo.reset();
+        srcReadPos = 0.0;
+        streamEof.store(reader == nullptr);
+        playedOutputSamples.store(0);
+        positionSec.store(0.0);
+    }
+
+    void fillRingChunkLocked(int maxOutputSamples)
+    {
+        if (reader == nullptr || clipLengthSamples <= 0)
+            return;
+
+        const int freeSpace = fifo.getFreeSpace();
+        const int targetOut = juce::jmin(maxOutputSamples, freeSpace);
+        if (targetOut <= 0)
+            return;
+
+        const double rate = hostSampleRate.load();
+        const double step = (rate > 0.0 && clipSampleRate > 0.0) ? (clipSampleRate / rate) : 1.0;
+
+        int produced = 0;
+        int start1 = 0, size1 = 0, start2 = 0, size2 = 0;
+        fifo.prepareToWrite(targetOut, start1, size1, start2, size2);
+
+        auto writeSample = [&](int outIdx, float l, float r)
+        {
+            const int ringIdx = (outIdx < size1) ? (start1 + outIdx) : (start2 + (outIdx - size1));
+            ringBuffer.setSample(0, ringIdx, l);
+            ringBuffer.setSample(1, ringIdx, r);
+        };
+
+        while (produced < targetOut)
+        {
+            if (srcReadPos >= static_cast<double>(clipLengthSamples))
+            {
+                if (looping.load())
+                {
+                    srcReadPos = std::fmod(srcReadPos, static_cast<double>(clipLengthSamples));
+                    streamEof.store(false);
+                }
+                else
+                {
+                    streamEof.store(true);
+                    break;
+                }
+            }
+
+            const juce::int64 srcStart = static_cast<juce::int64>(srcReadPos);
+            const int neededOut = targetOut - produced;
+            const juce::int64 maxSrcChunk = juce::jmin<juce::int64>(
+                static_cast<juce::int64>(std::ceil(neededOut * step)) + 4,
+                juce::jmin<juce::int64>(8192, clipLengthSamples - srcStart));
+
+            if (maxSrcChunk <= 0)
+            {
+                if (!looping.load())
+                {
+                    streamEof.store(true);
+                    break;
+                }
+                srcReadPos = 0.0;
+                continue;
+            }
+
+            if (srcScratch.getNumSamples() < static_cast<int>(maxSrcChunk))
+                srcScratch.setSize(2, static_cast<int>(maxSrcChunk), false, false, true);
+
+            const int readCount = static_cast<int>(maxSrcChunk);
+            reader->read(&srcScratch, 0, readCount, srcStart, true, clipNumChannels > 1);
+            const float* ch0 = srcScratch.getReadPointer(0);
+            const float* ch1 = clipNumChannels > 1 ? srcScratch.getReadPointer(1) : ch0;
+
+            while (produced < targetOut)
+            {
+                const double localPos = srcReadPos - static_cast<double>(srcStart);
+                const int i0 = static_cast<int>(localPos);
+                if (i0 < 0 || i0 >= readCount)
+                    break;
+                const int i1 = juce::jmin(readCount - 1, i0 + 1);
+                const float frac = static_cast<float>(localPos - static_cast<double>(i0));
+
+                const float sL = ch0[i0] + (ch0[i1] - ch0[i0]) * frac;
+                const float sR = ch1[i0] + (ch1[i1] - ch1[i0]) * frac;
+                writeSample(produced++, sL, sR);
+                srcReadPos += step;
+
+                if (srcReadPos >= static_cast<double>(clipLengthSamples))
+                    break;
+            }
+        }
+
+        fifo.finishedWrite(produced);
+    }
+
     juce::TimeSliceThread& readThread;
     juce::AudioFormatManager formatManager;
-    mutable juce::SpinLock sourceLock;
+    mutable juce::CriticalSection readerLock;
 
-    std::unique_ptr<juce::AudioFormatReaderSource> readerSource;
-    std::unique_ptr<juce::BufferingAudioSource> bufferingSource;
-    std::unique_ptr<juce::ResamplingAudioSource> resamplingSource;
-    juce::AudioBuffer<float> scratchBuffer { 2, 1024 };
+    std::unique_ptr<juce::AudioFormatReader> reader;
+    juce::AudioBuffer<float> srcScratch { 2, 4096 };
+    juce::AudioBuffer<float> ringBuffer;
+    juce::AbstractFifo fifo { kRingCapacity };
 
     juce::File loadedFile;
     juce::String clipName;
-    double hostSampleRate = 44100.0;
     double clipSampleRate = 44100.0;
     int clipNumChannels = 2;
-    int maxBlockSize = 1024;
-    juce::int64 playedOutputSamples = 0;
-    juce::int64 totalOutputSamples = 0;
+    juce::int64 clipLengthSamples = 0;
+    double srcReadPos = 0.0;
 
+    std::atomic<double> hostSampleRate { 44100.0 };
     std::atomic<bool> playing { false };
     std::atomic<bool> looping { false };
+    std::atomic<bool> streamEof { true };
+    std::atomic<juce::int64> playedOutputSamples { 0 };
+    std::atomic<juce::int64> totalOutputSamples { 0 };
     std::atomic<double> positionSec { 0.0 };
     std::atomic<double> durationSec { 0.0 };
 };

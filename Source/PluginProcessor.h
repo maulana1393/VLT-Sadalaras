@@ -209,6 +209,7 @@ private:
     juce::TimeSliceThread recorderThread { "SadalarasWavRecorder" };
     juce::CriticalSection recorderLock;
     std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> threadedWriter;
+    juce::AudioBuffer<float> recStereoScratch { 2, 1024 };
     std::atomic<bool> recordingActive { false };
 
     mutable juce::CriticalSection bankLock;

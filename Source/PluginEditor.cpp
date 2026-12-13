@@ -327,9 +327,11 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
     variationPanel.onAddPadClicked = [this]()
     {
         showToast("Tambah Pad: pilih satu atau beberapa berkas audio (.wav, .aif, .flac) untuk langsung dijadikan pad baru.");
-        chooseAudioFiles("Pilih berkas audio (setiap berkas menjadi satu pad baru)", [this](const juce::Array<juce::File>& files)
+        juce::Component::SafePointer<VLTSadalarasAudioProcessorEditor> safe(this);
+        chooseAudioFiles("Pilih berkas audio (setiap berkas menjadi satu pad baru)", [safe](const juce::Array<juce::File>& files)
         {
-            handleFilesDropped(-1, files);
+            if (safe != nullptr)
+                safe->handleFilesDropped(-1, files);
         });
     };
 
@@ -1028,7 +1030,7 @@ void VLTSadalarasAudioProcessorEditor::startTutorial(bool includeWelcome)
     });
 
     tutorialOverlay.setBounds(getLocalBounds());
-    tutorialOverlay.start(std::move(steps), 0, !audioProcessor.shouldAutoShowTutorial());
+    tutorialOverlay.start(std::move(steps), 0, true);
 }
 
 void VLTSadalarasAudioProcessorEditor::showDemoMenu()
@@ -1687,6 +1689,10 @@ void VLTSadalarasAudioProcessorEditor::openSessionEditor()
             [this]()
             {
                 return audioProcessor.isSessionPreviewPlaying();
+            },
+            [this]()
+            {
+                return audioProcessor.getSessionPreviewFile();
             });
     }
     sessionWindow->setVisible(true);

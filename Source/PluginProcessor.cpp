@@ -1808,6 +1808,7 @@ void VLTSadalarasAudioProcessor::prepareToPlay(double sampleRate, int samplesPer
     demoPlayer.prepareToPlay(currentSampleRate);
     audioDemoPlayer.prepareToPlay(currentSampleRate, samplesPerBlock);
     sessionPreviewPlayer.prepareToPlay(currentSampleRate, samplesPerBlock);
+    recStereoScratch.setSize(2, juce::jmax(1024, samplesPerBlock), false, true, true);
 
     toneFilterL.reset();
     toneFilterR.reset();
@@ -1985,11 +1986,23 @@ void VLTSadalarasAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     const int n = buffer.getNumSamples();
 
     // Real-time safe WAV recording (merekam permainan instrumen saja, sebelum mix Demo/Pratinjau Sesi dry)
-    if (recordingActive.load())
+    if (recordingActive.load() && n > 0)
     {
         const juce::ScopedTryLock recLock(recorderLock);
         if (recLock.isLocked() && threadedWriter != nullptr)
-            threadedWriter->write(buffer.getArrayOfReadPointers(), n);
+        {
+            if (buffer.getNumChannels() >= 2)
+            {
+                threadedWriter->write(buffer.getArrayOfReadPointers(), n);
+            }
+            else if (buffer.getNumChannels() == 1)
+            {
+                const int count = juce::jmin(n, recStereoScratch.getNumSamples());
+                recStereoScratch.copyFrom(0, 0, buffer, 0, 0, count);
+                recStereoScratch.copyFrom(1, 0, buffer, 0, 0, count);
+                threadedWriter->write(recStereoScratch.getArrayOfReadPointers(), count);
+            }
+        }
     }
 
     // Mix Demo Audio & Pratinjau Sesi Excel secara dry (post-FX) dengan tetap mengikuti Master Gain

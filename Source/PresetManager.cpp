@@ -85,6 +85,8 @@ bool PresetManager::savePreset(const juce::File& presetFile,
 
     presetFile.getParentDirectory().createDirectory();
     auto state = apvts.copyState();
+    state.removeProperty("activeInstrumentPadOrder", nullptr);
+    state.removeProperty("lainnyaAlat", nullptr);
     if (activePadOrder != nullptr && !activePadOrder->isEmpty())
         state.setProperty("activeInstrumentPadOrder", activePadOrder->joinIntoString("|"), nullptr);
     if (lainnyaAlat.trim().isNotEmpty())
@@ -128,6 +130,9 @@ bool PresetManager::loadPreset(const juce::File& presetFile,
         if (outHasLainnyaAlat != nullptr)
             *outHasLainnyaAlat = true;
     }
+
+    tree.removeProperty("activeInstrumentPadOrder", nullptr);
+    tree.removeProperty("lainnyaAlat", nullptr);
 
     apvts.replaceState(tree);
     return true;

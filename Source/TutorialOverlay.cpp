@@ -79,8 +79,9 @@ void TutorialOverlay::layoutCard()
     const auto& step = steps[static_cast<size_t>(currentIndex)];
     spotlightRect = (step.targetBounds != nullptr) ? step.targetBounds() : juce::Rectangle<int>();
 
-    const int cardW = step.isWelcome ? juce::jmin(540, getWidth() - 48) : juce::jmin(430, getWidth() - 40);
-    const int cardH = step.isWelcome ? 250 : 210;
+    const int cardW = step.isWelcome ? juce::jmin(560, getWidth() - 40) : juce::jmin(470, getWidth() - 40);
+    const int desiredH = step.isWelcome ? 276 : 288;
+    const int cardH = juce::jmin(desiredH, juce::jmax(190, getHeight() - 32));
 
     if (step.isWelcome || spotlightRect.isEmpty())
     {
@@ -218,13 +219,13 @@ void TutorialOverlay::paint(juce::Graphics& g)
     area.removeFromTop(6);
 
     // Isi penjelasan
-    auto tipBox = step.tip.isNotEmpty() ? area.removeFromBottom(36) : juce::Rectangle<int>();
+    auto tipBox = step.tip.isNotEmpty() ? area.removeFromBottom(44) : juce::Rectangle<int>();
     if (step.tip.isNotEmpty())
-        area.removeFromBottom(6);
+        area.removeFromBottom(8);
 
     g.setColour(textPrimary.withAlpha(0.92f));
     g.setFont(juce::FontOptions(12.5f));
-    g.drawFittedText(step.body, area, juce::Justification::topLeft, 6);
+    g.drawFittedText(step.body, area, juce::Justification::topLeft, 7);
 
     if (step.tip.isNotEmpty())
     {
@@ -235,6 +236,6 @@ void TutorialOverlay::paint(juce::Graphics& g)
 
         g.setColour(focusRing);
         g.setFont(juce::FontOptions(11.0f));
-        g.drawFittedText("Tips: " + step.tip, tipBox.reduced(8, 4), juce::Justification::centredLeft, 2);
+        g.drawFittedText("Tips: " + step.tip, tipBox.reduced(8, 4), juce::Justification::centredLeft, 3);
     }
 }

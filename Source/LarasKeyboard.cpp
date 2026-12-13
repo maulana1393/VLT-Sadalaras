@@ -122,18 +122,27 @@ void LarasKeyboardComponent::computeGrid(int& numColsOut, int& totalRowsOut,
         return;
     }
 
+    const int maxRowsByHeight = juce::jmax(1, area.getHeight() / 48);
     int visibleRows = 1;
     if (!usesLaras)
     {
         if (count <= 8)       { visibleRows = 1; numColsOut = count; }
-        else if (count <= 16) { visibleRows = 2; numColsOut = (count + 1) / 2; }
-        else if (count <= 24) { visibleRows = 3; numColsOut = (count + 2) / 3; }
-        else                  { visibleRows = 3; numColsOut = 8; }
+        else if (count <= 16) { visibleRows = juce::jmin(2, maxRowsByHeight); numColsOut = (count + 1) / 2; }
+        else if (count <= 24) { visibleRows = juce::jmin(3, maxRowsByHeight); numColsOut = (count + 2) / 3; }
+        else                  { visibleRows = juce::jmin(3, maxRowsByHeight); numColsOut = 8; }
     }
     else
     {
-        visibleRows = (count > 24) ? 2 : 1;
-        numColsOut = (count + visibleRows - 1) / visibleRows;
+        if (count <= 24)
+        {
+            visibleRows = 1;
+            numColsOut = count;
+        }
+        else
+        {
+            visibleRows = juce::jmin(2, maxRowsByHeight);
+            numColsOut = 12;
+        }
     }
 
     totalRowsOut = (count + numColsOut - 1) / numColsOut;
@@ -622,19 +631,23 @@ void LarasKeyboardComponent::paint(juce::Graphics& g)
             }
             else
             {
+                const bool compact = cell.getHeight() < 56.0f;
+                const auto labelArea = compact
+                                           ? cell.reduced(4.0f, 5.0f).withTrimmedBottom(hasSamples ? 10.0f : 0.0f)
+                                           : cell.reduced(4.0f, 12.0f).withTrimmedBottom(hasSamples ? 6.0f : 0.0f);
                 g.setColour(isPressed ? textDark
                                       : (hasSamples ? textPrimary : textMuted));
-                g.setFont(juce::FontOptions(11.5f, juce::Font::bold));
-                g.drawFittedText(slot.label, cell.reduced(4.0f, 12.0f).toNearestInt(),
+                g.setFont(juce::FontOptions(compact ? 10.5f : 11.5f, juce::Font::bold));
+                g.drawFittedText(slot.label, labelArea.toNearestInt(),
                                  juce::Justification::centred, 2);
             }
 
             if (hasSamples)
             {
                 g.setColour(isPressed ? textDark : keyAccent);
-                g.setFont(juce::FontOptions(9.0f, juce::Font::bold));
+                g.setFont(juce::FontOptions(8.5f, juce::Font::bold));
                 g.drawText(juce::String(slot.variations.size()) + "v",
-                           cell.removeFromBottom(14.0f).toNearestInt(),
+                           cell.removeFromBottom(12.0f).toNearestInt(),
                            juce::Justification::centred);
             }
         }
