@@ -6,12 +6,13 @@ APP_DEST="/Applications/VLT Sadalaras.app"
 VST3_DEST="$HOME/Library/Audio/Plug-Ins/VST3"
 AU_DEST="$HOME/Library/Audio/Plug-Ins/Components"
 LIB_DEST="$HOME/Documents/VLT Sadalaras"
+LIB_FALLBACK="$HOME/Library/Application Support/VLT Sadalaras"
 
 echo "========================================================"
 echo "  VLT Sadalaras - Installer macOS 11+ (Intel & Apple Silicon)"
 echo "========================================================"
 
-mkdir -p "$VST3_DEST" "$AU_DEST" "$LIB_DEST"
+mkdir -p "$VST3_DEST" "$AU_DEST" "$LIB_DEST" "$LIB_FALLBACK"
 
 if [ -d "$SCRIPT_DIR/VLT Sadalaras.app" ]; then
     echo "[1/5] Memasang VLT Sadalaras.app ke /Applications..."
@@ -37,10 +38,11 @@ if [ -d "$SCRIPT_DIR/VLT Sadalaras.component" ]; then
     codesign --force --deep --sign - "$AU_DEST/VLT Sadalaras.component" 2>/dev/null || true
 fi
 
-echo "[4/5] Menyalin Samples, Assets, Presets, dan Sessions ke $LIB_DEST..."
+echo "[4/5] Menyalin Samples, Assets, Presets, dan Sessions ke $LIB_DEST dan $LIB_FALLBACK..."
 for folder in Samples Assets Presets Sessions; do
     if [ -d "$SCRIPT_DIR/$folder" ]; then
         cp -R "$SCRIPT_DIR/$folder" "$LIB_DEST/"
+        cp -R "$SCRIPT_DIR/$folder" "$LIB_FALLBACK/"
     fi
 done
 
@@ -53,6 +55,7 @@ echo "- Standalone : /Applications/VLT Sadalaras.app"
 echo "- VST3       : $VST3_DEST/VLT Sadalaras.vst3"
 echo "- AU         : $AU_DEST/VLT Sadalaras.component"
 echo "- Library    : $LIB_DEST"
+echo "- Cadangan   : $LIB_FALLBACK"
 echo ""
 read -p "Tekan Enter untuk membuka VLT Sadalaras sekarang..."
 open "$APP_DEST" 2>/dev/null || true

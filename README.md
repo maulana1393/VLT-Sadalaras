@@ -71,7 +71,7 @@ Membuat paket DMG langsung di Mac (Universal Binary `arm64;x86_64` + tes headles
 ```bash
 bash "For Mac Os/Build_macOS_DMG.command"
 ```
-Skrip tersebut membuat `dist/VLT-Sadalaras-macOS-Universal.dmg` lalu menyalinnya ke `For Mac Os/`. DMG berisi `VLT Sadalaras.app` (dengan `Samples`, `Assets`, `Presets`, `Sessions` tertanam di `Contents/Resources`), `VLT Sadalaras.vst3`, `VLT Sadalaras.component` (AU), dan `Install_Plugins_macOS.command`. Codesign memakai ad-hoc bila `VLT_SIGN_IDENTITY` tidak disetel (bukan Developer ID); notarisasi opsional lewat `VLT_NOTARY_PROFILE`.
+Skrip tersebut membuat `dist/VLT-Sadalaras-macOS-Universal.dmg` lalu menyalinnya ke `For Mac Os/`. DMG berisi `VLT Sadalaras.app`, `VLT Sadalaras.vst3`, `VLT Sadalaras.component` (AU), dan `Install_Plugins_macOS.command` yang dapat diklik dua kali. `Samples`, `Assets`, `Presets`, dan `Sessions` tertanam di `Contents/Resources` pada ketiga bundle sehingga aplikasi dan plugin langsung siap pakai; plugin mencari pustaka lewat path modulnya sendiri (`dladdr`) lalu `~/Documents/VLT Sadalaras` dan cadangan `~/Library/Application Support/VLT Sadalaras`. Aplikasi Standalone memakai `Source/StandaloneApp.cpp` yang mengaktifkan semua MIDI input otomatis saat dibuka. Codesign memakai ad-hoc bila `VLT_SIGN_IDENTITY` tidak disetel (bukan Developer ID); notarisasi opsional lewat `VLT_NOTARY_PROFILE`.
 
 ### Linux
 ```bash

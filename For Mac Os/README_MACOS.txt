@@ -10,8 +10,10 @@ Cara Memasang di macOS:
 1. Klik 2x berkas "VLT-Sadalaras-macOS-Universal.dmg".
 2. Di dalam jendela DMG, pilih salah satu cara:
    - Cara 1 (Direkomendasikan: Standalone + VST3 + AU + Pustaka Lengkap):
-     Buka Terminal, lalu jalankan:
-       bash "/Volumes/VLT Sadalaras/Install_Plugins_macOS.command"
+     Klik 2x "Install_Plugins_macOS.command".
+     Jika macOS meminta konfirmasi berkas dari internet, klik kanan berkas lalu pilih "Buka"
+     (atau lewat Terminal: bash "/Volumes/VLT Sadalaras/Install_Plugins_macOS.command").
+     Skrip memasang semua komponen lalu langsung membuka aplikasi.
    - Cara 2 (Aplikasi Mandiri saja):
      Seret "VLT Sadalaras.app" ke folder "Applications".
 3. Jika macOS menampilkan peringatan "tidak dapat diverifikasi" (cukup 1 kali):
@@ -19,12 +21,16 @@ Cara Memasang di macOS:
      xattr -cr "/Applications/VLT Sadalaras.app"
      open "/Applications/VLT Sadalaras.app"
    Atau buka Pengaturan Sistem -> Privasi & Keamanan -> klik "Tetap Buka".
+4. Di DAW, pindai ulang plugin bila perlu. Pustaka (Samples, Assets, Presets, Sessions)
+   sudah tertanam di dalam bundle .app, .vst3, dan .component sehingga plugin langsung
+   siap pakai; aplikasi Standalone otomatis mengaktifkan semua MIDI input saat dibuka.
 
 Lokasi Terpasang:
 - Aplikasi Mandiri : /Applications/VLT Sadalaras.app
 - Plugin VST3      : ~/Library/Audio/Plug-Ins/VST3/VLT Sadalaras.vst3
 - Plugin AU        : ~/Library/Audio/Plug-Ins/Components/VLT Sadalaras.component
 - Pustaka & Sesi   : ~/Documents/VLT Sadalaras/ (Samples, Assets, Presets, Sessions, Recordings)
+- Cadangan pustaka : ~/Library/Application Support/VLT Sadalaras/
 
 Pembaruan Utama Versi 1.4.0:
 1. Sambutan Awal, Tur Interaktif 14 Langkah (tombol "Panduan"), Tooltip 100% aktif,

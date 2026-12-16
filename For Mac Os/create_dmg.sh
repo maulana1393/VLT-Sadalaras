@@ -42,6 +42,19 @@ cp "$ROOT_DIR/installer/macos/Install_Plugins_macOS.command" "$STAGE_DIR/"
 chmod +x "$STAGE_DIR/Install_Plugins_macOS.command"
 ln -s /Applications "$STAGE_DIR/Applications"
 
+# Tanam pustaka juga di dalam bundle VST3 & AU agar plugin langsung siap pakai di DAW
+# meskipun plugin disalin manual tanpa menjalankan Install_Plugins_macOS.command.
+for PLUGIN_BUNDLE in "$STAGE_DIR/VLT Sadalaras.vst3" "$STAGE_DIR/VLT Sadalaras.component"; do
+    if [ -d "$PLUGIN_BUNDLE" ]; then
+        PLUGIN_RES="$PLUGIN_BUNDLE/Contents/Resources"
+        mkdir -p "$PLUGIN_RES"
+        cp -R "$ROOT_DIR/Samples" "$PLUGIN_RES/"
+        cp -R "$ROOT_DIR/Assets" "$PLUGIN_RES/"
+        cp -R "$ROOT_DIR/Presets" "$PLUGIN_RES/"
+        cp -R "$ROOT_DIR/Sessions" "$PLUGIN_RES/"
+    fi
+done
+
 # Ad-hoc code sign all bundles so Apple Silicon (M1/M2/M3/M4) accepts the Universal Binary cleanly.
 # Jika cert Developer ID tersedia (VLT_SIGN_IDENTITY), pakai itu + hardened runtime;
 # jika tidak, tetap ad-hoc (bukan "signed" Developer ID).

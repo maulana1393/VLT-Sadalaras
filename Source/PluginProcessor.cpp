@@ -5,9 +5,38 @@
 #include <cstddef>
 #include <map>
 
+   #if JUCE_MAC
+    #include <dlfcn.h>
+   #endif
+
 namespace
 {
     constexpr int kDemoRandomGroupCount = 3;
+
+    // Folder pustaka dianggap valid bila berisi Samples atau Assets.
+    bool isUsableLibraryRoot(const juce::File& root)
+    {
+        return root.getChildFile("Samples").isDirectory()
+            || root.getChildFile("Assets").isDirectory();
+    }
+
+   #if JUCE_MAC
+    // Di macOS, File::currentExecutableFile saat plugin dimuat DAW menunjuk ke
+    // executable host (Logic/GarageBand/dll), bukan ke bundle plugin. dladdr
+    // memberi path binary modul ini (aplikasi, VST3, atau AU) sehingga folder
+    // Resources di dalam bundle bisa ditemukan.
+    juce::File getBundleResourcesFromModulePath()
+    {
+        Dl_info info {};
+        if (dladdr(reinterpret_cast<const void*>(&getBundleResourcesFromModulePath), &info) != 0
+            && info.dli_fname != nullptr)
+        {
+            const juce::File moduleFile(juce::String::fromUTF8(info.dli_fname));
+            return moduleFile.getParentDirectory().getSiblingFile("Resources");
+        }
+        return {};
+    }
+   #endif
 
     std::unique_ptr<juce::XmlElement> readSettingsXml()
     {
@@ -1227,22 +1256,25 @@ juce::File VLTSadalarasAudioProcessor::detectDefaultLibraryRoot()
     const juce::File exeFile = juce::File::getSpecialLocation(juce::File::currentExecutableFile);
 
    #if JUCE_MAC
-    // 1. Self-contained macOS .app / plugin bundle Resources folder
-    const juce::File bundleResources = exeFile.getParentDirectory().getSiblingFile("Resources");
-    if (bundleResources.getChildFile("Samples").isDirectory()
-        || bundleResources.getChildFile("Assets").isDirectory())
-    {
+    // 1. Resources di dalam bundle modul ini (aplikasi .app, VST3, atau AU).
+    //    Paket DMG menanamkan Samples/Assets/Presets/Sessions di sini sehingga
+    //    plugin langsung siap pakai di DAW.
+    const juce::File bundleResources = getBundleResourcesFromModulePath();
+    if (isUsableLibraryRoot(bundleResources))
         return bundleResources;
-    }
 
-    // 2. Standard macOS user library location installed by Install_Plugins_macOS.command
+    // 2. Lokasi pustaka pengguna yang dipasang Install_Plugins_macOS.command
     const juce::File macDocsLib = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
                                       .getChildFile("VLT Sadalaras");
-    if (macDocsLib.getChildFile("Samples").isDirectory()
-        || macDocsLib.getChildFile("Assets").isDirectory())
-    {
+    if (isUsableLibraryRoot(macDocsLib))
         return macDocsLib;
-    }
+
+    // 3. Cadangan di Application Support (lebih ramah untuk host DAW tersandbox)
+    const juce::File macAppSupportLib = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+                                            .getChildFile("Application Support")
+                                            .getChildFile("VLT Sadalaras");
+    if (isUsableLibraryRoot(macAppSupportLib))
+        return macAppSupportLib;
    #endif
 
     // Search upward from executable/plugin location for a folder containing "Samples".
@@ -2689,9 +2721,17 @@ void VLTSadalarasAudioProcessor::setStateInformation(const void* data, int sizeI
         apvts.replaceState(tree);
         loadMidiLearnFromState();
         if (savedRoot.isNotEmpty())
-            setLibraryRoot(juce::File(savedRoot));
+        {
+            const juce::File savedLibrary(savedRoot);
+            // State bisa berasal dari folder yang sudah dipindah/dihapus (mis. proyek
+            // dari komputer lain atau aplikasi yang sempat dibuka dari DMG).
+            setLibraryRoot(isUsableLibraryRoot(savedLibrary) ? savedLibrary
+                                                             : detectDefaultLibraryRoot());
+        }
         else
+        {
             reloadActiveBank();
+        }
     }
 }
 

@@ -18,13 +18,9 @@ Unduh versi terbaru di https://github.com/maulana1393/VLT-Sadalaras/releases/lat
 ## macOS 11 atau Lebih Baru (Intel dan Apple Silicon)
 
 1. Unduh `VLT-Sadalaras-macOS-Universal.dmg`, lalu klik dua kali.
-2. Buka **Terminal** (Spotlight, ketik "Terminal"), lalu jalankan:
+2. Di jendela DMG, klik dua kali `Install_Plugins_macOS.command`. Jika macOS meminta konfirmasi karena berkas berasal dari internet, klik kanan berkas lalu pilih **Buka** (atau jalankan lewat Terminal: `bash "/Volumes/VLT Sadalaras/Install_Plugins_macOS.command"`).
 
-   ```bash
-   bash "/Volumes/VLT Sadalaras/Install_Plugins_macOS.command"
-   ```
-
-   Skrip ini memasang aplikasi ke `/Applications`, plugin VST3 dan Audio Unit, serta menyalin pustaka rekaman ke `~/Documents/VLT Sadalaras`.
+   Skrip ini memasang aplikasi ke `/Applications`, plugin VST3 dan Audio Unit, menyalin pustaka ke `~/Documents/VLT Sadalaras` (serta cadangan di `~/Library/Application Support/VLT Sadalaras`), lalu membuka aplikasi. Pustaka (`Samples`, `Assets`, `Presets`, `Sessions`) juga sudah tertanam di dalam bundle `.app`, `.vst3`, dan `.component`, sehingga plugin langsung berbunyi begitu dipindai DAW.
 3. Jika macOS menolak membuka aplikasi ("tidak dapat diverifikasi"), jalankan:
 
    ```bash
@@ -33,7 +29,7 @@ Unduh versi terbaru di https://github.com/maulana1393/VLT-Sadalaras/releases/lat
    ```
 
    Atau klik kanan aplikasi, pilih **Buka**, lalu **Buka** lagi. Alternatif lain: **Pengaturan Sistem, Privasi & Keamanan, Tetap Buka** (cukup dilakukan sekali).
-4. Di DAW, lakukan pemindaian ulang plugin (Logic: otomatis; Ableton/Reaper: Rescan).
+4. Di DAW, lakukan pemindaian ulang plugin (Logic: otomatis; Ableton/Reaper: Rescan). Aplikasi Standalone otomatis mengaktifkan seluruh perangkat MIDI input yang terpasang saat dibuka (termasuk yang dicolokkan belakangan); di DAW, MIDI mengikuti host. Semua fitur (PIANO 88, tur 14 langkah, tempo DAW/internal, WAV ikut tempo) langsung aktif tanpa penyetelan tambahan.
 
 **Membangun sendiri dari kode sumber di Mac (opsional):**
 ```bash
@@ -45,7 +41,7 @@ Perintah tersebut mengompilasi Universal Binary (Intel + Apple Silicon), menjala
 
 1. **Sambutan Awal dan Tur Interaktif:** Saat pertama kali dibuka, VLT Sadalaras menampilkan pop-up sambutan dan **Tur Panduan Interaktif 14 Langkah** yang menyorot langsung setiap bagian layar (termasuk PIANO 88, sinkron tempo DAW, dan rekaman WAV ikut tempo). Anda dapat membukanya kembali kapan saja lewat tombol **Panduan** di kanan atas, termasuk submenu **Tur Fitur Baru**, serta mengarahkan kursor ke tombol atau kenop mana pun untuk membaca tooltip fungsinya.
 2. **Pilih Instrumen dan Laras:** Pilih instrumen bawaan (**Kendang**, **Slompret**, **Gong**, **Kenong** / Kethuk, **Angklung**, **Bonang**, **Ketipung**, **Senggak**) atau **Lainnya** (untuk alat musik tambahan), lalu pilih laras **SLENDRO** atau **PELOG** untuk instrumen melodis.
-3. **Mainkan Instrumen:** Klik pad, tahan tombol huruf pada papan ketik komputer (pemetaan QWERTY dapat ditahan seperti menahan tuts), atau gunakan controller MIDI. Pad ikut menyala secara langsung saat Demo atau MIDI berbunyi. Tombol **Tampilan** berganti siklus **PAD → TUTS → PIANO 88 → PAD**: TUTS menampilkan tuts piano untuk semua instrumen (melodis: 15 tuts Slendro / 21 tuts Pelog; ritmis: satu tuts per pad); **PIANO 88** menampilkan piano lengkap A0–C8 (52 tuts putih + 36 tuts hitam) dengan tuts terang untuk nada yang ada rekamannya dan abu-abu untuk yang kosong. `Panah atas/bawah` menggeser oktaf QWERTY, dan indikator nada MIDI tampil di baris keyboard.
+3. **Mainkan Instrumen:** Klik pad, tahan tombol huruf pada papan ketik komputer (pemetaan QWERTY dapat ditahan seperti menahan tuts), atau gunakan controller MIDI. Di aplikasi mandiri (Standalone), semua keyboard/controller MIDI yang terpasang langsung diaktifkan otomatis saat aplikasi dibuka; di DAW, MIDI mengikuti host. Pad ikut menyala secara langsung saat Demo atau MIDI berbunyi. Tombol **Tampilan** berganti siklus **PAD → TUTS → PIANO 88 → PAD**: TUTS menampilkan tuts piano untuk semua instrumen (melodis: 15 tuts Slendro / 21 tuts Pelog; ritmis: satu tuts per pad); **PIANO 88** menampilkan piano lengkap A0–C8 (52 tuts putih + 36 tuts hitam) dengan tuts terang untuk nada yang ada rekamannya dan abu-abu untuk yang kosong. `Panah atas/bawah` menggeser oktaf QWERTY, dan indikator nada MIDI tampil di baris keyboard.
 4. **Awal Sampel & Mode Putar:** Panel **SUARA & PITCH** menyediakan **AWAL SAMPEL** (0–1000 ms) dan mode putar **Otomatis** (cerdas per instrumen), **Klasik** (berhenti mengikuti pelepasan tuts), atau **One-Shot** (diputar penuh sampai sampel habis). Klik kanan sebuah pad untuk mengatur mode dan awal sampel khusus pad tersebut, atau mengembalikannya ke default global. Setelan per pad tersimpan di `settings.xml`.
 5. **Pemutar Demo (Rekaman Audio dan MIDI):**
    - Klik tombol panah (**v**) di samping tombol **DEMO** untuk memilih sumber Demo:

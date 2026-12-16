@@ -82,7 +82,13 @@ target_compile_definitions(VLTSadalaras
         JUCE_WEB_BROWSER=0
         JUCE_USE_CURL=0
         JUCE_VST3_CAN_REPLACE_VST2=0
+        JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP=1
 )
+
+# Aplikasi Standalone kustom: aktifkan semua perangkat MIDI input otomatis saat dibuka.
+if(TARGET VLTSadalaras_Standalone)
+    target_sources(VLTSadalaras_Standalone PRIVATE Source/StandaloneApp.cpp)
+endif()
 
 target_link_libraries(VLTSadalaras
     PRIVATE
