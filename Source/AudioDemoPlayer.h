@@ -33,7 +33,7 @@ public:
         const juce::ScopedLock lock(readerLock);
         hostSampleRate.store(safeRate);
         if (reader != nullptr && clipSampleRate > 0.0)
-            totalOutputSamples.store(static_cast<juce::int64>(std::ceil(durationSec.load() * safeRate)));
+            refreshTempoDerivedValuesLocked();
     }
 
     void releaseResources()
@@ -49,6 +49,7 @@ public:
         playedOutputSamples.store(0);
         positionSec.store(0.0);
         durationSec.store(0.0);
+        playDurationSec.store(0.0);
         totalOutputSamples.store(0);
     }
 
@@ -78,9 +79,8 @@ public:
         clipLengthSamples = reader->lengthInSamples;
 
         const double dur = static_cast<double>(clipLengthSamples) / clipSampleRate;
-        const double rate = hostSampleRate.load();
         durationSec.store(dur);
-        totalOutputSamples.store(static_cast<juce::int64>(std::ceil(dur * rate)));
+        refreshTempoDerivedValuesLocked();
 
         resetStreamLocked();
         fillRingChunkLocked(8192);
@@ -138,11 +138,24 @@ public:
     }
 
     double getPositionSeconds() const noexcept { return positionSec.load(); }
-    double getDurationSeconds() const noexcept { return durationSec.load(); }
+    double getDurationSeconds() const noexcept { return playDurationSec.load(); }
+    double getClipDurationSeconds() const noexcept { return durationSec.load(); }
+
+    // Rasio tempo: 1.0 = tempo asli, >1 = lebih cepat, <1 = lebih lambat.
+    // Dipakai P1 (sinkron WAV ke tempo DAW). Aman dipanggil dari audio thread (atomik).
+    void setTempoRatio(double ratio) noexcept
+    {
+        const double clamped = juce::jlimit(0.25, 4.0, ratio);
+        const double prev = tempoRatio.exchange(clamped);
+        if (std::abs(prev - clamped) > 1.0e-9)
+            refreshTempoDerivedValuesLocked();
+    }
+
+    double getTempoRatio() const noexcept { return tempoRatio.load(); }
 
     float getProgressNormalized() const noexcept
     {
-        const double dur = durationSec.load();
+        const double dur = playDurationSec.load();
         if (dur <= 0.0001)
             return 0.0f;
         return static_cast<float>(juce::jlimit(0.0, 1.0, positionSec.load() / dur));
@@ -224,9 +237,21 @@ private:
     {
         fifo.reset();
         srcReadPos = 0.0;
+        smoothedRatio = tempoRatio.load();
         streamEof.store(reader == nullptr);
         playedOutputSamples.store(0);
         positionSec.store(0.0);
+    }
+
+    // Durasi & jumlah sampel output mengikuti rasio tempo (dipanggil saat rasio/sample rate berubah).
+    void refreshTempoDerivedValuesLocked()
+    {
+        const double ratio = juce::jmax(0.25, tempoRatio.load());
+        const double dur = durationSec.load();
+        const double sr = hostSampleRate.load();
+        playDurationSec.store(dur / ratio);
+        if (sr > 0.0)
+            totalOutputSamples.store(static_cast<juce::int64>(std::ceil((dur / ratio) * sr)));
     }
 
     void fillRingChunkLocked(int maxOutputSamples)
@@ -240,7 +265,9 @@ private:
             return;
 
         const double rate = hostSampleRate.load();
-        const double step = (rate > 0.0 && clipSampleRate > 0.0) ? (clipSampleRate / rate) : 1.0;
+        const double baseStep = (rate > 0.0 && clipSampleRate > 0.0) ? (clipSampleRate / rate) : 1.0;
+        const double targetRatio = tempoRatio.load();
+        const double smoothCoeff = rate > 0.0 ? juce::jmin(1.0, 1.0 / (rate * 0.02)) : 1.0;
 
         int produced = 0;
         int start1 = 0, size1 = 0, start2 = 0, size2 = 0;
@@ -272,7 +299,7 @@ private:
             const juce::int64 srcStart = static_cast<juce::int64>(srcReadPos);
             const int neededOut = targetOut - produced;
             const juce::int64 maxSrcChunk = juce::jmin<juce::int64>(
-                static_cast<juce::int64>(std::ceil(neededOut * step)) + 4,
+                static_cast<juce::int64>(std::ceil(neededOut * baseStep * juce::jmax(1.0, targetRatio))) + 4,
                 juce::jmin<juce::int64>(8192, clipLengthSamples - srcStart));
 
             if (maxSrcChunk <= 0)
@@ -306,7 +333,9 @@ private:
                 const float sL = ch0[i0] + (ch0[i1] - ch0[i0]) * frac;
                 const float sR = ch1[i0] + (ch1[i1] - ch1[i0]) * frac;
                 writeSample(produced++, sL, sR);
-                srcReadPos += step;
+                // Ramp halus rasio tempo per sampel supaya perubahan BPM host tidak menimbulkan klik.
+                smoothedRatio += (targetRatio - smoothedRatio) * smoothCoeff;
+                srcReadPos += baseStep * juce::jmax(0.01, smoothedRatio);
 
                 if (srcReadPos >= static_cast<double>(clipLengthSamples))
                     break;
@@ -333,6 +362,9 @@ private:
     double srcReadPos = 0.0;
 
     std::atomic<double> hostSampleRate { 44100.0 };
+    std::atomic<double> tempoRatio { 1.0 };
+    std::atomic<double> playDurationSec { 0.0 };
+    double smoothedRatio = 1.0;
     std::atomic<bool> playing { false };
     std::atomic<bool> looping { false };
     std::atomic<bool> streamEof { true };

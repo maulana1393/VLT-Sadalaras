@@ -30,12 +30,9 @@ Name: "{commonappdata}\VLT Sadalaras"; Permissions: users-modify
 [Files]
 Source: "..\..\build\VLTSadalaras_artefacts\Release\Standalone\VLT Sadalaras.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\build\VLTSadalaras_artefacts\Release\VST3\VLT Sadalaras.vst3\*"; DestDir: "{commoncf}\VST3\VLT Sadalaras.vst3"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "..\..\Samples\*"; DestDir: "{app}\Samples"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "..\..\Assets\*"; DestDir: "{app}\Assets"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "..\..\Presets\*"; DestDir: "{app}\Presets"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\PANDUAN.md"; DestDir: "{app}"; Flags: ignoreversion
-; Pustaka untuk plugin VST3 di DAW dan folder sesi yang bisa ditulis pengguna.
+; Satu sumber pustaka untuk Standalone dan VST3 (tidak diduplikasi ke {app}).
 Source: "..\..\Samples\*"; DestDir: "{commonappdata}\VLT Sadalaras\Samples"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\..\Assets\*"; DestDir: "{commonappdata}\VLT Sadalaras\Assets"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\..\Presets\*"; DestDir: "{commonappdata}\VLT Sadalaras\Presets"; Flags: ignoreversion recursesubdirs createallsubdirs onlyifdoesntexist
@@ -48,3 +45,19 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+  begin
+    if not UninstallSilent then
+    begin
+      if MsgBox('Hapus juga pustaka, rekaman, sesi, dan setelan pengguna di:' + #13#10 +
+                ExpandConstant('{commonappdata}\VLT Sadalaras') + #13#10#13#10 +
+                'Pilih No untuk mempertahankan data Anda.',
+                mbConfirmation, MB_YESNO) = IDYES then
+        DelTree(ExpandConstant('{commonappdata}\VLT Sadalaras'), True, True, True);
+    end;
+  end;
+end;

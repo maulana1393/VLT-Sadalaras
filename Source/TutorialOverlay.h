@@ -6,7 +6,8 @@
 #include <vector>
 
 // Overlay pop-up selamat datang dan tur panduan interaktif langkah demi langkah.
-class TutorialOverlay final : public juce::Component
+class TutorialOverlay final : public juce::Component,
+                              private juce::Timer
 {
 public:
     struct Step
@@ -16,6 +17,12 @@ public:
         juce::String tip;
         std::function<juce::Rectangle<int>()> targetBounds; // kosong = kartu selamat datang di tengah
         bool isWelcome = false;
+        juce::String badgeText;             // opsional: pengganti label "LANGKAH X DARI Y"
+        juce::String altLabel;              // opsional: tombol kedua (mis. "Tur Lengkap")
+        int altJumpIndex = -1;              // langkah tujuan tombol kedua
+        std::function<void()> onShow;       // dipanggil saat langkah mulai tampil
+        juce::String practiceHint;          // opsional: instruksi latihan ("coba klik pad")
+        std::function<bool()> practiceDone; // opsional: latihan selesai bila true
     };
 
     TutorialOverlay();
@@ -33,14 +40,19 @@ public:
 private:
     void showStep(int index);
     void layoutCard();
+    void updateNextState();
+    void timerCallback() override;
+    bool isPracticeLocked() const;
 
     std::vector<Step> steps;
     int currentIndex = 0;
+    bool practiceSatisfied = false;
     juce::Rectangle<int> spotlightRect;
     juce::Rectangle<int> cardRect;
 
     juce::TextButton prevButton { "Sebelumnya" };
     juce::TextButton nextButton { "Lanjut" };
+    juce::TextButton altButton;
     juce::TextButton skipButton { "Lewati" };
     juce::ToggleButton dontShowToggle { "Jangan tampilkan otomatis saat dibuka" };
 

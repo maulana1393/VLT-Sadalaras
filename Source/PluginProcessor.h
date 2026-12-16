@@ -11,7 +11,8 @@
 #include "SessionTemplate.h"
 #include <atomic>
 
-class VLTSadalarasAudioProcessor final : public juce::AudioProcessor
+class VLTSadalarasAudioProcessor final : public juce::AudioProcessor,
+                                         private juce::AsyncUpdater
 {
 public:
     VLTSadalarasAudioProcessor();
@@ -29,9 +30,9 @@ public:
     const juce::String getName() const override { return JucePlugin_Name; }
 
     bool acceptsMidi() const override { return true; }
-    bool producesMidi() const override { return false; }
+    bool producesMidi() const override { return true; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.0; }
+    double getTailLengthSeconds() const override;
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
@@ -98,6 +99,16 @@ public:
     void clearInstrumentImage();
     bool hasUserInstrumentImage() const;
 
+    // Setelan aplikasi di settings.xml (mis. layout keyboard, grup Demo Acak).
+    juce::String getAppSetting(const juce::String& key, const juce::String& defaultValue = {}) const;
+    void setAppSetting(const juce::String& key, const juce::String& value);
+
+    // Sample Start & mode putar per pad. Nilai negatif berarti mengikuti default global.
+    PadPlaybackMeta getPadPlaybackMetaForSlot(int slotIndex) const;
+    juce::String setPadPlaybackForSlot(int slotIndex, float startMsOverride, int modeOverride,
+                                       float sourceBpmOverride = -1.0f, int stretchModeOverride = -1);
+    juce::String saveDemoMidiWithTempoMap(const juce::File& targetFile) const;
+
     std::shared_ptr<LoadedInstrumentBank> getActiveBankSnapshot() const;
     bool isLoadingBank() const noexcept { return loadingBank.load(); }
     juce::File getActiveInstrumentImageFile() const;
@@ -105,7 +116,19 @@ public:
     int getLastTriggeredMidiNote() const;
     int getLastTriggeredVariationIndex() const;
     int getActiveVoiceCount() const;
+    int getTriggerCount() const { return samplerEngine.getTriggerCount(); }
     std::shared_ptr<SampleVariation> getLastTriggeredVariation() const;
+
+    // MIDI Learn: petakan CC dari controller ke kenop (disimpan di state plugin/proyek).
+    static juce::StringArray midiLearnParamIds();
+    void startMidiLearn(const juce::String& paramId);
+    void cancelMidiLearn();
+    void clearMidiLearn(const juce::String& paramId);
+    int getMidiLearnCc(const juce::String& paramId) const;
+    bool isMidiLearnArmed() const noexcept { return midiLearnArmed.load() >= 0; }
+    juce::String getMidiLearnTargetId() const;
+    int getMidiLearnVersion() const noexcept { return midiLearnVersion.load(); }
+    juce::String getMidiLearnLastMessage() const;
     float getOutputLevelL() const noexcept { return outputLevelL.load(); }
     float getOutputLevelR() const noexcept { return outputLevelR.load(); }
     void selectAndPreviewVariation(int midiNote, int variationIndex);
@@ -140,6 +163,12 @@ public:
 
     std::vector<DemoSourceItem> getAvailableDemoSources() const;
     juce::String selectDemoAudioFile(const juce::File& file, bool autoStart = true);
+
+    // Demo Acak: undi rekaman dari grup tercentang tanpa mengulang sampai semua sumber habis.
+    // groupIndex: 0 = Sesi DEMO, 1 = Recordings, 2 = Pad Instrumen Aktif.
+    juce::String playRandomDemoRecording(bool autoStart = true);
+    void setDemoRandomGroupEnabled(int groupIndex, bool enabled);
+    bool isDemoRandomGroupEnabled(int groupIndex) const;
     juce::String addDemoRecordingToSession(const juce::File& file);
     void selectDemoPadPreview(bool autoStart = true);
     void selectDemoAdaptiveMidi(bool autoStart = true);
@@ -163,6 +192,22 @@ public:
     void setDemoTempoBpm(double bpm);
     double getDemoTempoBpm() const noexcept { return demoPlayer.getTempoBpm(); }
 
+    // Sinkronisasi tempo DAW: BPM & transport dibaca dari AudioPlayHead host (VST3/AU).
+    bool isHostTempoAvailable() const noexcept { return hostTempoValid.load(); }
+    double getHostTempoBpm() const noexcept { return hostTempoBpm.load(); }
+    bool isHostTransportPlaying() const noexcept { return hostTransportPlaying.load(); }
+    double getEffectiveTempoBpm() const noexcept
+    {
+        const double hb = hostTempoBpm.load();
+        if (followHostTransport.load() && hostTempoValid.load() && hb > 0.0)
+            return hb;
+        return demoPlayer.getTempoBpm();
+    }
+    bool isTempoFollowingHost() const noexcept;
+    void setFollowHostTransport(bool shouldFollow);
+    bool getFollowHostTransport() const noexcept { return followHostTransport.load(); }
+    bool isMidiDemoWaitingForTransport() const noexcept { return demoPlayer.isWaitingForHostTransport(); }
+
     // Pratinjau audio langsung untuk Sesi Excel (dry / post-FX)
     juce::String toggleSessionPreviewAudio(const juce::File& audioFile);
     void stopSessionPreviewAudio();
@@ -173,6 +218,22 @@ public:
 
 private:
     static juce::File detectDefaultLibraryRoot();
+
+    // MIDI Learn
+    static constexpr int kMidiLearnParamCount = 15;
+    static constexpr int kMidiLearnNoCc = -1;
+    void handleAsyncUpdate() override;
+    void processMidiLearn(const juce::MidiBuffer& midiMessages);
+    void loadMidiLearnFromState();
+    std::array<std::atomic<int>, kMidiLearnParamCount> midiLearnCc;
+    std::array<juce::RangedAudioParameter*, kMidiLearnParamCount> midiLearnParamPtrs {};
+    std::array<std::atomic<int>, 128> midiLearnCcToParam;
+    std::atomic<int> midiLearnArmed { -1 };
+    std::atomic<int> midiLearnPendingParam { -1 };
+    std::atomic<int> midiLearnPendingCc { -1 };
+    std::atomic<int> midiLearnVersion { 0 };
+    mutable juce::SpinLock midiLearnLock;
+    juce::String midiLearnLastMessage;
 
     juce::AudioProcessorValueTreeState apvts;
     PresetManager presetManager;
@@ -188,6 +249,17 @@ private:
     bool userSelectedDemoSource = false;
     juce::File selectedDemoFile;
     std::atomic<bool> demoLooping { false };
+
+    // Jam host: BPM, posisi beat (PPQ), transport, dan birama.
+    std::atomic<double> hostTempoBpm { 0.0 };
+    std::atomic<double> hostPpqBeats { 0.0 };
+    std::atomic<int> hostBeatsPerBar { 4 };
+    std::atomic<bool> hostTempoValid { false };
+    std::atomic<bool> hostTransportPlaying { false };
+    std::atomic<bool> followHostTransport { true };
+    std::atomic<double> reportedTailSeconds { 0.0 };
+    void updateHostTempoFromPlayhead();
+    void updateReportedTailLength();
     juce::File currentRecordingFile;
     juce::File lastRecordedWavFile;
     juce::IIRFilter toneFilterL, toneFilterR;
@@ -216,6 +288,11 @@ private:
     juce::File libraryRoot;
     juce::StringArray padOrder[InstrumentModel::kInstrumentCount];
     juce::String lainnyaAlat;   // alat tambahan yang sedang dipilih; kosong = semua
+
+    mutable juce::CriticalSection settingsLock;
+    std::map<juce::String, PadPlaybackMeta> padMeta;   // kunci: "<instrumen>/<keyId>"
+    juce::StringArray demoRandomHistory;               // riwayat undian Demo Acak
+    bool demoRandomGroupEnabled[3] { true, true, true };
 
     struct SessionSnapshot
     {

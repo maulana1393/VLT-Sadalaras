@@ -35,33 +35,46 @@ Unduh versi terbaru di https://github.com/maulana1393/VLT-Sadalaras/releases/lat
    Atau klik kanan aplikasi, pilih **Buka**, lalu **Buka** lagi. Alternatif lain: **Pengaturan Sistem, Privasi & Keamanan, Tetap Buka** (cukup dilakukan sekali).
 4. Di DAW, lakukan pemindaian ulang plugin (Logic: otomatis; Ableton/Reaper: Rescan).
 
+**Membangun sendiri dari kode sumber di Mac (opsional):**
+```bash
+bash "For Mac Os/Build_macOS_DMG.command"
+```
+Perintah tersebut mengompilasi Universal Binary (Intel + Apple Silicon), menjalankan uji otomatis `VLTSadalarasTests`, lalu membuat ulang `VLT-Sadalaras-macOS-Universal.dmg` di folder `For Mac Os/`. Tekan `Cmd+Q` di Logic/GarageBand bila AU baru tidak langsung terbaca, lalu buka ulang DAW.
+
 ## Panduan Cepat Memakai Aplikasi
 
-1. **Sambutan Awal dan Tur Interaktif:** Saat pertama kali dibuka, VLT Sadalaras menampilkan pop-up sambutan dan **Tur Panduan Interaktif 8 Langkah** yang menyorot langsung setiap bagian layar. Anda dapat membukanya kembali kapan saja lewat tombol **Panduan** di kanan atas, serta mengarahkan kursor ke tombol atau kenop mana pun untuk membaca tooltip fungsinya.
+1. **Sambutan Awal dan Tur Interaktif:** Saat pertama kali dibuka, VLT Sadalaras menampilkan pop-up sambutan dan **Tur Panduan Interaktif 14 Langkah** yang menyorot langsung setiap bagian layar (termasuk PIANO 88, sinkron tempo DAW, dan rekaman WAV ikut tempo). Anda dapat membukanya kembali kapan saja lewat tombol **Panduan** di kanan atas, termasuk submenu **Tur Fitur Baru**, serta mengarahkan kursor ke tombol atau kenop mana pun untuk membaca tooltip fungsinya.
 2. **Pilih Instrumen dan Laras:** Pilih instrumen bawaan (**Kendang**, **Slompret**, **Gong**, **Kenong** / Kethuk, **Angklung**, **Bonang**, **Ketipung**, **Senggak**) atau **Lainnya** (untuk alat musik tambahan), lalu pilih laras **SLENDRO** atau **PELOG** untuk instrumen melodis.
-3. **Mainkan Instrumen:** Klik pad, tekan tombol huruf `A` sampai `Z` pada papan ketik komputer, atau gunakan controller MIDI. Pad ikut menyala secara langsung saat Demo atau MIDI berbunyi.
-4. **Pemutar Demo (Rekaman Audio dan MIDI):**
+3. **Mainkan Instrumen:** Klik pad, tahan tombol huruf pada papan ketik komputer (pemetaan QWERTY dapat ditahan seperti menahan tuts), atau gunakan controller MIDI. Pad ikut menyala secara langsung saat Demo atau MIDI berbunyi. Tombol **Tampilan** berganti siklus **PAD → TUTS → PIANO 88 → PAD**: TUTS menampilkan tuts piano untuk semua instrumen (melodis: 15 tuts Slendro / 21 tuts Pelog; ritmis: satu tuts per pad); **PIANO 88** menampilkan piano lengkap A0–C8 (52 tuts putih + 36 tuts hitam) dengan tuts terang untuk nada yang ada rekamannya dan abu-abu untuk yang kosong. `Panah atas/bawah` menggeser oktaf QWERTY, dan indikator nada MIDI tampil di baris keyboard.
+4. **Awal Sampel & Mode Putar:** Panel **SUARA & PITCH** menyediakan **AWAL SAMPEL** (0–1000 ms) dan mode putar **Otomatis** (cerdas per instrumen), **Klasik** (berhenti mengikuti pelepasan tuts), atau **One-Shot** (diputar penuh sampai sampel habis). Klik kanan sebuah pad untuk mengatur mode dan awal sampel khusus pad tersebut, atau mengembalikannya ke default global. Setelan per pad tersimpan di `settings.xml`.
+5. **Pemutar Demo (Rekaman Audio dan MIDI):**
    - Klik tombol panah (**v**) di samping tombol **DEMO** untuk memilih sumber Demo:
+     - **Demo Cepat:** **Putar Rekaman Acak** (tidak mengulang sampai semua kandidat habis), **Acak + Loop**, **Sumber Acak** (centang Sesi DEMO / Recordings / Pad Instrumen Aktif), dan **Putar Rekaman Pilihan Sendiri**.
      - **Rekaman Demo (Sesi Excel):** seluruh berkas audio yang dimasukkan pada baris ber-instrumen `DEMO`.
      - **Rekaman Tersimpan (`Recordings`):** seluruh rekaman audio di folder `Recordings`, termasuk hasil tombol **REKAM .WAV** yang baru saja selesai (langsung muncul tanpa menutup aplikasi).
      - **Rekaman Pad Instrumen Aktif:** memutar langsung berkas audio dari salah satu pad instrumen aktif.
      - **Pratinjau Semua Pad Terisi:** memutar berurutan seluruh pad terisi pada instrumen aktif.
-     - **Pola Demo MIDI Bawaan** (dengan pilihan **Tempo 70 hingga 150 BPM**) atau **Muat Berkas MIDI (`.mid`)**.
+     - **Pola Demo MIDI Bawaan** (mengikuti tempo DAW atau pilihan **Tempo Internal 70–150 BPM**) atau **Muat Berkas MIDI (`.mid`)**.
+   - **Sinkron Tempo DAW:** Saat dipakai sebagai VST3/AU, BPM, posisi bar, dan tombol Play/Stop DAW dibaca otomatis. Pola Demo MIDI mengikuti tempo DAW dan terkunci ke grid bar (phase-lock). Label di baris keyboard menunjukkan `DAW x BPM • TERSINKRON`, `DAW x BPM • SIAP TRANSPORT`, `DAW x BPM • MANUAL`, atau `Tempo Internal x BPM` saat Standalone. Sinkron bisa dilepas lewat menu Demo > Tempo.
    - Pilih **Pilih dan Tambahkan Berkas Audio Demo...** untuk langsung menambahkan sekaligus memutar berkas `.wav`, `.aif`, `.aiff`, atau `.flac`.
-   - Pilih **Simpan / Ekspor Rekaman Demo Terpilih...** untuk menyalin berkas rekaman demo ke lokasi tujuan lain.
-5. **Tambah Pad dan Variasi Secara Seketika:**
+   - Pilih **Simpan / Ekspor Rekaman Demo Terpilih...** untuk menyalin berkas rekaman demo ke lokasi tujuan lain (WAV diekspor dengan metadata tempo).
+   - Pilih **Simpan Pola Demo MIDI + Tempo Map (.mid)...** untuk menyimpan pola Demo MIDI aktif beserta tempo map-nya.
+6. **Tambah Pad dan Variasi Secara Seketika:**
    - Klik tombol **+ Pad** di panel Ruang Variasi, atau seret berkas audio (`.wav`, `.aif`, `.aiff`, `.flac`) ke area kosong papan pad untuk langsung membuat pad baru (tanpa perlu menutup dan membuka ulang aplikasi).
    - Seret berkas audio ke pad yang sudah ada untuk menambahkannya sebagai variasi (`V1`, `V2`, ...).
    - **Klik kanan tombol variasi (`V1`, `V2`, ...):** putar variasi, ganti berkas audio variasi, ekspor berkas audio variasi, hapus variasi dari sesi (metadata arsip tetap aman bila merupakan variasi terakhir), atau buka lokasi berkas di folder.
-   - **Klik kanan pad:** tambah rekaman, ubah nama pad, kosongkan atau hapus pad, atau buat pad baru.
-6. **Atur Urutan Pad:** Tahan `Shift` lalu seret pad, gunakan `Shift` + panah kiri/kanan, atau aktifkan tombol **Susun Pad**. Urutan tersimpan otomatis dan ikut tersimpan pada preset instrumen aktif.
-7. **Menu Rekaman... dan Ekspor Arsip:**
+   - **Klik kanan pad:** tambah rekaman, ubah nama pad, atur mode Klasik/One-Shot & awal sampel pad, atur **Tempo Asli (BPM)** dan **Cara Mengikuti Tempo** (Otomatis / Varispeed / Jaga Nada), kosongkan atau hapus pad, atau buat pad baru.
+   - **Rekaman WAV Ikut Tempo:** rekaman yang namanya bertag tempo (mis. `rebab_120bpm.wav`) atau BPM-nya diatur manual akan mengikuti BPM DAW/tempo efektif. Instrumen ritmis memakai **Varispeed** (nada ikut bergeser), instrumen melodi memakai **Jaga Nada / WSOLA** (nada tetap). Rekaman hasil tombol **REKAM .WAV** otomatis diberi tag BPM pada namanya (`..._<BPM>bpm.wav`).
+7. **Atur Urutan Pad:** Tahan `Shift` lalu seret pad, gunakan `Shift` + panah kiri/kanan, atau aktifkan tombol **Susun Pad** (berlaku untuk semua instrumen; pad lain ikut bergeser). Urutan tersimpan otomatis, ikut tersimpan pada preset instrumen aktif, dan bisa diurungkan dengan `Ctrl+Z` / `Cmd+Z`.
+8. **Menu Rekaman... dan Ekspor Arsip:**
    - **Tambah Alat Musik:** buat alat tambahan baru (Pad bebas, bernada Slendro, atau bernada Pelog) lengkap dengan foto opsional.
    - **Ekspor Arsip Rekaman Instrumen Ini (`.vltalat`):** menyimpan seluruh rekaman, daftar pad/metadata CSV, dan foto instrumen aktif menjadi satu berkas portabel lintas Windows dan macOS.
    - **Impor Paket Alat (`.vltalat`):** memasang paket alat dari komputer lain (nama duplikat otomatis diberi penomoran).
    - **Ekspor Rekaman Terakhir (`.wav`):** menyalin hasil perekaman langsung terakhir Anda ke lokasi pilihan.
    - **Ganti Foto Instrumen Ini / Kembalikan Foto Bawaan:** berlaku untuk instrumen bawaan maupun alat tambahan.
-8. **Pintasan Papan Ketik:**
+9. **Pintasan Papan Ketik:**
+   - `A`–`Z` (termasuk `;`): mainkan pad/nada dan tahan untuk bunyi panjang.
+   - `Panah atas/bawah`: geser oktaf pemetaan QWERTY.
    - `Ctrl+F` (Windows) atau `Cmd+F` (macOS): cari pad berdasarkan nama.
    - `Ctrl+Z` (Windows) atau `Cmd+Z` (macOS): urungkan sampai 30 perubahan pad, variasi, atau alat terakhir.
    - `Esc`: menutup jendela tur panduan.

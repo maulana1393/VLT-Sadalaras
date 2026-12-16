@@ -34,16 +34,29 @@ cp "$ROOT_DIR/README.md" "$STAGE_DIR/"
 if [ -f "$ROOT_DIR/PANDUAN.md" ]; then
     cp "$ROOT_DIR/PANDUAN.md" "$STAGE_DIR/"
 fi
+if [ -f "$ROOT_DIR/For Mac Os/README_MACOS.txt" ]; then
+    cp "$ROOT_DIR/For Mac Os/README_MACOS.txt" "$STAGE_DIR/"
+fi
 
 cp "$ROOT_DIR/installer/macos/Install_Plugins_macOS.command" "$STAGE_DIR/"
 chmod +x "$STAGE_DIR/Install_Plugins_macOS.command"
 ln -s /Applications "$STAGE_DIR/Applications"
 
 # Ad-hoc code sign all bundles so Apple Silicon (M1/M2/M3/M4) accepts the Universal Binary cleanly.
-echo "Applying ad-hoc codesign for Apple Silicon & Intel..."
-codesign --force --deep --sign - "$STAGE_DIR/VLT Sadalaras.app"
-codesign --force --deep --sign - "$STAGE_DIR/VLT Sadalaras.vst3"
-codesign --force --deep --sign - "$STAGE_DIR/VLT Sadalaras.component"
+# Jika cert Developer ID tersedia (VLT_SIGN_IDENTITY), pakai itu + hardened runtime;
+# jika tidak, tetap ad-hoc (bukan "signed" Developer ID).
+SIGN_IDENTITY="${VLT_SIGN_IDENTITY:-}"
+if [ -n "$SIGN_IDENTITY" ]; then
+    echo "Signing with Developer ID identity: $SIGN_IDENTITY"
+    codesign --force --deep --options runtime --timestamp --sign "$SIGN_IDENTITY" "$STAGE_DIR/VLT Sadalaras.app"
+    codesign --force --deep --options runtime --timestamp --sign "$SIGN_IDENTITY" "$STAGE_DIR/VLT Sadalaras.vst3"
+    codesign --force --deep --options runtime --timestamp --sign "$SIGN_IDENTITY" "$STAGE_DIR/VLT Sadalaras.component"
+else
+    echo "No VLT_SIGN_IDENTITY set; applying ad-hoc codesign for Apple Silicon & Intel..."
+    codesign --force --deep --sign - "$STAGE_DIR/VLT Sadalaras.app"
+    codesign --force --deep --sign - "$STAGE_DIR/VLT Sadalaras.vst3"
+    codesign --force --deep --sign - "$STAGE_DIR/VLT Sadalaras.component"
+fi
 
 rm -f "$DIST_DIR/$DMG_NAME"
 hdiutil create \
@@ -52,5 +65,12 @@ hdiutil create \
     -ov \
     -format UDZO \
     "$DIST_DIR/$DMG_NAME"
+
+# Notarisasi opsional: hanya jika profil notarytool sudah disiapkan (VLT_NOTARY_PROFILE).
+if [ -n "$SIGN_IDENTITY" ] && [ -n "${VLT_NOTARY_PROFILE:-}" ]; then
+    echo "Submitting DMG for notarization using profile: $VLT_NOTARY_PROFILE"
+    xcrun notarytool submit "$DIST_DIR/$DMG_NAME" --keychain-profile "$VLT_NOTARY_PROFILE" --wait
+    xcrun stapler staple "$DIST_DIR/$DMG_NAME"
+fi
 
 echo "Created macOS installer DMG: $DIST_DIR/$DMG_NAME"

@@ -1,4 +1,5 @@
 #include "LarasKeyboard.h"
+#include "PianoKeyboardGeometry.h"
 #include "SadalarasPalette.h"
 #include <cmath>
 #include <cstdint>
@@ -47,12 +48,15 @@ LarasKeyboardComponent::LarasKeyboardComponent(juce::MidiKeyboardState& state)
     : keyboardState(state)
 {
     setWantsKeyboardFocus(true);
+    qwertyHeldMidi.fill(-1);
 }
 
 void LarasKeyboardComponent::setBank(std::shared_ptr<LoadedInstrumentBank> bank)
 {
     releaseCurrentSlot();
+    releaseAllQwertyKeys();
     currentBank = std::move(bank);
+    qwertyBaseSlot = 0;
 
     padPeaks.clear();
     if (currentBank != nullptr)
@@ -100,7 +104,7 @@ juce::uint64 LarasKeyboardComponent::computeActiveNoteMask() const noexcept
     const size_t limit = juce::jmin<size_t>(currentBank->slots.size(), 64);
     for (size_t i = 0; i < limit; ++i)
     {
-        if (keyboardState.isNoteOn(1, currentBank->slots[i].midiNote))
+        if (keyboardState.isNoteOnForChannels(0xffff, currentBank->slots[i].midiNote))
             mask |= (juce::uint64(1) << i);
     }
     return mask;
@@ -185,8 +189,92 @@ void LarasKeyboardComponent::setReorderMode(bool enabled)
 
 bool LarasKeyboardComponent::canReorder() const
 {
-    return currentBank != nullptr && currentBank->slots.size() > 1
-        && !InstrumentModel::getInfo(currentBank->instrument).usesLarasScale;
+    // Semua instrumen (termasuk melodis) bisa disusun ulang pad-nya.
+    return currentBank != nullptr && currentBank->slots.size() > 1;
+}
+
+void LarasKeyboardComponent::setLayoutMode(LayoutMode mode)
+{
+    if (layoutMode == mode)
+        return;
+    releaseAllQwertyKeys();
+    layoutMode = mode;
+    scrollOffsetY = 0.0f;
+    repaint();
+}
+
+bool LarasKeyboardComponent::isTutsLayoutActive() const noexcept
+{
+    // Tampilan tuts piano tersedia untuk semua instrumen (melodis maupun ritmis).
+    return layoutMode == LayoutMode::Tuts && currentBank != nullptr
+        && !currentBank->slots.empty();
+}
+
+bool LarasKeyboardComponent::isPiano88LayoutActive() const noexcept
+{
+    return layoutMode == LayoutMode::Piano88 && currentBank != nullptr
+        && !currentBank->slots.empty();
+}
+
+int LarasKeyboardComponent::findSlotIndexForMidiNote(int midiNote) const
+{
+    if (currentBank == nullptr || midiNote < 0)
+        return -1;
+    const auto it = currentBank->midiToSlotIndex.find(midiNote);
+    if (it == currentBank->midiToSlotIndex.end())
+        return -1;
+    const int idx = static_cast<int>(it->second);
+    return (idx >= 0 && idx < static_cast<int>(currentBank->slots.size())) ? idx : -1;
+}
+
+int LarasKeyboardComponent::octaveStepForBank() const noexcept
+{
+    if (currentBank == nullptr)
+        return 5;
+    return currentBank->laras == Laras::Pelog ? 7 : 5;
+}
+
+int LarasKeyboardComponent::qwertySlotIndexAt(int keyIndex) const
+{
+    if (currentBank == nullptr || currentBank->slots.empty()
+        || keyIndex < 0 || keyIndex >= kQwertyKeyCount)
+        return -1;
+    const int count = static_cast<int>(currentBank->slots.size());
+    return (qwertyBaseSlot + keyIndex) % count;
+}
+
+void LarasKeyboardComponent::shiftQwertyOctave(int direction)
+{
+    if (currentBank == nullptr || currentBank->slots.empty())
+        return;
+    const int count = static_cast<int>(currentBank->slots.size());
+    const int step = octaveStepForBank();
+    qwertyBaseSlot = ((qwertyBaseSlot + direction * step) % count + count) % count;
+    repaint();
+}
+
+void LarasKeyboardComponent::noteOnSlotForKey(int slotIndex)
+{
+    if (currentBank == nullptr || slotIndex < 0
+        || slotIndex >= static_cast<int>(currentBank->slots.size()))
+        return;
+    selectedSlotIndex = slotIndex;
+    keyboardState.noteOn(1, currentBank->slots[static_cast<size_t>(slotIndex)].midiNote, 0.9f);
+    if (onSlotSelected != nullptr)
+        onSlotSelected(slotIndex);
+    repaint();
+}
+
+void LarasKeyboardComponent::releaseAllQwertyKeys()
+{
+    for (int i = 0; i < kQwertyKeyCount; ++i)
+    {
+        const auto idx = static_cast<size_t>(i);
+        if (qwertyHeld[idx] && qwertyHeldMidi[idx] >= 0)
+            keyboardState.noteOff(1, qwertyHeldMidi[idx], 0.0f);
+        qwertyHeld[idx] = false;
+        qwertyHeldMidi[idx] = -1;
+    }
 }
 
 // Pad perkusi diberi satu baris petunjuk di bawah supaya cara menggeser urutan terlihat.
@@ -208,6 +296,22 @@ int LarasKeyboardComponent::findSlotIndexAt(juce::Point<int> pos) const
         return -1;
 
     const int count = static_cast<int>(currentBank->slots.size());
+
+    if (isPiano88LayoutActive())
+    {
+        const int note = PianoKeyboardGeometry::midiNoteAtPoint(area.toFloat(), pos.toFloat());
+        return findSlotIndexForMidiNote(note);
+    }
+
+    if (isTutsLayoutActive())
+    {
+        const float keyW = static_cast<float>(area.getWidth()) / static_cast<float>(count);
+        if (keyW <= 0.0f)
+            return -1;
+        const int idx = static_cast<int>((static_cast<float>(pos.x - area.getX())) / keyW);
+        return (idx >= 0 && idx < count) ? idx : -1;
+    }
+
     int numCols = 1, totalRows = 1;
     float cellW = 1.0f, cellH = 1.0f, maxScroll = 0.0f;
     computeGrid(numCols, totalRows, cellW, cellH, maxScroll);
@@ -219,10 +323,29 @@ int LarasKeyboardComponent::findSlotIndexAt(juce::Point<int> pos) const
     return (idx >= 0 && idx < count) ? idx : -1;
 }
 
+juce::Rectangle<float> LarasKeyboardComponent::keyRect(int slotIndex) const
+{
+    if (currentBank == nullptr || slotIndex < 0 || slotIndex >= static_cast<int>(currentBank->slots.size()))
+        return {};
+    const auto area = padArea();
+    if (isPiano88LayoutActive())
+        return PianoKeyboardGeometry::pianoKeyRect(area.toFloat(),
+                                                   currentBank->slots[static_cast<size_t>(slotIndex)].midiNote);
+    const int count = static_cast<int>(currentBank->slots.size());
+    const float gap = 2.0f;
+    const float keyW = static_cast<float>(area.getWidth()) / static_cast<float>(juce::jmax(1, count));
+    return { static_cast<float>(area.getX()) + static_cast<float>(slotIndex) * keyW + gap * 0.5f,
+             static_cast<float>(area.getY()) + 3.0f,
+             keyW - gap,
+             static_cast<float>(area.getHeight()) - 6.0f };
+}
+
 juce::Rectangle<float> LarasKeyboardComponent::padRect(int slotIndex) const
 {
     if (currentBank == nullptr || slotIndex < 0 || slotIndex >= static_cast<int>(currentBank->slots.size()))
         return {};
+    if (isTutsLayoutActive() || isPiano88LayoutActive())
+        return keyRect(slotIndex);
     const auto area = padArea();
     int numCols = 1, totalRows = 1;
     float cellW = 1.0f, cellH = 1.0f, maxScroll = 0.0f;
@@ -450,15 +573,67 @@ bool LarasKeyboardComponent::keyPressed(const juce::KeyPress& key)
         return true;
     }
 
-    const int qwertyIdx = keyPressToSlotIndex(key);
-    if (qwertyIdx >= 0 && qwertyIdx < count)
+    if (key == juce::KeyPress::upKey || key == juce::KeyPress::downKey)
     {
-        triggerSlot(qwertyIdx);
-        releaseCurrentSlot();
+        shiftQwertyOctave(key == juce::KeyPress::upKey ? 1 : -1);
         return true;
     }
 
+    const int qwertyIdx = keyPressToSlotIndex(key);
+    if (qwertyIdx >= 0 && qwertyIdx < kQwertyKeyCount)
+    {
+        const int slotIdx = qwertySlotIndexAt(qwertyIdx);
+        if (slotIdx >= 0)
+        {
+            const auto idx = static_cast<size_t>(qwertyIdx);
+            if (!qwertyHeld[idx])
+            {
+                qwertyHeld[idx] = true;
+                qwertyHeldMidi[idx] = currentBank->slots[static_cast<size_t>(slotIdx)].midiNote;
+                noteOnSlotForKey(slotIdx);
+            }
+            return true;
+        }
+    }
+
     return false;
+}
+
+bool LarasKeyboardComponent::keyStateChanged(bool)
+{
+    if (currentBank == nullptr || currentBank->slots.empty())
+        return false;
+
+    bool handled = false;
+    for (int i = 0; i < kQwertyKeyCount; ++i)
+    {
+        const auto idx = static_cast<size_t>(i);
+        const bool down = juce::KeyPress::isKeyCurrentlyDown(static_cast<int>(kQwertyKeys[i]));
+        if (down == qwertyHeld[idx])
+            continue;
+
+        handled = true;
+        if (down)
+        {
+            const int slotIdx = qwertySlotIndexAt(i);
+            if (slotIdx >= 0 && slotIdx < static_cast<int>(currentBank->slots.size()))
+            {
+                qwertyHeld[idx] = true;
+                qwertyHeldMidi[idx] = currentBank->slots[static_cast<size_t>(slotIdx)].midiNote;
+                noteOnSlotForKey(slotIdx);
+            }
+        }
+        else
+        {
+            qwertyHeld[idx] = false;
+            const int midi = qwertyHeldMidi[idx];
+            if (midi >= 0)
+                keyboardState.noteOff(1, midi, 0.0f);
+            qwertyHeldMidi[idx] = -1;
+            repaint();
+        }
+    }
+    return handled;
 }
 
 void LarasKeyboardComponent::focusGained(FocusChangeType)
@@ -469,6 +644,7 @@ void LarasKeyboardComponent::focusGained(FocusChangeType)
 void LarasKeyboardComponent::focusLost(FocusChangeType)
 {
     releaseCurrentSlot();
+    releaseAllQwertyKeys();
     repaint();
 }
 
@@ -507,13 +683,24 @@ void LarasKeyboardComponent::paint(juce::Graphics& g)
     {
         g.setColour(textMuted.withAlpha(0.85f));
         g.setFont(juce::FontOptions(10.0f));
-        g.drawText("Susun pad: tahan Shift lalu seret, atau Shift + panah kiri/kanan  |  Klik kanan pad untuk opsi",
+        g.drawText("Susun pad: aktifkan Susun Pad atau tahan Shift lalu seret, atau Shift + panah kiri/kanan  |  Klik kanan pad untuk opsi",
                    getLocalBounds().removeFromBottom(15).reduced(6, 0),
                    juce::Justification::centredLeft, true);
     }
 
     int numCols = 1, totalRows = 1;
     float cellW = 1.0f, cellH = 1.0f, maxScroll = 0.0f;
+    if (isTutsLayoutActive())
+    {
+        paintTutsLayout(g, area);
+        return;
+    }
+    if (isPiano88LayoutActive())
+    {
+        paintPiano88Layout(g, area);
+        return;
+    }
+
     computeGrid(numCols, totalRows, cellW, cellH, maxScroll);
     const float clampedScroll = juce::jlimit(0.0f, maxScroll, scrollOffsetY);
 
@@ -524,7 +711,7 @@ void LarasKeyboardComponent::paint(juce::Graphics& g)
         for (int i = 0; i < count; ++i)
         {
             const auto& slot = currentBank->slots[static_cast<size_t>(i)];
-            const bool isPressed = (i == pressedSlotIndex) || keyboardState.isNoteOn(1, slot.midiNote);
+            const bool isPressed = (i == pressedSlotIndex) || keyboardState.isNoteOnForChannels(0xffff, slot.midiNote);
             const bool hasSamples = !slot.variations.empty();
             const bool techniquePad = !usesLaras || slot.octave == 0;
             const juce::Colour keyAccent = !techniquePad ? octaveAccentColour(slot.octave) : octave2;
@@ -576,12 +763,13 @@ void LarasKeyboardComponent::paint(juce::Graphics& g)
             g.setColour(isDragTarget ? okGreen : (isSelected ? (hasKeyboardFocus(true) ? focusRing : keyAccent) : border));
             g.drawRoundedRectangle(cell, 5.0f, (isSelected || isDragTarget) ? 1.8f : 1.0f);
 
-            // Top-right QWERTY shortcut hint
-            if (i < 21)
+            // Top-right QWERTY shortcut hint (mengikuti oktaf dasar pemetaan)
+            const int qwertyHintIdx = ((i - qwertyBaseSlot) % count + count) % count;
+            if (qwertyHintIdx >= 0 && qwertyHintIdx < kQwertyKeyCount)
             {
                 g.setColour(isPressed ? textDark.withAlpha(0.75f) : textMuted.withAlpha(0.7f));
                 g.setFont(juce::FontOptions(8.5f));
-                g.drawText(juce::String::charToString(static_cast<juce::juce_wchar>(kQwertyKeys[i])),
+                g.drawText(juce::String::charToString(static_cast<juce::juce_wchar>(kQwertyKeys[qwertyHintIdx])),
                            cell.reduced(3.0f, 4.0f).withHeight(12.0f).toNearestInt(),
                            juce::Justification::centredRight);
             }
@@ -664,5 +852,239 @@ void LarasKeyboardComponent::paint(juce::Graphics& g)
         const float thumbY = static_cast<float>(area.getY()) + 3.0f + (trackH - thumbH) * (clampedScroll / maxScroll);
         g.setColour(accent.withAlpha(0.65f));
         g.fillRoundedRectangle(static_cast<float>(area.getRight() - 4), thumbY, 3.0f, thumbH, 1.5f);
+    }
+}
+
+// Tampilan tumpuk tuts piano laras: satu tuts per nada, dipisah garis tiap oktaf.
+// Hanya dipakai untuk instrumen melodis (15 nada Slendro / 21 nada Pelog).
+void LarasKeyboardComponent::paintTutsLayout(juce::Graphics& g, juce::Rectangle<int> area) const
+{
+    using namespace SadalarasPalette;
+    if (currentBank == nullptr)
+        return;
+
+    const int count = static_cast<int>(currentBank->slots.size());
+    if (count <= 0)
+        return;
+
+    juce::Graphics::ScopedSaveState clipState(g);
+    g.reduceClipRegion(area);
+
+    const float gap = 2.0f;
+    const float keyW = static_cast<float>(area.getWidth()) / static_cast<float>(count);
+
+    for (int i = 0; i < count; ++i)
+    {
+        const auto& slot = currentBank->slots[static_cast<size_t>(i)];
+
+        const auto rect = keyRect(i);
+        if (rect.isEmpty() || rect.getWidth() <= 0.0f || rect.getHeight() <= 0.0f)
+            continue;
+        const juce::Rectangle<float> key = rect;
+
+        const bool hasSamples = !slot.variations.empty();
+        const bool isPressed = (i == pressedSlotIndex) || keyboardState.isNoteOnForChannels(0xffff, slot.midiNote);
+        const bool isSelected = (i == selectedSlotIndex);
+        const juce::Colour keyAccent = octaveAccentColour(slot.octave);
+
+        // Badan tuts: ivory bila ada rekaman, gelap bila kosong, emas saat ditekan.
+        juce::Colour topCol, bottomCol;
+        if (isPressed)      { topCol = keyAccent.brighter(0.30f); bottomCol = keyAccent.darker(0.10f); }
+        else if (hasSamples){ topCol = juce::Colour(0xfff4efe4); bottomCol = juce::Colour(0xffd6cdba); }
+        else                { topCol = surfaceInner.brighter(0.06f); bottomCol = background; }
+
+        g.setGradientFill(juce::ColourGradient(topCol, key.getX(), key.getY(),
+                                               bottomCol, key.getX(), key.getBottom(), false));
+        g.fillRoundedRectangle(key, 6.0f);
+
+        // Bilah warna oktaf di bagian atas + bibir tuts di bagian bawah.
+        g.setColour(isPressed ? textDark.withAlpha(0.55f) : keyAccent);
+        g.fillRoundedRectangle(key.withHeight(5.0f), 2.5f);
+        g.setColour(isPressed ? textDark.withAlpha(0.35f) : (hasSamples ? juce::Colour(0xffb9ad93) : border));
+        g.fillRoundedRectangle(key.withTop(key.getBottom() - 7.0f), 3.0f);
+
+        if (i > 0 && currentBank->slots[static_cast<size_t>(i - 1)].octave != slot.octave)
+        {
+            g.setColour(background.withAlpha(0.9f));
+            g.fillRect(key.getX() - gap * 0.5f - 1.0f, key.getY(), 2.0f, key.getHeight());
+        }
+
+        g.setColour(isPressed ? focusRing : (isSelected ? accent : (hasSamples ? brassBorder.withAlpha(0.55f) : border)));
+        g.drawRoundedRectangle(key, 6.0f, (isPressed || isSelected) ? 2.0f : 1.0f);
+
+        const juce::Colour ink = isPressed ? textDark : (hasSamples ? textDark.withAlpha(0.88f) : textMuted.withAlpha(0.75f));
+
+        const int qIdx = ((i - qwertyBaseSlot) % count + count) % count;
+        if (qIdx < kQwertyKeyCount)
+        {
+            g.setColour(isPressed ? textDark.withAlpha(0.7f)
+                                  : (hasSamples ? textDark.withAlpha(0.42f) : textMuted.withAlpha(0.55f)));
+            g.setFont(juce::FontOptions(9.0f));
+            g.drawText(juce::String::charToString(static_cast<juce::juce_wchar>(kQwertyKeys[qIdx])),
+                       key.reduced(4.0f, 8.0f).withHeight(12.0f), juce::Justification::centredRight);
+        }
+
+        auto labelArea = key.reduced(2.0f, 14.0f).withTrimmedBottom(12.0f);
+        g.setColour(ink);
+        g.setFont(juce::FontOptions(juce::jlimit(10.0f, 20.0f, keyW * 0.42f), juce::Font::bold));
+        g.drawFittedText(slot.label, labelArea.removeFromTop(labelArea.getHeight() * 0.58f).toNearestInt(),
+                         juce::Justification::centred, 1, 0.6f);
+        g.setColour(isPressed ? textDark.withAlpha(0.8f)
+                              : (hasSamples ? textDark.withAlpha(0.55f) : textMuted.withAlpha(0.7f)));
+        g.setFont(juce::FontOptions(9.5f));
+        juce::String subLabel = larasDegreeToJavanese(slot.label);
+        if (subLabel.isEmpty() && !InstrumentModel::getInfo(currentBank->instrument).usesLarasScale)
+            subLabel = juce::MidiMessage::getMidiNoteName(slot.midiNote, true, true, 3);
+        g.drawFittedText(subLabel, labelArea.toNearestInt(),
+                         juce::Justification::centred, 1, 0.6f);
+
+        if (hasSamples)
+        {
+            g.setColour(isPressed ? textDark : keyAccent.darker(0.25f));
+            g.setFont(juce::FontOptions(8.5f, juce::Font::bold));
+            g.drawText(juce::String(slot.variations.size()) + "v",
+                       key.withTrimmedTop(key.getHeight() - 17.0f).reduced(2.0f, 0.0f), juce::Justification::centred);
+        }
+    }
+}
+
+// Tampilan piano 88 tuts (A0-C8): 52 tuts putih + 36 tuts hitam.
+// Tuts yang punya rekaman berwarna terang; tuts tanpa rekaman abu-abu dan tidak berbunyi.
+void LarasKeyboardComponent::paintPiano88Layout(juce::Graphics& g, juce::Rectangle<int> areaInt) const
+{
+    using namespace SadalarasPalette;
+    using namespace PianoKeyboardGeometry;
+
+    if (currentBank == nullptr)
+        return;
+
+    const auto area = areaInt.toFloat();
+    if (area.getWidth() <= 0.0f || area.getHeight() <= 0.0f)
+        return;
+
+    juce::Graphics::ScopedSaveState clipState(g);
+    g.reduceClipRegion(areaInt);
+
+    const int count = static_cast<int>(currentBank->slots.size());
+    const float ww = whiteKeyWidth(area);
+
+    auto isSlotPressed = [this](int idx, int midiNote)
+    {
+        return idx >= 0 && (idx == pressedSlotIndex || keyboardState.isNoteOnForChannels(0xffff, midiNote));
+    };
+
+    // ---- Tuts putih ----
+    for (int wi = 0; wi < kWhiteKeyCount; ++wi)
+    {
+        const int note = midiForWhiteIndex(wi);
+        const int slotIdx = findSlotIndexForMidiNote(note);
+        const SampleSlot* slot = slotIdx >= 0 ? &currentBank->slots[static_cast<size_t>(slotIdx)] : nullptr;
+        const bool hasSamples = slot != nullptr && !slot->variations.empty();
+        const bool isPressed = isSlotPressed(slotIdx, note);
+        const bool isSelected = slot != nullptr && slotIdx == selectedSlotIndex;
+        const auto r = whiteKeyRect(area, wi);
+
+        juce::Colour topCol, bottomCol;
+        if (isPressed)       { topCol = octave2.brighter(0.35f); bottomCol = octave2.darker(0.12f); }
+        else if (hasSamples) { topCol = juce::Colour(0xfff6f1e6); bottomCol = juce::Colour(0xffd6ccb7); }
+        else                 { topCol = surfaceInner.brighter(0.14f); bottomCol = surfaceInner.darker(0.30f); }
+
+        g.setGradientFill(juce::ColourGradient(topCol, r.getX(), r.getY(),
+                                               bottomCol, r.getX(), r.getBottom(), false));
+        g.fillRect(r.reduced(0.5f, 0.0f));
+
+        g.setColour(background.withAlpha(0.9f));
+        g.fillRect(r.getRight() - 0.6f, r.getY(), 1.2f, r.getHeight());
+
+        g.setColour(isPressed ? octave2.darker(0.35f)
+                              : (hasSamples ? juce::Colour(0xffb5a88d) : border.withAlpha(0.7f)));
+        g.fillRect(r.withTop(r.getBottom() - 4.0f).reduced(0.6f, 0.0f));
+
+        if (isSelected)
+        {
+            g.setColour(focusRing);
+            g.drawRect(r.reduced(0.75f, 0.5f), 1.5f);
+        }
+
+        // Label oktaf pada setiap nada C (C1 .. C8).
+        if (note % 12 == 0)
+        {
+            g.setColour(isPressed ? textDark.withAlpha(0.75f)
+                                  : (hasSamples ? textDark.withAlpha(0.62f) : textMuted.withAlpha(0.7f)));
+            g.setFont(juce::FontOptions(juce::jlimit(7.0f, 11.0f, ww * 0.58f), juce::Font::bold));
+            g.drawText("C" + juce::String(note / 12 - 1),
+                       r.withTrimmedTop(r.getHeight() - 15.0f).reduced(0.5f, 0.0f).toNearestInt(),
+                       juce::Justification::centred);
+        }
+
+        const juce::Colour ink = isPressed ? textDark
+                                           : (hasSamples ? textDark.withAlpha(0.9f) : textMuted.withAlpha(0.6f));
+
+        // Nama pad pada tuts yang punya pad.
+        if (slot != nullptr && slot->label.isNotEmpty())
+        {
+            g.setColour(ink);
+            g.setFont(juce::FontOptions(juce::jlimit(7.5f, 10.5f, ww * 0.56f), juce::Font::bold));
+            g.drawFittedText(slot->label,
+                             r.reduced(0.5f, 2.0f).withTrimmedTop(r.getHeight() * 0.30f)
+                                                  .withTrimmedBottom(r.getHeight() * 0.30f).toNearestInt(),
+                             juce::Justification::centred, 1, 0.6f);
+        }
+
+        // Huruf QWERTY untuk nada yang sedang masuk jendela QWERTY.
+        if (slotIdx >= 0)
+        {
+            const int qIdx = ((slotIdx - qwertyBaseSlot) % count + count) % count;
+            if (qIdx >= 0 && qIdx < kQwertyKeyCount)
+            {
+                g.setColour(isPressed ? textDark.withAlpha(0.75f)
+                                      : (hasSamples ? textDark.withAlpha(0.45f) : textMuted.withAlpha(0.55f)));
+                g.setFont(juce::FontOptions(juce::jlimit(6.5f, 9.0f, ww * 0.50f)));
+                g.drawText(juce::String::charToString(static_cast<juce::juce_wchar>(kQwertyKeys[qIdx])),
+                           r.reduced(0.5f, 3.0f).withHeight(11.0f).toNearestInt(),
+                           juce::Justification::centred);
+            }
+        }
+    }
+
+    // ---- Tuts hitam (menumpuk di atas tuts putih) ----
+    for (int n = kLowestNote; n <= kHighestNote; ++n)
+    {
+        if (!isBlackKey(n))
+            continue;
+
+        const int slotIdx = findSlotIndexForMidiNote(n);
+        const SampleSlot* slot = slotIdx >= 0 ? &currentBank->slots[static_cast<size_t>(slotIdx)] : nullptr;
+        const bool hasSamples = slot != nullptr && !slot->variations.empty();
+        const bool isPressed = isSlotPressed(slotIdx, n);
+        const bool isSelected = slot != nullptr && slotIdx == selectedSlotIndex;
+        const auto r = blackKeyRect(area, n);
+
+        juce::Colour topCol, bottomCol;
+        if (isPressed)       { topCol = octave2.brighter(0.42f); bottomCol = octave2.darker(0.05f); }
+        else if (hasSamples) { topCol = knobBody.brighter(0.22f); bottomCol = juce::Colour(0xff0d0c0e); }
+        else                 { topCol = juce::Colour(0xff2b2a2f); bottomCol = juce::Colour(0xff141317); }
+
+        g.setGradientFill(juce::ColourGradient(topCol, r.getX(), r.getY(),
+                                               bottomCol, r.getX(), r.getBottom(), false));
+        g.fillRoundedRectangle(r, 2.2f);
+
+        if (hasSamples)
+        {
+            g.setColour(isPressed ? textDark.withAlpha(0.6f) : octave2);
+            g.fillRoundedRectangle(r.withHeight(3.0f).reduced(0.6f, 0.0f), 1.2f);
+        }
+
+        g.setColour(isSelected ? focusRing : (isPressed ? focusRing : border.withAlpha(0.9f)));
+        g.drawRoundedRectangle(r.reduced(0.4f), 2.2f, (isSelected || isPressed) ? 1.4f : 0.8f);
+
+        if (slot != nullptr && hasSamples && slot->label.isNotEmpty() && r.getWidth() >= 8.0f)
+        {
+            g.setColour(isPressed ? textDark : textPrimary.withAlpha(0.85f));
+            g.setFont(juce::FontOptions(juce::jlimit(6.0f, 8.0f, r.getWidth() * 0.62f)));
+            g.drawFittedText(slot->label,
+                             r.withTrimmedTop(6.0f).withTrimmedBottom(4.0f).toNearestInt(),
+                             juce::Justification::centred, 2, 0.5f);
+        }
     }
 }

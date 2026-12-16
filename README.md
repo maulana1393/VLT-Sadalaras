@@ -8,11 +8,16 @@ Instrumen virtual dan perangkat pengarsipan rekaman musik tradisi lintas platfor
 - **Alat Tambahan (`Lainnya`):** Tambah alat musik tradisi apa pun beserta pad, rekaman, dan fotonya, serta ekspor/impor sebagai paket `.vltalat`.
 
 ## Fitur Utama
-- **Panduan Interaktif & Tooltip 100% Aktif:** Pop-up sambutan awal, tur panduan interaktif 8 langkah (tombol **Panduan**), tooltip pada seluruh tombol/kenop/kolom Sesi Excel, serta pop-up informasi singkat saat tombol diklik.
-- **Pemutar Demo Terpadu (Audio & MIDI):** Memutar rekaman audio terpilih dari baris `DEMO` Sesi Excel, folder `Recordings/` (termasuk hasil **REKAM .WAV**), rekaman pad instrumen aktif, **Pratinjau Semua Pad Terisi**, pola Demo MIDI adaptif (dengan pengatur **Tempo 70 hingga 150 BPM** dan **Loop**), maupun berkas `.mid` eksternal.
+- **Panduan Interaktif & Tooltip 100% Aktif:** Pop-up sambutan awal, tur panduan interaktif 14 langkah (tombol **Panduan**), pop-up pertama kali untuk fitur baru (TUTS, PIANO 88, Awal Sampel, Demo Cepat, Susun Pad, menu pad, Sinkron Tempo), tooltip pada seluruh tombol/kenop/kolom Sesi Excel, serta pop-up informasi singkat saat tombol diklik.
+- **Papan Pad + Tampilan TUTS & PIANO 88:** Tombol **Tampilan** berganti siklus **PAD → TUTS → PIANO 88 → PAD**. TUTS menampilkan satu tuts per pad/nada; **PIANO 88** menampilkan piano lengkap A0–C8 (52 tuts putih + 36 tuts hitam) dengan tuts terang untuk nada yang punya rekaman dan tuts abu-abu untuk nada kosong. Pemetaan QWERTY dapat ditahan untuk nada panjang, `Panah atas/bawah` menggeser oktaf QWERTY, dan indikator nada MIDI aktif tampil di baris keyboard.
+- **Sinkron Tempo DAW (VST3/AU):** VLT Sadalaras membaca BPM, posisi bar/beat, dan status transport dari host. Pola Demo MIDI mengikuti tempo DAW dan terkunci ke grid bar (phase-lock), mulai/berhenti mengikuti tombol Play/Stop DAW. Saat Standalone dipakai **Tempo Internal** (label status di baris keyboard menunjukkan `DAW x BPM • TERSINKRON` atau `Tempo Internal x BPM`). Sinkron dapat dilepas lewat menu Demo.
+- **Rekaman WAV Ikut Tempo (Hybrid):** Rekaman yang namanya bertag tempo (mis. `rebab_120bpm.wav`) atau BPM-nya diatur manual lewat klik kanan pad ikut menyesuaikan ke BPM DAW/efektif. Rekaman ritmis memakai **Varispeed** (nada ikut bergeser), rekaman melodi memakai **Jaga Nada / WSOLA** (durasi mengikuti tempo, nada tetap). Rekaman hasil tombol **REKAM .WAV** otomatis diberi tag BPM pada namanya.
+- **Susun Ulang Pad:** Geser pad dengan tombol **Susun Pad**, `Shift` + seret, atau `Shift` + panah kiri/kanan untuk semua instrumen; pad lain ikut bergeser, nomor MIDI pad ritmis mengikuti posisi, nomor MIDI instrumen melodis tetap menempel pada nada. Bisa diurungkan dengan `Ctrl+Z` / `Cmd+Z`.
+- **Awal Sampel (Sample Start) & Mode Putar Klasik/One-Shot:** Geser titik mulai audio 0–1000 ms dan pilih mode **Otomatis** (cerdas per instrumen: perkusi/kolotomis/vokal diputar One-Shot, melodis Klasik), **Klasik** (berhenti mengikuti pelepasan tuts), atau **One-Shot** (diputar penuh sampai sampel habis). Berlaku global, dan bisa diatur khusus per pad lewat klik kanan pad.
+- **Pemutar Demo Terpadu (Audio & MIDI):** Memutar rekaman audio terpilih dari baris `DEMO` Sesi Excel, folder `Recordings/` (termasuk hasil **REKAM .WAV**), rekaman pad instrumen aktif, **Pratinjau Semua Pad Terisi**, pola Demo MIDI adaptif (mengikuti BPM DAW atau **Tempo Internal** dengan pilihan cepat 70–150 BPM, rentang penuh 20–300 BPM, dan **Loop**), maupun berkas `.mid` eksternal. Menu **Demo Cepat** menyediakan **Putar Rekaman Acak** (tanpa mengulang sampai semua kandidat habis), **Acak + Loop**, pemilihan **Sumber Acak**, dan **Putar Rekaman Pilihan Sendiri**.
 - **Pembaruan Seketika (Live Reload):** Menambah pad (`+ Pad` atau seret berkas), mengganti/menghapus variasi (`V1`, `V2`, ...), merekam `.wav`, atau menyunting Sesi Excel langsung aktif tanpa perlu menutup dan membuka ulang aplikasi.
 - **Editor Sesi Sampling (Excel `.xlsx` / `.csv`):** Mendukung impor/ekspor Excel & CSV, pratinjau audio langsung (**Putar / Henti**) pada baris terpilih, serta tombol **Rapikan Bahasa** yang menstandarkan ejaan dan istilah audio/karawitan tanpa merusak metadata arsip (dilengkapi tombol **Urungkan**).
-- **Ekspor Rekaman & Arsip:** Ekspor arsip rekaman instrumen aktif (`.vltalat`), ekspor berkas rekaman demo terpilih, serta ekspor variasi audio individual.
+- **Ekspor Rekaman & Arsip:** Ekspor arsip rekaman instrumen aktif (`.vltalat`), ekspor berkas rekaman demo terpilih (WAV ditulis ulang dengan chunk tempo ACID agar DAW mengenali BPM-nya), ekspor **Pola Demo MIDI + Tempo Map** (`.mid`), serta ekspor variasi audio individual.
 - **Pengolahan Studio:** Variasi round-robin/acak/manual, Velocity Layer (Pelan/Sedang/Keras), Pitet (redam halus ~18 ms), Fine Pitch, Ombak Detune, Warna Nada, amplop ADSR, EQ 3-Band, Kehangatan Analog, Pan Stereo, Reverb Pendopo, dan perekam langsung `.wav` 24-bit stereo.
 
 ## Struktur Folder Rekaman (`Samples/`)
@@ -48,19 +53,31 @@ Hasil build berada di `build\VLTSadalaras_artefacts\Release\`:
 - `VST3\VLT Sadalaras.vst3`
 - `Standalone\VLT Sadalaras.exe`
 
-Menjalankan uji otomatis headless:
+Menjalankan uji otomatis headless (aktifkan `-DVLT_BUILD_TESTS=ON` saat configure):
 ```powershell
+cmake -B build -DVLT_BUILD_TESTS=ON
+cmake --build build --config Release --parallel
 .\build\VLTSadalarasTests_artefacts\Release\VLTSadalarasTests.exe
 ```
 
 ### macOS (Universal Intel & Apple Silicon)
 ```bash
-cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake -B build -DCMAKE_BUILD_TYPE=Release -DVLT_BUILD_TESTS=ON
 cmake --build build --config Release --parallel
+./build/VLTSadalarasTests_artefacts/Release/VLTSadalarasTests
 ```
+
+Membuat paket DMG langsung di Mac (Universal Binary `arm64;x86_64` + tes headless + DMG):
+```bash
+bash "For Mac Os/Build_macOS_DMG.command"
+```
+Skrip tersebut membuat `dist/VLT-Sadalaras-macOS-Universal.dmg` lalu menyalinnya ke `For Mac Os/`. DMG berisi `VLT Sadalaras.app` (dengan `Samples`, `Assets`, `Presets`, `Sessions` tertanam di `Contents/Resources`), `VLT Sadalaras.vst3`, `VLT Sadalaras.component` (AU), dan `Install_Plugins_macOS.command`. Codesign memakai ad-hoc bila `VLT_SIGN_IDENTITY` tidak disetel (bukan Developer ID); notarisasi opsional lewat `VLT_NOTARY_PROFILE`.
 
 ### Linux
 ```bash
-cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake -B build -DCMAKE_BUILD_TYPE=Release -DVLT_BUILD_TESTS=ON
 cmake --build build --config Release --parallel
+./build/VLTSadalarasTests_artefacts/Release/VLTSadalarasTests
 ```
+
+Workflow CI (`.github/workflows/build.yml`) mengompilasi dan menjalankan `VLTSadalarasTests` di Windows, macOS, dan Linux, lalu membangun paket DMG (macOS) serta installer/portable ZIP (Windows).

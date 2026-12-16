@@ -58,7 +58,7 @@ void VariationPanel::setSlot(const SampleSlot* slot, bool usesLarasScale, int ac
 {
     variationNames.clear();
     activeVarIndex = activeVariationIndex;
-    reorderControlsVisible = (slot != nullptr && !usesLarasScale);
+    reorderControlsVisible = (slot != nullptr);
 
     moveLeftButton.setVisible(reorderControlsVisible);
     moveRightButton.setVisible(reorderControlsVisible);

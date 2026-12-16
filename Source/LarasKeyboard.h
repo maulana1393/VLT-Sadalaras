@@ -3,6 +3,7 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "SampleBank.h"
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -15,6 +16,9 @@ class LarasKeyboardComponent final : public juce::Component,
 public:
     explicit LarasKeyboardComponent(juce::MidiKeyboardState& state);
 
+    // Pad biasa (grid), tuts piano laras (satu tuts per pad), atau piano 88 tuts A0-C8.
+    enum class LayoutMode { Pad, Tuts, Piano88 };
+
     std::function<void(int slotIndex)> onSlotSelected;
     std::function<void(int fromIndex, int toIndex)> onSlotMoved; // Shift+seret / Shift+panah
     std::function<void(int slotIndex, const juce::Array<juce::File>& files)> onFilesDropped; // slotIndex -1 = area kosong
@@ -25,6 +29,11 @@ public:
     int getSelectedSlotIndex() const noexcept { return selectedSlotIndex; }
     void setReorderMode(bool enabled);
     bool isReorderMode() const noexcept { return reorderMode; }
+    void setLayoutMode(LayoutMode mode);
+    LayoutMode getLayoutMode() const noexcept { return layoutMode; }
+    bool isTutsLayoutActive() const noexcept;
+    bool isPiano88LayoutActive() const noexcept;
+    void releaseAllQwertyKeys();
     juce::uint64 computeActiveNoteMask() const noexcept;
 
     void paint(juce::Graphics& g) override;
@@ -40,13 +49,22 @@ public:
     void mouseDrag(const juce::MouseEvent& e) override;
     void mouseUp(const juce::MouseEvent& e) override;
     bool keyPressed(const juce::KeyPress& key) override;
+    bool keyStateChanged(bool isKeyDown) override;
     void focusGained(FocusChangeType) override;
     void focusLost(FocusChangeType) override;
 
 private:
     int findSlotIndexAt(juce::Point<int> pos) const;
     juce::Rectangle<float> padRect(int slotIndex) const;
+    juce::Rectangle<float> keyRect(int slotIndex) const;
     void computeGrid(int& numColsOut, int& totalRowsOut, float& cellWOut, float& cellHOut, float& maxScrollOut) const;
+    void paintTutsLayout(juce::Graphics& g, juce::Rectangle<int> area) const;
+    void paintPiano88Layout(juce::Graphics& g, juce::Rectangle<int> area) const;
+    int findSlotIndexForMidiNote(int midiNote) const;
+    void noteOnSlotForKey(int slotIndex);
+    int qwertySlotIndexAt(int keyIndex) const;
+    void shiftQwertyOctave(int direction);
+    int octaveStepForBank() const noexcept;
     bool dropActive = false;
     std::vector<std::vector<float>> padPeaks;   // bentuk gelombang mini tiap pad (0..1)
     int dropHoverIndex = -1;
@@ -63,4 +81,10 @@ private:
     int dragHoverIndex = -1;
     int pressedSlotIndex = -1;
     int selectedSlotIndex = 0;
+
+    static constexpr int kQwertyKeyCount = 21;
+    LayoutMode layoutMode = LayoutMode::Pad;
+    std::array<bool, kQwertyKeyCount> qwertyHeld {};
+    std::array<int, kQwertyKeyCount> qwertyHeldMidi {}; // -1 = tidak ada nada tertahan
+    int qwertyBaseSlot = 0;                             // oktaf dasar pemetaan QWERTY
 };

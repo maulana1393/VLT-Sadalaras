@@ -311,7 +311,7 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
         refreshInstrumentView();
         larasKeyboard.setSelectedSlotIndex(to);
         refreshVariationPanel(to);
-        showToast("Urutan pad diperbarui dan disimpan otomatis.");
+        showToast("Urutan pad diperbarui. Tekan " + cmdKeyLabel() + "+Z untuk mengurungkan.");
     };
 
     variationPanel.onVariationClicked = [this](int midiNote, int variationIndex)
@@ -368,6 +368,12 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
         larasKeyboard.setReorderMode(enabled);
         showToast(enabled ? "Mode Susun Pad aktif: seret pad langsung ke posisi baru."
                           : "Mode Susun Pad dinonaktifkan: klik pad kembali membunyikan nada.");
+        if (enabled)
+            showFeatureTipOnce("reorder",
+                               "Susun Urutan Pad",
+                               "Mode Susun Pad aktif. Seret satu pad ke posisi baru; pad lain akan bergeser mengisi posisi (isi pad ikut berpindah).\n"
+                               "Bisa juga dengan Shift + seret, atau Shift + panah kiri/kanan.\n"
+                               "Tekan Ctrl+Z (Cmd+Z di macOS) untuk mengurungkan perubahan urutan.");
     };
 
     variationPanel.onResetPadOrder = [this]()
@@ -446,38 +452,109 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
     };
     addAndMakeVisible(velLayerButton);
 
+    // Awal Sampel (Sample Start) & Mode Putar global
+    sampleStartSlider.setSliderStyle(juce::Slider::LinearHorizontal);
+    sampleStartSlider.setTextBoxStyle(juce::Slider::TextBoxRight, false, 54, 18);
+    sampleStartSlider.setTextValueSuffix(" ms");
+    sampleStartSlider.setTooltip("Sample Start: mulai audio dari titik ini (0-1000 ms) untuk pad yang belum punya setelan per pad. Klik ganda untuk reset.");
+    sampleStartSlider.onValueChange = [this]() { playbackSettleTicks = 0; };
+    sampleStartSlider.onDragStart = [this]()
+    {
+        showFeatureTipOnce("sampleStart",
+                           "Awal Sampel (Sample Start)",
+                           "Geser AWAL SAMPEL untuk melewati bagian awal rekaman (0-1000 ms), misalnya untuk membuang bunyi klik atau napas sebelum nada.\n"
+                           "Nilai ini menjadi default global; setelan per pad bisa diatur lewat klik kanan pad > Atur Awal Sampel Pad Ini.");
+    };
+    addAndMakeVisible(sampleStartSlider);
+
+    sampleStartLabel.setText("AWAL SAMPEL", juce::dontSendNotification);
+    sampleStartLabel.setJustificationType(juce::Justification::centredLeft);
+    sampleStartLabel.setFont(juce::FontOptions(10.0f, juce::Font::bold));
+    sampleStartLabel.setTooltip(sampleStartSlider.getTooltip());
+    addAndMakeVisible(sampleStartLabel);
+
+    playbackModeBox.addItem("Otomatis (cerdas per instrumen)", 1);
+    playbackModeBox.addItem("Klasik (ikuti lepas tuts)", 2);
+    playbackModeBox.addItem("One-Shot (putar penuh)", 3);
+    playbackModeBox.setTooltip("Mode putar default: Otomatis memutar perkusi/kolotomis/vokal sebagai One-Shot dan instrumen melodis sebagai Klasik. Setelan per pad bisa diubah lewat klik kanan pad.");
+    playbackModeBox.onChange = [this]()
+    {
+        playbackSettleTicks = 0;
+        if (!suppressActionPopups)
+        {
+            showToast("Mode putar default: " + playbackModeBox.getText() + ".");
+            showFeatureTipOnce("playbackMode",
+                               "Mode Putar: Klasik, One-Shot, Otomatis",
+                               "Otomatis memutar perkusi/kolotomis/vokal sebagai One-Shot (penuh sampai sampel habis) dan instrumen melodis sebagai Klasik (berhenti saat tuts dilepas).\n"
+                               "Pilih Klasik atau One-Shot untuk memaksa semua pad. Mode per pad diatur lewat klik kanan pad.");
+        }
+    };
+    addAndMakeVisible(playbackModeBox);
+
+    keyboardLayoutButton.setClickingTogglesState(false);
+    keyboardLayoutButton.setTooltip("Tukar tampilan pad: grid PAD, tuts piano laras (TUTS), atau piano 88 tuts A0-C8 (PIANO 88).");
+    keyboardLayoutButton.onClick = [this]() { toggleKeyboardLayout(); };
+    addAndMakeVisible(keyboardLayoutButton);
+
+    keyboardHintLabel.setFont(juce::FontOptions(10.0f));
+    keyboardHintLabel.setJustificationType(juce::Justification::centredLeft);
+    keyboardHintLabel.setColour(juce::Label::textColourId, SadalarasPalette::textMuted);
+
+    tempoStatusLabel.setFont(juce::FontOptions(10.0f, juce::Font::bold));
+    tempoStatusLabel.setJustificationType(juce::Justification::centredRight);
+    tempoStatusLabel.setColour(juce::Label::textColourId, SadalarasPalette::textMuted);
+    tempoStatusLabel.setTooltip("Status tempo: DAW (BPM & transport host, phase-lock ke bar) atau Tempo Internal saat Standalone.");
+    tempoStatusLabel.setText("Tempo Internal", juce::dontSendNotification);
+    addAndMakeVisible(tempoStatusLabel);
+    addAndMakeVisible(keyboardHintLabel);
+
     configureRotarySlider(pitchSlider,   pitchLabel,   "PITCH",   " ct", 0.0,
-                          "Geser tala halus (+/-100 sen) tanpa merusak interval laras asli. Klik ganda untuk reset.");
+                          "Geser tala halus (+/-100 sen) tanpa merusak interval laras asli. Klik ganda untuk reset.",
+                          "pitchCents");
     configureRotarySlider(ombakSlider,   ombakLabel,   "OMBAK",   " ct", 0.0,
-                          "Efek ombak (detune stereo pengumbang-pengisep khas gamelan). Klik ganda untuk reset.");
+                          "Efek ombak (detune stereo pengumbang-pengisep khas gamelan). Klik ganda untuk reset.",
+                          "ombakCents");
     configureRotarySlider(toneSlider,    toneLabel,    "WARNA",   "",    0.0,
-                          "Warna nada: putar ke kiri untuk karakter hangat/lembut, ke kanan untuk lebih terang. Klik ganda untuk reset.");
+                          "Warna nada: putar ke kiri untuk karakter hangat/lembut, ke kanan untuk lebih terang. Klik ganda untuk reset.",
+                          "toneColor");
     configureRotarySlider(gainSlider,    gainLabel,    "GAIN",    "",    0.80,
-                          "Volume utama keluaran audio (mengatur instrumen, Demo, dan pratinjau Sesi Excel). Klik ganda untuk reset.");
+                          "Volume utama keluaran audio (mengatur instrumen, Demo, dan pratinjau Sesi Excel). Klik ganda untuk reset.",
+                          "gain");
     configureRotarySlider(attackSlider,  attackLabel,  "ATTACK",  " s",  0.005,
-                          "Waktu naik awal bunyi (Attack) dalam detik. Klik ganda untuk reset.");
+                          "Waktu naik awal bunyi (Attack) dalam detik. Klik ganda untuk reset.",
+                          "attack");
     configureRotarySlider(decaySlider,   decayLabel,   "DECAY",   " s",  0.50,
-                          "Waktu turun dari puncak menuju tingkat Sustain. Klik ganda untuk reset.");
+                          "Waktu turun dari puncak menuju tingkat Sustain. Klik ganda untuk reset.",
+                          "decay");
     configureRotarySlider(sustainSlider, sustainLabel, "SUSTAIN", "",    1.0,
-                          "Tingkat volume tahan selama tuts/pad ditekan. Klik ganda untuk reset.");
+                          "Tingkat volume tahan selama tuts/pad ditekan. Klik ganda untuk reset.",
+                          "sustain");
     configureRotarySlider(releaseSlider, releaseLabel, "RELEASE", " s",  0.80,
-                          "Panjang gaung ekor suara setelah tuts/pad dilepas. Klik ganda untuk reset.");
+                          "Panjang gaung ekor suara setelah tuts/pad dilepas. Klik ganda untuk reset.",
+                          "release");
 
     // Tab 1 Controls (3-Band EQ, Warmth, Pan, Reverb, Direct WAV Recorder)
     configureRotarySlider(eqLowSlider,      eqLowLabel,      "EQ LOW",  " dB", 0.0,
-                          "Ekualiser frekuensi rendah (180 Hz) untuk bobot gong dan kendang. Klik ganda untuk reset.");
+                          "Ekualiser frekuensi rendah (180 Hz) untuk bobot gong dan kendang. Klik ganda untuk reset.",
+                          "eqLow");
     configureRotarySlider(eqMidSlider,      eqMidLabel,      "EQ MID",  " dB", 0.0,
-                          "Ekualiser frekuensi tengah (1100 Hz) untuk kejelasan karakter instrumen. Klik ganda untuk reset.");
+                          "Ekualiser frekuensi tengah (1100 Hz) untuk kejelasan karakter instrumen. Klik ganda untuk reset.",
+                          "eqMid");
     configureRotarySlider(eqHighSlider,     eqHighLabel,     "EQ HIGH", " dB", 0.0,
-                          "Ekualiser frekuensi tinggi (5500 Hz) untuk kilau logam dan detail pukulan. Klik ganda untuk reset.");
+                          "Ekualiser frekuensi tinggi (5500 Hz) untuk kilau logam dan detail pukulan. Klik ganda untuk reset.",
+                          "eqHigh");
     configureRotarySlider(warmthSlider,     warmthLabel,     "WARMTH",  "",    0.0,
-                          "Saturasi preamp analog lembut untuk menambah kehangatan suara. Klik ganda untuk reset.");
+                          "Saturasi preamp analog lembut untuk menambah kehangatan suara. Klik ganda untuk reset.",
+                          "warmth");
     configureRotarySlider(panSlider,        panLabel,        "PAN",     "",    0.0,
-                          "Posisi stereo Kiri (-1) hingga Kanan (+1). Klik ganda untuk kembali ke tengah.");
+                          "Posisi stereo Kiri (-1) hingga Kanan (+1). Klik ganda untuk kembali ke tengah.",
+                          "pan");
     configureRotarySlider(reverbRoomSlider, reverbRoomLabel, "RUANG",   "",    0.48,
-                          "Ukuran ruang akustik (studio kering hingga pendopo luas). Klik ganda untuk reset.");
+                          "Ukuran ruang akustik (studio kering hingga pendopo luas). Klik ganda untuk reset.",
+                          "reverbRoom");
     configureRotarySlider(reverbMixSlider,  reverbMixLabel,  "REVERB",  "",    0.22,
-                          "Kadar pantulan ruang yang dicampurkan ke suara instrumen. Klik ganda untuk reset.");
+                          "Kadar pantulan ruang yang dicampurkan ke suara instrumen. Klik ganda untuk reset.",
+                          "reverbMix");
 
     loadMidiButton.setTooltip("Muat dan putar berkas MIDI eksternal (.mid) sebagai Demo instrumen aktif.");
     loadMidiButton.onClick = [this]()
@@ -503,6 +580,23 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
     velCurveAttachment   = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(apvts, "velCurve",      velCurveBox);
     pitetAttachment      = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(apvts, "pitetMode",       pitetButton);
     velLayerAttachment   = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(apvts, "velocityLayer",   velLayerButton);
+    sampleStartAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(apvts, "sampleStart", sampleStartSlider);
+    playbackModeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(apvts, "playbackMode", playbackModeBox);
+
+    lastAppliedSampleStart = apvts.getRawParameterValue("sampleStart")->load();
+    if (auto* pb = dynamic_cast<juce::AudioParameterChoice*>(apvts.getParameter("playbackMode")))
+        lastAppliedPlaybackMode = pb->getIndex();
+
+    {
+        const auto savedLayout = audioProcessor.getAppSetting("keyboardLayout", "pad");
+        LarasKeyboardComponent::LayoutMode initialMode = LarasKeyboardComponent::LayoutMode::Pad;
+        if (savedLayout.equalsIgnoreCase("tuts"))
+            initialMode = LarasKeyboardComponent::LayoutMode::Tuts;
+        else if (savedLayout.equalsIgnoreCase("piano88"))
+            initialMode = LarasKeyboardComponent::LayoutMode::Piano88;
+        larasKeyboard.setLayoutMode(initialMode);
+    }
+    refreshKeyboardLayoutUi();
 
     pitchAttachment      = std::make_unique<SliderAttachment>(apvts, "pitchCents", pitchSlider);
     ombakAttachment      = std::make_unique<SliderAttachment>(apvts, "ombakCents", ombakSlider);
@@ -561,7 +655,8 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
     suppressActionPopups = false;
     startTimerHz(30);
 
-    if (audioProcessor.shouldAutoShowTutorial())
+    const bool tutorialVersionOutdated = audioProcessor.getAppSetting("tutorialVersion", "1").getIntValue() < 4;
+    if (audioProcessor.shouldAutoShowTutorial() || tutorialVersionOutdated)
     {
         juce::Component::SafePointer<VLTSadalarasAudioProcessorEditor> safe(this);
         juce::MessageManager::callAsync([safe]()
@@ -597,6 +692,84 @@ bool VLTSadalarasAudioProcessorEditor::keyPressed(const juce::KeyPress& key)
     return larasKeyboard.keyPressed(key);
 }
 
+bool VLTSadalarasAudioProcessorEditor::keyStateChanged(bool isKeyDown)
+{
+    if (tutorialOverlay.isActive())
+        return false;
+    return larasKeyboard.keyStateChanged(isKeyDown);
+}
+
+void VLTSadalarasAudioProcessorEditor::refreshKeyboardLayoutUi()
+{
+    const auto mode = larasKeyboard.getLayoutMode();
+    const bool tuts = mode == LarasKeyboardComponent::LayoutMode::Tuts;
+    const bool piano88 = mode == LarasKeyboardComponent::LayoutMode::Piano88;
+    keyboardLayoutButton.setButtonText(piano88 ? "Tampilan: PIANO 88"
+                                               : (tuts ? "Tampilan: TUTS" : "Tampilan: PAD"));
+    keyboardLayoutButton.setToggleState(tuts || piano88, juce::dontSendNotification);
+
+    juce::String hint;
+    if (piano88)
+        hint = "Piano 88 tuts A0-C8: tuts terang = ada rekaman, abu-abu = kosong. Panah atas/bawah = oktaf QWERTY.";
+    else if (tuts)
+        hint = "Tuts piano: klik tuts atau tahan tombol A-Z untuk bunyi. Panah atas/bawah = oktaf QWERTY. Klik kanan = opsi pad.";
+    else
+        hint = "Klik pad atau tahan tombol A-Z untuk bunyi. Panah atas/bawah = oktaf QWERTY. Seret berkas audio ke sini.";
+
+    if (lastActiveMidiText.isNotEmpty())
+        hint += "  |  MIDI: " + lastActiveMidiText;
+    keyboardHintLabel.setText(hint, juce::dontSendNotification);
+}
+
+void VLTSadalarasAudioProcessorEditor::toggleKeyboardLayout()
+{
+    const auto current = larasKeyboard.getLayoutMode();
+    auto next = LarasKeyboardComponent::LayoutMode::Pad;
+    const char* saved = "pad";
+    if (current == LarasKeyboardComponent::LayoutMode::Pad)
+    {
+        next = LarasKeyboardComponent::LayoutMode::Tuts;
+        saved = "tuts";
+    }
+    else if (current == LarasKeyboardComponent::LayoutMode::Tuts)
+    {
+        next = LarasKeyboardComponent::LayoutMode::Piano88;
+        saved = "piano88";
+    }
+
+    larasKeyboard.setLayoutMode(next);
+    audioProcessor.setAppSetting("keyboardLayout", saved);
+    refreshKeyboardLayoutUi();
+    refreshVariationPanel(larasKeyboard.getSelectedSlotIndex());
+
+    if (next == LarasKeyboardComponent::LayoutMode::Tuts)
+    {
+        showToast("Tampilan TUTS aktif: semua pad tampil seperti tuts piano.");
+        showFeatureTipOnce("tuts",
+                           "Tampilan TUTS (Piano)",
+                           "Semua instrumen kini bisa ditampilkan sebagai tuts piano:\n"
+                           "- Klik atau seret tuts untuk membunyikan pad.\n"
+                           "- Tahan tombol A-Z untuk bunyi, Panah atas/bawah menggeser oktaf QWERTY.\n"
+                           "- Klik kanan tuts untuk mengatur Awal Sampel / mode Klasik-One-Shot per pad.\n"
+                           "- Aktifkan 'Susun Pad' atau tahan Shift lalu seret untuk menggeser urutan pad.");
+    }
+    else if (next == LarasKeyboardComponent::LayoutMode::Piano88)
+    {
+        showToast("Tampilan PIANO 88 aktif: piano A0-C8; tuts tanpa rekaman berwarna abu-abu.");
+        showFeatureTipOnce("piano88",
+                           "Tampilan PIANO 88",
+                           "Piano 88 tuts (A0-C8) menampilkan seluruh keyboard MIDI:\n"
+                           "- Tuts terang = ada rekaman dan bisa dibunyikan, tuts abu-abu = belum ada rekaman.\n"
+                           "- Pad ritmis tampil sesuai nomor MIDI-nya (bisa berada di tuts hitam).\n"
+                           "- Instrumen laras tampil di 3 oktaf yang punya rekaman (C3 ke atas).\n"
+                           "- Klik/serat tuts, tarik-lepas berkas audio, klik kanan, dan Susun Pad tetap berfungsi.");
+    }
+    else
+    {
+        showToast("Tampilan PAD aktif.");
+    }
+}
+
 void VLTSadalarasAudioProcessorEditor::setActiveRackTab(int tabIndex)
 {
     activeRackTab = juce::jlimit(0, 1, tabIndex);
@@ -611,6 +784,9 @@ void VLTSadalarasAudioProcessorEditor::setActiveRackTab(int tabIndex)
     pitetButton.setVisible(showSound);
     velLayerButton.setVisible(showSound);
     adsrCurve.setVisible(showSound);
+    sampleStartSlider.setVisible(showSound);
+    sampleStartLabel.setVisible(showSound);
+    playbackModeBox.setVisible(showSound);
 
     pitchSlider.setVisible(showSound);   pitchLabel.setVisible(showSound);
     ombakSlider.setVisible(showSound);   ombakLabel.setVisible(showSound);
@@ -678,6 +854,102 @@ void VLTSadalarasAudioProcessorEditor::timerCallback()
     {
         lastKeyboardNoteMask = noteMaskNow;
         larasKeyboard.repaint();
+    }
+
+    // Indikator nada MIDI / papan ketik yang sedang aktif (semua channel).
+    {
+        auto& ks = audioProcessor.getKeyboardState();
+        juce::String active;
+        for (int n = 0; n < 128; ++n)
+        {
+            if (ks.isNoteOnForChannels(0xffff, n))
+            {
+                if (active.isNotEmpty())
+                    active += ", ";
+                active += juce::MidiMessage::getMidiNoteName(n, true, true, 3);
+            }
+        }
+        if (active != lastActiveMidiText)
+        {
+            lastActiveMidiText = active;
+            refreshKeyboardLayoutUi();
+        }
+    }
+
+    // Status tempo: DAW (host) atau tempo internal (Standalone).
+    {
+        juce::String tempoText;
+        const bool hostTempo = audioProcessor.isHostTempoAvailable();
+        const bool following = audioProcessor.isTempoFollowingHost();
+        if (hostTempo)
+        {
+            const double bpm = audioProcessor.getHostTempoBpm();
+            const juce::String bpmStr = juce::String(bpm, 1);
+            if (following)
+                tempoText = "DAW " + bpmStr + " BPM  " + (audioProcessor.isHostTransportPlaying() ? "TERSINKRON" : "SIAP TRANSPORT");
+            else
+                tempoText = "DAW " + bpmStr + " BPM  MANUAL";
+        }
+        else
+        {
+            tempoText = "Tempo Internal " + juce::String(juce::roundToInt(audioProcessor.getDemoTempoBpm())) + " BPM";
+        }
+
+        if (tempoText != lastTempoStatusText)
+        {
+            lastTempoStatusText = tempoText;
+            tempoStatusLabel.setText(tempoText, juce::dontSendNotification);
+            tempoStatusLabel.setColour(juce::Label::textColourId,
+                                       following ? SadalarasPalette::accent : SadalarasPalette::textMuted);
+        }
+
+        if (!tempoTipChecked && hostTempo && !suppressActionPopups)
+        {
+            tempoTipChecked = true;
+            showFeatureTipOnce("tempoSync",
+                               "Sinkron Tempo DAW",
+                               "VLT Sadalaras membaca BPM dan transport dari DAW:\n"
+                               "- Pola Demo MIDI mengikuti BPM DAW dan terkunci ke grid bar (phase-lock).\n"
+                               "- Demo mulai/berhenti mengikuti tombol Play/Stop DAW.\n"
+                               "- Label di baris keyboard menampilkan BPM DAW.\n"
+                               "- Menu Demo > Tempo bisa melepas sinkron dan memakai tempo internal.");
+        }
+    }
+
+    // Muat ulang bank setelah Sample Start / Mode Putar global stabil (debounce ~8 tick).
+    {
+        const float curStart = apvts.getRawParameterValue("sampleStart")->load();
+        int curMode = 0;
+        if (auto* pb = dynamic_cast<juce::AudioParameterChoice*>(apvts.getParameter("playbackMode")))
+            curMode = pb->getIndex();
+        if (std::abs(curStart - lastAppliedSampleStart) > 0.01f || curMode != lastAppliedPlaybackMode)
+        {
+            if (std::abs(curStart - pendingSampleStart) < 0.01f && curMode == pendingPlaybackMode)
+                ++playbackSettleTicks;
+            else
+            {
+                pendingSampleStart = curStart;
+                pendingPlaybackMode = curMode;
+                playbackSettleTicks = 0;
+            }
+            if (playbackSettleTicks >= 8 && !audioProcessor.isLoadingBank())
+            {
+                lastAppliedSampleStart = curStart;
+                lastAppliedPlaybackMode = curMode;
+                playbackSettleTicks = 0;
+                audioProcessor.reloadActiveBank();
+            }
+        }
+    }
+
+    const int mlVersion = audioProcessor.getMidiLearnVersion();
+    if (mlVersion != lastMidiLearnVersion)
+    {
+        lastMidiLearnVersion = mlVersion;
+        refreshSliderMidiTooltips();
+        const juce::String learnMsg = audioProcessor.getMidiLearnLastMessage();
+        if (learnMsg.isNotEmpty() && !suppressActionPopups)
+            showToast(learnMsg);
     }
 
     instrumentDisplay.setLoading(audioProcessor.isLoadingBank());
@@ -781,6 +1053,16 @@ void VLTSadalarasAudioProcessorEditor::afterPadChange(const juce::String& error,
 void VLTSadalarasAudioProcessorEditor::showToast(const juce::String& message)
 {
     toast.show(message, larasKeyboard.getBounds());
+}
+
+void VLTSadalarasAudioProcessorEditor::showFeatureTipOnce(const juce::String& key,
+                                                          const juce::String& title,
+                                                          const juce::String& body)
+{
+    if (audioProcessor.getAppSetting("tip_" + key, "0") == "1")
+        return;
+    audioProcessor.setAppSetting("tip_" + key, "1");
+    juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::InfoIcon, title, body, "Mengerti", this);
 }
 
 void VLTSadalarasAudioProcessorEditor::doUndoPadEdit()
@@ -887,14 +1169,18 @@ void VLTSadalarasAudioProcessorEditor::showHelp()
         juce::String(juce::CharPointer_UTF8(
             "MEMAINKAN INSTRUMEN\n"
             "- Klik pad, tekan huruf A S D F ... di papan ketik, atau gunakan perangkat MIDI.\n"
-            "- Tahan Shift lalu seret pad (atau Shift + panah kiri/kanan) untuk mengatur urutan pad.\n\n"
+            "- Tombol Tampilan berganti PAD -> TUTS -> PIANO 88 -> PAD. PIANO 88 menampilkan seluruh piano A0-C8.\n"
+            "- Tahan Shift lalu seret pad (atau Shift + panah kiri/kanan) untuk mengatur urutan pad.\n"
+            "- Klik kanan pad untuk Mode Klasik/One-Shot, Atur Awal Sampel, Tempo Asli (BPM), atau opsi lain.\n"
+            "- Rekaman bertag tempo (mis. _120bpm.wav) otomatis mengikuti BPM DAW; mode Varispeed untuk ritmis, Jaga Nada (WSOLA) untuk melodi.\n"
+            "- Slider AWAL SAMPEL (0-1000 ms) dan Mode Putar global ada di tab SUARA & PITCH.\n\n"
             "MENAMBAH DAN MENGELOLA REKAMAN\n"
             "- Seret berkas .wav, .aif, .aiff, atau .flac ke pad untuk menambah variasi.\n"
             "- Seret ke area kosong atau klik tombol + Pad untuk langsung membuat pad baru.\n"
             "- Klik kanan pad untuk tambah rekaman, ubah nama, atau hapus pad.\n"
             "- Klik kanan tombol variasi (V1, V2, ...) untuk putar, ganti, ekspor, atau hapus variasi.\n\n"
             "PEMUTAR DEMO\n"
-            "- Klik tombol v di samping DEMO untuk memilih rekaman Sesi DEMO, folder Recordings, pad aktif, Pratinjau Semua Pad, atau pola MIDI + Tempo BPM.\n"
+            "- Klik tombol v di samping DEMO untuk Demo Cepat (Putar Rekaman Acak, Acak + Loop, Sumber Acak, Pilih Sendiri), atau memilih rekaman Sesi DEMO, folder Recordings, pad aktif, Pratinjau Semua Pad, atau pola MIDI + Tempo BPM.\n"
             "- Rekaman baru dari Sesi Excel, + Pad, atau Rekam .WAV langsung tersedia seketika tanpa perlu menutup aplikasi.\n\n"
             "SESI EXCEL DAN EKSPOR ARSIP\n"
             "- Tombol Sesi Excel: impor/ekspor .xlsx atau .csv, dengar pratinjau audio langsung, dan rapikan ejaan baku.\n"
@@ -909,8 +1195,9 @@ void VLTSadalarasAudioProcessorEditor::showHelp()
 void VLTSadalarasAudioProcessorEditor::showGuideMenu()
 {
     juce::PopupMenu menu;
-    menu.addItem(1, "Tampilkan Sambutan Awal dan Tur Panduan (8 Langkah)");
+    menu.addItem(1, "Tampilkan Sambutan Awal dan Tur Panduan Lengkap");
     menu.addItem(2, "Mulai Langsung Tur Panduan Interaktif");
+    menu.addItem(4, "Tur Fitur Baru (TUTS, Awal Sampel, Demo Cepat, Susun Pad)");
     menu.addSeparator();
     menu.addItem(3, "Ringkasan Pintasan Papan Ketik...");
 
@@ -922,10 +1209,11 @@ void VLTSadalarasAudioProcessorEditor::showGuideMenu()
         if (choice == 1)      safe->startTutorial(true);
         else if (choice == 2) safe->startTutorial(false);
         else if (choice == 3) safe->showHelp();
+        else if (choice == 4) safe->startTutorial(false, 8);
     });
 }
 
-void VLTSadalarasAudioProcessorEditor::startTutorial(bool includeWelcome)
+void VLTSadalarasAudioProcessorEditor::startTutorial(bool includeWelcome, int startIndex)
 {
     const juce::String mod = cmdKeyLabel();
     std::vector<TutorialOverlay::Step> steps;
@@ -1030,8 +1318,76 @@ void VLTSadalarasAudioProcessorEditor::startTutorial(bool includeWelcome)
         false
     });
 
+    steps.push_back({
+        "9. Tampilan PAD / TUTS / PIANO 88 & QWERTY",
+        "Tombol 'Tampilan' berganti PAD -> TUTS -> PIANO 88 -> PAD. TUTS menampilkan satu tuts per pad; PIANO 88 menampilkan piano A0-C8 (52 tuts putih + 36 tuts hitam) dengan tuts terang untuk nada yang ada rekamannya dan abu-abu untuk yang kosong.",
+        "Semua instrumen bisa memakai ketiga tampilan. Klik atau seret tuts untuk bunyi, tahan tombol A-Z, dan Panah atas/bawah menggeser oktaf QWERTY. Klik kanan tuts untuk opsi mode Klasik/One-Shot dan Awal Sampel per pad.",
+        [this]()
+        {
+            return keyboardLayoutButton.getBounds();
+        },
+        false
+    });
+
+    steps.push_back({
+        "10. Awal Sampel dan Mode Putar",
+        "Tab SUARA & PITCH kini punya slider AWAL SAMPEL (0-1000 ms) dan pilihan mode putar: Otomatis, Klasik, atau One-Shot. One-Shot memutar sampel sampai habis (cocok untuk perkusi), Klasik mengikuti pelepasan tuts (untuk instrumen melodis).",
+        "Setelan per pad diatur lewat klik kanan pad dan tersimpan otomatis.",
+        [this]()
+        {
+            return sampleStartSlider.getBounds().getUnion(playbackModeBox.getBounds());
+        },
+        false
+    });
+    steps.back().onShow = [this]() { setActiveRackTab(0); };
+
+    steps.push_back({
+        "11. Demo Cepat",
+        "Tombol panah (v) di samping DEMO membuka menu Demo Cepat: Putar Rekaman Acak, Acak + Loop, Sumber Acak (Sesi DEMO / Recordings / Pad Aktif), dan Putar Rekaman Pilihan Sendiri.",
+        "Rekaman acak tidak mengulang kandidat yang sama sampai semua kandidat terpakai.",
+        [this]()
+        {
+            return demoMenuButton.getBounds();
+        },
+        false
+    });
+
+    steps.push_back({
+        "12. Susun Urutan Pad",
+        "Aktifkan tombol 'Susun Pad' atau tahan Shift lalu seret pad ke posisi baru. Pad lain akan bergeser mengikuti, dan nomor MIDI pad mengikuti posisinya.",
+        "Tekan " + mod + "+Z untuk mengurungkan perubahan urutan.",
+        [this]()
+        {
+            return variationPanel.getBounds().getUnion(larasKeyboard.getBounds());
+        },
+        false
+    });
+
+    steps.push_back({
+        "13. Sinkron Tempo & Transport DAW",
+        "Saat dipakai di DAW (VST3/AU), VLT Sadalaras membaca BPM dan posisi bar dari host. Pola Demo MIDI mengikuti tempo DAW dan terkunci ke grid bar, serta mulai/berhenti mengikuti transport DAW.",
+        "Label di baris keyboard menampilkan BPM DAW. Bila tidak ada DAW (Standalone), dipakai Tempo Internal yang bisa diatur di menu Demo.",
+        [this]()
+        {
+            return tempoStatusLabel.getBounds();
+        },
+        false
+    });
+
+    steps.push_back({
+        "14. Rekaman WAV Ikut Tempo DAW",
+        "Rekaman yang namanya memuat tag tempo (mis. rebab_120bpm.wav) atau yang BPM-nya diatur lewat klik kanan pad akan mengikuti tempo DAW. Rekaman ritmis memakai Varispeed (nada ikut bergeser), rekaman melodi memakai Jaga Nada (WSOLA, nada tetap).",
+        "Rekaman hasil REKAM otomatis diberi tag BPM. Klik kanan pad > Tempo Asli (BPM) untuk mengatur manual atau mematikan sinkron.",
+        [this]()
+        {
+            return larasKeyboard.getBounds();
+        },
+        false
+    });
+
     tutorialOverlay.setBounds(getLocalBounds());
-    tutorialOverlay.start(std::move(steps), 0, true);
+    tutorialOverlay.start(std::move(steps), startIndex, true);
+    audioProcessor.setAppSetting("tutorialVersion", "4");
 }
 
 void VLTSadalarasAudioProcessorEditor::showDemoMenu()
@@ -1064,6 +1420,18 @@ void VLTSadalarasAudioProcessorEditor::showDemoMenu()
         }
     };
 
+    // Demo Cepat: undian acak atau rekaman pilihan sendiri
+    menu.addSectionHeader("Demo Cepat");
+    menu.addItem(40, "Putar Rekaman Acak");
+    menu.addItem(41, "Acak + Loop", true, audioProcessor.isDemoLooping());
+    juce::PopupMenu randomSourceSub;
+    randomSourceSub.addItem(42, "Sesi DEMO", true, audioProcessor.isDemoRandomGroupEnabled(0));
+    randomSourceSub.addItem(43, "Rekaman Tersimpan (Recordings)", true, audioProcessor.isDemoRandomGroupEnabled(1));
+    randomSourceSub.addItem(44, "Pad Instrumen Aktif", true, audioProcessor.isDemoRandomGroupEnabled(2));
+    menu.addSubMenu("Sumber Acak", randomSourceSub);
+    menu.addItem(45, "Putar Rekaman Pilihan Sendiri...");
+    menu.addSeparator();
+
     addGroup("Sesi DEMO", "Rekaman Demo (Sesi Excel)");
     addGroup("Rekaman Tersimpan", "Rekaman Tersimpan (Recordings)");
 
@@ -1090,10 +1458,21 @@ void VLTSadalarasAudioProcessorEditor::showDemoMenu()
 
     juce::PopupMenu tempoSub;
     const int curBpm = juce::roundToInt(audioProcessor.getDemoTempoBpm());
+    const bool hostTempoAvailable = audioProcessor.isHostTempoAvailable();
+    const bool tempoFollowingHost = hostTempoAvailable && audioProcessor.isTempoFollowingHost();
+    if (hostTempoAvailable)
+    {
+        tempoSub.addItem(19, "Ikut Tempo & Transport DAW (Phase-lock)", true, tempoFollowingHost);
+        tempoSub.addSeparator();
+    }
     static constexpr int bpms[] = { 70, 90, 110, 130, 150 };
     for (int i = 0; i < 5; ++i)
-        tempoSub.addItem(20 + i, juce::String(bpms[i]) + " BPM", true, std::abs(curBpm - bpms[i]) <= 5);
-    menu.addSubMenu("Tempo Demo MIDI (" + juce::String(curBpm) + " BPM)", tempoSub);
+        tempoSub.addItem(20 + i, "Tempo Internal " + juce::String(bpms[i]) + " BPM", true,
+                         !tempoFollowingHost && std::abs(curBpm - bpms[i]) <= 5);
+    menu.addSubMenu(hostTempoAvailable
+                        ? ("Tempo DAW: " + juce::String(audioProcessor.getHostTempoBpm(), 1) + " BPM")
+                        : ("Tempo Internal (" + juce::String(curBpm) + " BPM)"),
+                    tempoSub);
 
     menu.addItem(3, "Muat Berkas MIDI Eksternal (.mid)...", true, activeKey == "ext_midi");
     menu.addSeparator();
@@ -1101,12 +1480,22 @@ void VLTSadalarasAudioProcessorEditor::showDemoMenu()
     menu.addItem(5, "Pilih dan Tambahkan Berkas Audio Demo...");
     const juce::File selAudio = audioProcessor.getSelectedDemoAudioFile();
     menu.addItem(6, "Simpan / Ekspor Rekaman Demo Terpilih...", selAudio.existsAsFile());
+    menu.addItem(7, "Simpan Pola Demo MIDI + Tempo Map (.mid)...");
 
     juce::Component::SafePointer<VLTSadalarasAudioProcessorEditor> safe(this);
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&demoMenuButton),
                        [safe, fileById = std::move(fileById), selAudio](int choice)
     {
-        if (safe == nullptr || choice == 0)
+        if (safe == nullptr)
+            return;
+        safe->showFeatureTipOnce("demoCepat",
+                                 "Demo Cepat",
+                                 "Menu Demo kini punya bagian 'Demo Cepat':\n"
+                                 "- Putar Rekaman Acak: memilih rekaman acak tanpa mengulang sampai semua kandidat terpakai.\n"
+                                 "- Acak + Loop: mengulang rekaman terpilih terus-menerus.\n"
+                                 "- Sumber Acak: pilih dari Sesi DEMO, Rekaman Tersimpan (Recordings), atau Pad Instrumen Aktif.\n"
+                                 "- Putar Rekaman Pilihan Sendiri: pilih berkas audio mana pun dari komputer.");
+        if (choice == 0)
             return;
 
         if (choice >= 100 && choice - 100 < static_cast<int>(fileById.size()))
@@ -1117,17 +1506,69 @@ void VLTSadalarasAudioProcessorEditor::showDemoMenu()
             return;
         }
 
+        if (choice == 19)
+        {
+            const bool nowFollow = !safe->audioProcessor.isTempoFollowingHost();
+            safe->audioProcessor.setFollowHostTransport(nowFollow);
+            safe->showToast(nowFollow ? "Demo mengikuti tempo dan transport DAW (phase-lock ke bar)."
+                                      : "Sinkron DAW dilepas: Demo memakai tempo internal.");
+            return;
+        }
+
         if (choice >= 20 && choice < 25)
         {
             static constexpr double bpmsVal[] = { 70.0, 90.0, 110.0, 130.0, 150.0 };
             const double bpm = bpmsVal[choice - 20];
+            const bool wasFollowing = safe->audioProcessor.isTempoFollowingHost();
+            if (wasFollowing)
+                safe->audioProcessor.setFollowHostTransport(false);
             safe->audioProcessor.setDemoTempoBpm(bpm);
-            safe->showToast("Tempo Demo MIDI diatur ke " + juce::String(static_cast<int>(bpm)) + " BPM.");
+            safe->showToast(juce::String("Tempo internal diatur ke ") + juce::String(static_cast<int>(bpm)) + " BPM"
+                            + (wasFollowing ? " (sinkron DAW dilepas)." : "."));
             return;
         }
 
         switch (choice)
         {
+            case 40:
+            case 41:
+            {
+                if (choice == 41)
+                    safe->audioProcessor.setDemoLooping(true);
+                const auto err = safe->audioProcessor.playRandomDemoRecording(true);
+                safe->showToast(err.isEmpty()
+                                    ? ((choice == 41 ? "Acak + Loop: memutar " : "Rekaman acak: ")
+                                       + safe->audioProcessor.getActiveDemoLabel())
+                                    : err);
+                break;
+            }
+            case 42:
+            case 43:
+            case 44:
+            {
+                const int groupIdx = choice - 42;
+                const bool next = !safe->audioProcessor.isDemoRandomGroupEnabled(groupIdx);
+                safe->audioProcessor.setDemoRandomGroupEnabled(groupIdx, next);
+                static const char* names[3] = { "Sesi DEMO", "Recordings", "Pad Instrumen Aktif" };
+                safe->showToast(juce::String("Sumber Demo Acak ") + names[groupIdx] + (next ? " diaktifkan." : " dinonaktifkan."));
+                break;
+            }
+            case 45:
+                safe->chooseAudioFiles("Pilih rekaman Anda sendiri untuk diputar di Demo",
+                                       [safe](const juce::Array<juce::File>& files)
+                {
+                    if (safe == nullptr || files.isEmpty())
+                        return;
+                    for (const auto& f : files)
+                        safe->audioProcessor.addDemoRecordingToSession(f);
+                    const auto err = safe->audioProcessor.selectDemoAudioFile(files.getFirst(), true);
+                    if (safe->sessionWindow != nullptr)
+                        safe->sessionWindow->refreshFromSession();
+                    safe->showToast(err.isEmpty()
+                                        ? ("Memutar rekaman pilihan Anda: " + files.getFirst().getFileName())
+                                        : err);
+                });
+                break;
             case 1:
                 safe->audioProcessor.selectDemoPadPreview(true);
                 safe->showToast("Memutar Pratinjau Semua Pad Terisi pada instrumen aktif.");
@@ -1166,6 +1607,33 @@ void VLTSadalarasAudioProcessorEditor::showDemoMenu()
             case 6:
                 safe->exportRecordingWithChooser(selAudio, "Simpan / Ekspor Rekaman Demo");
                 break;
+            case 7:
+            {
+                const int bpm = juce::jlimit(20, 300, juce::roundToInt(safe->audioProcessor.getEffectiveTempoBpm()));
+                safe->fileChooser = std::make_unique<juce::FileChooser>(
+                    "Simpan Pola Demo MIDI dengan Tempo Map (.mid)",
+                    juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
+                        .getChildFile("Sadalaras_Demo_" + juce::String(bpm) + "bpm.mid"),
+                    "*.mid");
+                juce::Component::SafePointer<VLTSadalarasAudioProcessorEditor> editor = safe;
+                safe->fileChooser->launchAsync(juce::FileBrowserComponent::saveMode
+                                                   | juce::FileBrowserComponent::canSelectFiles
+                                                   | juce::FileBrowserComponent::warnAboutOverwriting,
+                                               [editor](const juce::FileChooser& fc)
+                {
+                    if (editor == nullptr || fc.getResult() == juce::File())
+                        return;
+                    auto target = fc.getResult();
+                    if (!target.hasFileExtension("mid"))
+                        target = target.withFileExtension("mid");
+                    const auto err = editor->audioProcessor.saveDemoMidiWithTempoMap(target);
+                    if (err.isNotEmpty())
+                        editor->showToast(err);
+                    else
+                        editor->showToast("Pola MIDI + tempo map disimpan: " + target.getFileName());
+                });
+                break;
+            }
             default: break;
         }
     });
@@ -1512,22 +1980,153 @@ void VLTSadalarasAudioProcessorEditor::showPadMenu(int slotIndex)
                            && bank->slots[static_cast<size_t>(slotIndex)].octave > 0;
 
     juce::PopupMenu menu;
+    PadPlaybackMeta meta;
     if (onPad)
     {
+        const auto& slot = bank->slots[static_cast<size_t>(slotIndex)];
+        meta = audioProcessor.getPadPlaybackMetaForSlot(slotIndex);
+
         menu.addItem(1, "Tambah Rekaman ke Pad Ini...");
         menu.addItem(2, "Ubah Nama Pad...", !fixedNote);
         menu.addItem(3, fixedNote ? "Kosongkan Pad (Hapus Rekaman Sesi)..." : "Hapus Pad...");
+        menu.addSeparator();
+        menu.addSectionHeader("Putar Pad Ini: " + juce::String(juce::roundToInt(slot.startMs)) + " ms | "
+                              + (slot.playbackMode == PlaybackMode::OneShot ? "One-Shot" : "Klasik"));
+        menu.addItem(10, "Mode Klasik (ikuti lepas tuts)", true, slot.playbackMode == PlaybackMode::Klasik);
+        menu.addItem(11, "Mode One-Shot (putar penuh)", true, slot.playbackMode == PlaybackMode::OneShot);
+        menu.addItem(12, "Atur Awal Sampel Pad Ini...");
+        menu.addItem(13, "Kembalikan ke Default Global",
+                     meta.startMs >= 0.0f || meta.mode >= 0 || meta.sourceBpm >= 0.0f || meta.stretchMode >= 0);
+        menu.addSeparator();
+
+        // Sinkron tempo rekaman (P1): BPM asli + cara mengulur.
+        juce::String tempoInfo;
+        if (meta.sourceBpm < 0.0f)
+            tempoInfo = slot.sourceBpm > 0.0
+                            ? ("Otomatis " + juce::String(juce::roundToInt(slot.sourceBpm)) + " BPM")
+                            : "Tanpa tag BPM";
+        else if (meta.sourceBpm == 0.0f)
+            tempoInfo = "Tidak ikut tempo";
+        else
+            tempoInfo = "Manual " + juce::String(juce::roundToInt(meta.sourceBpm)) + " BPM";
+        menu.addSectionHeader("Tempo & Ulur: " + tempoInfo + " | "
+                              + (slot.stretchMode == TempoStretchMode::JagaNada ? "Jaga Nada" : "Varispeed"));
+
+        juce::PopupMenu bpmSub;
+        bpmSub.addItem(20, "Otomatis dari Tag Nama Berkas", true, meta.sourceBpm < 0.0f);
+        bpmSub.addItem(21, "Jangan Ikut Tempo (kecepatan asli)", true, meta.sourceBpm == 0.0f);
+        bpmSub.addSeparator();
+        bpmSub.addItem(22, "Atur BPM Asli Manual...", true, meta.sourceBpm > 0.0f);
+        menu.addSubMenu("Tempo Asli Rekaman (BPM)", bpmSub);
+
+        juce::PopupMenu stretchSub;
+        stretchSub.addItem(30, "Otomatis (ritmis Varispeed / melodi Jaga Nada)", true, meta.stretchMode < 0);
+        stretchSub.addItem(31, "Varispeed (nada ikut berubah)", true, meta.stretchMode == 0);
+        stretchSub.addItem(32, "Jaga Nada / WSOLA (nada tetap)", true, meta.stretchMode == 1);
+        menu.addSubMenu("Cara Mengikuti Tempo", stretchSub);
         menu.addSeparator();
     }
     menu.addItem(4, "Buat Pad Baru dari Berkas Audio...");
 
     juce::Component::SafePointer<VLTSadalarasAudioProcessorEditor> safe(this);
-    menu.showMenuAsync(juce::PopupMenu::Options(), [safe, bank, slotIndex, fixedNote](int choice)
+    menu.showMenuAsync(juce::PopupMenu::Options(), [safe, bank, slotIndex, fixedNote, meta](int choice)
     {
-        if (safe == nullptr || choice == 0)
+        if (safe == nullptr)
+            return;
+        safe->showFeatureTipOnce("padMenu",
+                                 "Menu Klik Kanan Pad",
+                                 "Klik kanan pad untuk mengelola pad:\n"
+                                 "- Tambah rekaman, ubah nama, hapus pad.\n"
+                                 "- Mode Klasik / One-Shot khusus pad ini.\n"
+                                 "- Atur Awal Sampel pad ini (0-1000 ms).\n"
+                                 "- Tempo Asli (BPM) & cara mengikuti tempo DAW (Varispeed / Jaga Nada).\n"
+                                 "- Kembalikan ke Default Global.");
+        if (choice == 0)
             return;
         switch (choice)
         {
+            case 10:
+            case 11:
+            {
+                const int modeOverride = (choice == 11) ? 1 : 0;
+                safe->afterPadChange(safe->audioProcessor.setPadPlaybackForSlot(slotIndex, meta.startMs, modeOverride,
+                                                                                meta.sourceBpm, meta.stretchMode),
+                                     modeOverride == 1 ? "Pad ini memakai mode One-Shot (putar penuh sampai sampel habis)."
+                                                       : "Pad ini memakai mode Klasik (mengikuti pelepasan tuts).");
+                break;
+            }
+            case 12:
+            {
+                const int currentMs = juce::roundToInt(bank->slots[static_cast<size_t>(slotIndex)].startMs);
+                safe->askOneText("Awal Sampel Pad Ini",
+                                 "Mulai audio dari berapa milidetik (0-1000)? Kosongkan lalu OK untuk mengikuti default global. Sekarang: "
+                                     + juce::String(currentMs) + " ms.",
+                                 juce::String(currentMs),
+                                 [safe, slotIndex, meta](const juce::String& n)
+                {
+                    if (safe == nullptr)
+                        return;
+                    const juce::String t = n.trim();
+                    const float ms = t.isEmpty() ? -1.0f : static_cast<float>(juce::jlimit(0, 1000, t.getIntValue()));
+                    safe->afterPadChange(safe->audioProcessor.setPadPlaybackForSlot(slotIndex, ms, meta.mode,
+                                                                                    meta.sourceBpm, meta.stretchMode),
+                                         ms < 0.0f ? "Awal sampel pad mengikuti default global."
+                                                   : ("Awal sampel pad diatur ke " + juce::String(static_cast<int>(ms)) + " ms."));
+                });
+                break;
+            }
+            case 13:
+                safe->afterPadChange(safe->audioProcessor.setPadPlaybackForSlot(slotIndex, -1.0f, -1, -1.0f, -1),
+                                     "Setelan putar dan tempo pad dikembalikan ke default global.");
+                break;
+            case 20:
+                safe->afterPadChange(safe->audioProcessor.setPadPlaybackForSlot(slotIndex, meta.startMs, meta.mode,
+                                                                                -1.0f, meta.stretchMode),
+                                     "Tempo asli pad dibaca otomatis dari tag nama berkas (mis. _120bpm.wav).");
+                break;
+            case 21:
+                safe->afterPadChange(safe->audioProcessor.setPadPlaybackForSlot(slotIndex, meta.startMs, meta.mode,
+                                                                                0.0f, meta.stretchMode),
+                                     "Pad ini tidak mengikuti tempo (selalu kecepatan asli).");
+                break;
+            case 22:
+            {
+                const auto& slot = bank->slots[static_cast<size_t>(slotIndex)];
+                const juce::String initial = juce::String(juce::roundToInt(slot.sourceBpm > 0.0
+                                                                               ? slot.sourceBpm
+                                                                               : safe->audioProcessor.getEffectiveTempoBpm()));
+                safe->askOneText("Tempo Asli Rekaman (BPM)",
+                                 "Berapa BPM asli rekaman pada pad ini (20-300)? Rekaman akan mengikuti tempo DAW berdasarkan angka ini. Sekarang: "
+                                     + (slot.sourceBpm > 0.0 ? (juce::String(juce::roundToInt(slot.sourceBpm)) + " BPM")
+                                                             : juce::String("belum ada")) + ".",
+                                 initial,
+                                 [safe, slotIndex, meta](const juce::String& n)
+                {
+                    if (safe == nullptr)
+                        return;
+                    const double bpm = juce::jlimit(20.0, 300.0, n.trim().getDoubleValue());
+                    safe->afterPadChange(safe->audioProcessor.setPadPlaybackForSlot(slotIndex, meta.startMs, meta.mode,
+                                                                                    static_cast<float>(bpm), meta.stretchMode),
+                                         "Tempo asli pad diatur ke " + juce::String(juce::roundToInt(bpm))
+                                             + " BPM; pad mengikuti tempo DAW.");
+                });
+                break;
+            }
+            case 30:
+                safe->afterPadChange(safe->audioProcessor.setPadPlaybackForSlot(slotIndex, meta.startMs, meta.mode,
+                                                                                meta.sourceBpm, -1),
+                                     "Cara mengikuti tempo: otomatis (ritmis Varispeed / melodi Jaga Nada).");
+                break;
+            case 31:
+                safe->afterPadChange(safe->audioProcessor.setPadPlaybackForSlot(slotIndex, meta.startMs, meta.mode,
+                                                                                meta.sourceBpm, 0),
+                                     "Pad memakai Varispeed: kecepatan mengikuti tempo, nada ikut berubah.");
+                break;
+            case 32:
+                safe->afterPadChange(safe->audioProcessor.setPadPlaybackForSlot(slotIndex, meta.startMs, meta.mode,
+                                                                                meta.sourceBpm, 1),
+                                     "Pad memakai Jaga Nada (WSOLA): durasi mengikuti tempo, nada tetap.");
+                break;
             case 1:
                 safe->chooseAudioFiles("Pilih rekaman untuk pad ini", [safe, slotIndex](const juce::Array<juce::File>& files)
                 {
@@ -1722,9 +2321,13 @@ void VLTSadalarasAudioProcessorEditor::toggleWavRecording()
     const juce::File recDir = VLTSadalarasAudioProcessor::getUserRecordingsDirectory();
     recDir.createDirectory();
 
+    // Nama berkas memuat tag tempo (mis. _120bpm) supaya rekaman otomatis dikenali
+    // dan dapat mengikuti tempo DAW saat dipakai ulang pada pad.
+    const int recBpm = juce::jlimit(20, 300, juce::roundToInt(audioProcessor.getEffectiveTempoBpm()));
     fileChooser = std::make_unique<juce::FileChooser>(
         "Simpan Rekaman Langsung (.wav)",
-        recDir.getChildFile("Sadalaras_Rec_" + juce::Time::getCurrentTime().formatted("%Y%m%d_%H%M%S") + ".wav"),
+        recDir.getChildFile("Sadalaras_Rec_" + juce::Time::getCurrentTime().formatted("%Y%m%d_%H%M%S")
+                            + "_" + juce::String(recBpm) + "bpm.wav"),
         "*.wav");
 
     auto chooserFlags = juce::FileBrowserComponent::saveMode
@@ -1780,7 +2383,8 @@ void VLTSadalarasAudioProcessorEditor::configureRotarySlider(juce::Slider& slide
                                                              const juce::String& text,
                                                              const juce::String& suffix,
                                                              double defaultValue,
-                                                             const juce::String& tooltipText)
+                                                             const juce::String& tooltipText,
+                                                             const juce::String& paramId)
 {
     slider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
     slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 58, 16);
@@ -1789,11 +2393,79 @@ void VLTSadalarasAudioProcessorEditor::configureRotarySlider(juce::Slider& slide
     slider.setTooltip(tooltipText);
     addAndMakeVisible(slider);
 
+    if (paramId.isNotEmpty())
+    {
+        sliderMidiBindings.push_back({ &slider, paramId, tooltipText });
+        slider.addMouseListener(this, false);
+    }
+
     label.setText(text, juce::dontSendNotification);
     label.setJustificationType(juce::Justification::centred);
     label.setFont(juce::FontOptions(10.0f, juce::Font::bold));
     label.setTooltip(tooltipText);
     addAndMakeVisible(label);
+}
+
+void VLTSadalarasAudioProcessorEditor::mouseDown(const juce::MouseEvent& e)
+{
+    if (!e.mods.isPopupMenu())
+        return;
+    auto* slider = dynamic_cast<juce::Slider*>(e.eventComponent);
+    if (slider == nullptr)
+        return;
+
+    juce::String paramId;
+    for (const auto& binding : sliderMidiBindings)
+    {
+        if (binding.slider == slider)
+        {
+            paramId = binding.paramId;
+            break;
+        }
+    }
+    if (paramId.isEmpty())
+        return;
+
+    const bool armedHere = audioProcessor.isMidiLearnArmed()
+                           && audioProcessor.getMidiLearnTargetId() == paramId;
+    const int boundCc = audioProcessor.getMidiLearnCc(paramId);
+
+    juce::Component::SafePointer<VLTSadalarasAudioProcessorEditor> safe(this);
+    juce::PopupMenu menu;
+    menu.addItem(1, armedHere
+                        ? "MIDI Learn: menunggu CC... (pilih untuk membatalkan)"
+                        : "MIDI Learn: ikat kenop ini ke CC berikutnya");
+    if (boundCc >= 0)
+        menu.addItem(2, "Hapus pemetaan MIDI (CC " + juce::String(boundCc) + ")");
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(slider), [safe, paramId](int choice)
+    {
+        if (safe == nullptr || choice == 0)
+            return;
+        if (choice == 1)
+        {
+            if (safe->audioProcessor.isMidiLearnArmed()
+                && safe->audioProcessor.getMidiLearnTargetId() == paramId)
+                safe->audioProcessor.cancelMidiLearn();
+            else
+                safe->audioProcessor.startMidiLearn(paramId);
+        }
+        else if (choice == 2)
+            safe->audioProcessor.clearMidiLearn(paramId);
+    });
+}
+
+void VLTSadalarasAudioProcessorEditor::refreshSliderMidiTooltips()
+{
+    for (const auto& binding : sliderMidiBindings)
+    {
+        if (binding.slider == nullptr)
+            continue;
+        const int cc = audioProcessor.getMidiLearnCc(binding.paramId);
+        juce::String tip = binding.baseTooltip;
+        if (cc >= 0)
+            tip += " MIDI CC " + juce::String(cc) + " terikat (klik kanan untuk menghapus).";
+        binding.slider->setTooltip(tip);
+    }
 }
 
 void VLTSadalarasAudioProcessorEditor::paint(juce::Graphics& g)
@@ -1912,9 +2584,17 @@ void VLTSadalarasAudioProcessorEditor::resized()
         modeRow.removeFromLeft(6);
         velLayerButton.setBounds(modeRow);
 
-        ctrl.removeFromTop(8);
+        ctrl.removeFromTop(4);
 
-        const int topRowH = juce::jmax(92, static_cast<int>(ctrl.getHeight() * 0.39f));
+        auto playRow = ctrl.removeFromTop(24);
+        sampleStartLabel.setBounds(playRow.removeFromLeft(84));
+        sampleStartSlider.setBounds(playRow.removeFromLeft(juce::jmin(200, playRow.getWidth() / 2)));
+        playRow.removeFromLeft(8);
+        playbackModeBox.setBounds(playRow.removeFromLeft(juce::jmin(190, playRow.getWidth())));
+
+        ctrl.removeFromTop(4);
+
+        const int topRowH = juce::jmax(76, static_cast<int>(ctrl.getHeight() * 0.30f));
         auto topKnobRow = ctrl.removeFromTop(topRowH);
         const int topW = topKnobRow.getWidth() / 4;
         auto placeTop = [&](juce::Slider& s, juce::Label& l)
@@ -1928,9 +2608,9 @@ void VLTSadalarasAudioProcessorEditor::resized()
         placeTop(toneSlider,  toneLabel);
         placeTop(gainSlider,  gainLabel);
 
-        ctrl.removeFromTop(6);
-        adsrCurve.setBounds(ctrl.removeFromTop(38));
-        ctrl.removeFromTop(6);
+        ctrl.removeFromTop(4);
+        adsrCurve.setBounds(ctrl.removeFromTop(34));
+        ctrl.removeFromTop(4);
 
         const int adsrW = ctrl.getWidth() / 4;
         auto placeAdsr = [&](juce::Slider& s, juce::Label& l)
@@ -1988,7 +2668,14 @@ void VLTSadalarasAudioProcessorEditor::resized()
     area.removeFromTop(10);
     variationPanel.setBounds(area.removeFromTop(64));
 
-    area.removeFromTop(10);
+    area.removeFromTop(4);
+    auto kbBar = area.removeFromTop(20);
+    keyboardLayoutButton.setBounds(kbBar.removeFromRight(128).reduced(0, 2));
+    kbBar.removeFromRight(6);
+    tempoStatusLabel.setBounds(kbBar.removeFromRight(168));
+    kbBar.removeFromRight(6);
+    keyboardHintLabel.setBounds(kbBar);
+    area.removeFromTop(2);
     pitchWheel.setBounds(area.removeFromLeft(42));
     area.removeFromLeft(8);
     larasKeyboard.setBounds(area);

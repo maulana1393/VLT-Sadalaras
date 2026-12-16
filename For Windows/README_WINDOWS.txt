@@ -13,7 +13,7 @@ Isi paket siap kirim ini:
 
 Cara Mulai Cepat:
 - Klik 2x "VLT Sadalaras.exe" untuk langsung membuka aplikasi.
-- Saat pertama dibuka, muncul Pop-up Sambutan Awal dan Tur Panduan Interaktif 8 Langkah.
+- Saat pertama dibuka, muncul Pop-up Sambutan Awal dan Tur Panduan Interaktif 14 Langkah.
   Anda dapat membukanya kembali kapan saja lewat tombol "Panduan" di pojok kanan atas.
 - Arahkan kursor ke tombol, kenop, atau kolom mana pun untuk membaca tooltip fungsinya.
   Setiap tombol yang diklik juga menampilkan pop-up informasi singkat sesuai fungsinya.
@@ -44,6 +44,24 @@ Pembaruan Utama Versi 1.4.0:
    - Ctrl+Z: urungkan perubahan pad, variasi, atau alat terakhir (hingga 30 langkah).
    - Shift + seret pad (atau Shift + panah kiri/kanan): susun urutan pad.
    - Esc: tutup panduan interaktif.
+
+6. Fitur Baru:
+   - Tampilan TUTS piano untuk semua instrumen (melodis: Slendro/Pelog, ritmis: satu tuts per pad), tombol QWERTY dapat ditahan, Panah atas/bawah untuk oktaf QWERTY, indikator nada MIDI aktif.
+   - AWAL SAMPEL 0-1000 ms dan mode putar Klasik / One-Shot (global dan per pad via klik kanan pad).
+   - Demo Cepat: Putar Rekaman Acak (tanpa ulang sampai kandidat habis), Acak + Loop, Sumber Acak, dan Putar Rekaman Pilihan Sendiri.
+   - Susun Ulang Pad untuk semua instrumen (tombol Susun Pad atau Shift + seret): pad lain ikut bergeser dan dapat diurungkan dengan Ctrl+Z.
+   - Pop-up panduan otomatis untuk fitur baru dan tur 14 langkah.
+7. Tampilan PIANO 88 dan Sinkron Tempo DAW:
+   - Tombol Tampilan berganti siklus PAD -> TUTS -> PIANO 88 -> PAD. PIANO 88 menampilkan piano
+     lengkap A0-C8 (52 tuts putih + 36 tuts hitam); tuts terang = ada rekaman, abu-abu = kosong.
+   - Saat plugin VST3 dipakai di DAW, BPM dan tombol Play/Stop DAW dibaca otomatis. Pola Demo MIDI
+     mengikuti tempo dan terkunci ke grid bar (phase-lock). Di Standalone dipakai Tempo Internal.
+     Label status tempo tampil di baris keyboard.
+   - Rekaman WAV bertag tempo (mis. rebab_120bpm.wav) atau BPM manual lewat klik kanan pad ikut
+     tempo DAW: ritmis memakai Varispeed, melodi memakai Jaga Nada (WSOLA, nada tetap).
+   - Rekaman hasil REKAM .WAV otomatis diberi tag BPM pada nama berkas.
+   - Ekspor rekaman WAV menulis metadata tempo (chunk ACID); menu Demo dapat menyimpan
+     Pola Demo MIDI + Tempo Map (.mid).
 
 Catatan Keamanan Windows:
 - Jika muncul "Windows protected your PC" saat menjalankan pemasang atau aplikasi,

@@ -27,11 +27,12 @@ Lokasi Terpasang:
 - Pustaka & Sesi   : ~/Documents/VLT Sadalaras/ (Samples, Assets, Presets, Sessions, Recordings)
 
 Pembaruan Utama Versi 1.4.0:
-1. Sambutan Awal, Tur Interaktif 8 Langkah (tombol "Panduan"), Tooltip 100% aktif,
+1. Sambutan Awal, Tur Interaktif 14 Langkah (tombol "Panduan"), Tooltip 100% aktif,
    serta pop-up informasi fungsi pada setiap tombol yang diklik.
 2. Pemutar Demo Terpadu (tombol panah "v" di sebelah DEMO):
    - Memutar rekaman audio dari baris DEMO Sesi Excel, folder Recordings (termasuk hasil REKAM .WAV),
-     pad instrumen aktif, Pratinjau Semua Pad Terisi, atau Pola Demo MIDI (Tempo 70-150 BPM & Loop).
+     pad instrumen aktif, Pratinjau Semua Pad Terisi, atau Pola Demo MIDI (mengikuti BPM DAW atau
+     Tempo Internal 70-150 BPM, rentang penuh 20-300 BPM, & Loop).
    - Rekaman demo terpilih dapat langsung disimpan/diekspor kembali.
 3. Tambah Pad & Variasi Seketika (Tanpa Tutup-Buka):
    - Tombol "+ Pad" atau seret berkas .wav, .aif, .aiff, .flac ke pad / area kosong.
@@ -49,3 +50,29 @@ Pembaruan Utama Versi 1.4.0:
    - Cmd+Z: urungkan perubahan pad, variasi, atau alat terakhir (hingga 30 langkah).
    - Shift + seret pad (atau Shift + panah kiri/kanan): susun urutan pad.
    - Esc: tutup panduan interaktif.
+7. Fitur Baru:
+   - Tampilan TUTS piano untuk semua instrumen (melodis: Slendro/Pelog, ritmis: satu tuts per pad), tombol QWERTY dapat ditahan, Panah atas/bawah untuk oktaf QWERTY, indikator nada MIDI aktif.
+   - AWAL SAMPEL 0-1000 ms dan mode putar Klasik / One-Shot (global dan per pad via klik kanan pad).
+   - Demo Cepat: Putar Rekaman Acak (tanpa ulang sampai kandidat habis), Acak + Loop, Sumber Acak, dan Putar Rekaman Pilihan Sendiri.
+   - Susun Ulang Pad untuk semua instrumen (tombol Susun Pad atau Shift + seret): pad lain ikut bergeser dan dapat diurungkan dengan Cmd+Z.
+   - Pop-up panduan otomatis untuk fitur baru dan tur 14 langkah.
+8. Tampilan PIANO 88 dan Sinkron Tempo DAW (VST3/AU):
+   - Tombol Tampilan berganti siklus PAD -> TUTS -> PIANO 88 -> PAD. PIANO 88 menampilkan piano
+     lengkap A0-C8 (52 tuts putih + 36 tuts hitam); tuts terang = ada rekaman, abu-abu = kosong.
+   - Saat plugin VST3/AU dipakai di DAW, BPM dan tombol Play/Stop DAW dibaca otomatis. Pola Demo
+     MIDI mengikuti tempo dan terkunci ke grid bar (phase-lock). Di Standalone dipakai Tempo Internal.
+     Label status tempo tampil di baris keyboard.
+   - Rekaman WAV bertag tempo (mis. rebab_120bpm.wav) atau BPM manual lewat klik kanan pad ikut
+     tempo DAW: ritmis memakai Varispeed, melodi memakai Jaga Nada (WSOLA, nada tetap).
+   - Rekaman hasil REKAM .WAV otomatis diberi tag BPM pada nama berkas.
+   - Ekspor rekaman WAV menulis metadata tempo (chunk ACID); menu Demo dapat menyimpan
+     Pola Demo MIDI + Tempo Map (.mid).
+
+Membangun Ulang DMG di Mac (dari kode sumber):
+- Pastikan CMake dan Xcode Command Line Tools terpasang (`xcode-select --install`).
+- Dari folder proyek, jalankan:
+    bash "For Mac Os/Build_macOS_DMG.command"
+- Skrip mengompilasi Universal Binary (Intel + Apple Silicon), menjalankan uji otomatis
+  VLTSadalarasTests, lalu membuat ulang VLT-Sadalaras-macOS-Universal.dmg di For Mac Os/.
+- Codesign memakai ad-hoc bila VLT_SIGN_IDENTITY tidak disetel (bukan Developer ID);
+  notarisasi opsional lewat VLT_NOTARY_PROFILE.

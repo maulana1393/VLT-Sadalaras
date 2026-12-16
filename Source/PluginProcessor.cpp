@@ -5,6 +5,53 @@
 #include <cstddef>
 #include <map>
 
+namespace
+{
+    constexpr int kDemoRandomGroupCount = 3;
+
+    std::unique_ptr<juce::XmlElement> readSettingsXml()
+    {
+        const auto f = VLTSadalarasAudioProcessor::getUserSettingsFile();
+        if (!f.existsAsFile())
+            return nullptr;
+        auto xml = juce::XmlDocument::parse(f);
+        if (xml == nullptr || !xml->hasTagName("VLTSadalarasSettings"))
+            return nullptr;
+        return xml;
+    }
+
+    std::unique_ptr<juce::XmlElement> loadOrCreateSettingsXml()
+    {
+        if (auto xml = readSettingsXml())
+            return xml;
+        return std::make_unique<juce::XmlElement>("VLTSadalarasSettings");
+    }
+
+    void writeSettingsXml(const juce::XmlElement& xml)
+    {
+        auto f = VLTSadalarasAudioProcessor::getUserSettingsFile();
+        f.getParentDirectory().createDirectory();
+        xml.writeTo(f);
+    }
+
+    // Mode Otomatis: perkusi/kolotomis/vokal diputar penuh (One-Shot), melodis mengikuti lepas tuts (Klasik).
+    bool isSmartOneShotInstrument(InstrumentId inst) noexcept
+    {
+        return inst == InstrumentId::Kendang || inst == InstrumentId::Ketipung
+            || inst == InstrumentId::Gong || inst == InstrumentId::Kethuk
+            || inst == InstrumentId::Senggak;
+    }
+
+    // Kunci metadata pad: "<folder instrumen>/<keyId>" agar stabil walau urutan pad berubah.
+    juce::String padMetaKeyFor(InstrumentId inst, const juce::String& alat, const juce::String& keyId)
+    {
+        juce::String instKey = InstrumentModel::getInfo(inst).folderName;
+        if (inst == InstrumentId::Lainnya && alat.trim().isNotEmpty())
+            instKey = "lainnya/" + alat.trim().toLowerCase();
+        return instKey + "/" + keyId;
+    }
+}
+
 VLTSadalarasAudioProcessor::VLTSadalarasAudioProcessor()
     : AudioProcessor(BusesProperties()
                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
@@ -13,6 +60,45 @@ VLTSadalarasAudioProcessor::VLTSadalarasAudioProcessor()
       samplingSession(SessionTemplateIO::createEmptyTemplate()),
       libraryRoot(detectDefaultLibraryRoot())
 {
+    for (int i = 0; i < kMidiLearnParamCount; ++i)
+    {
+        midiLearnCc[static_cast<size_t>(i)].store(kMidiLearnNoCc);
+        midiLearnParamPtrs[static_cast<size_t>(i)] =
+            apvts.getParameter(midiLearnParamIds()[i]);
+    }
+    for (auto& ccOwner : midiLearnCcToParam)
+        ccOwner.store(-1);
+
+    // Setelan pengguna: metadata Sample Start / mode putar per pad dan grup Demo Acak.
+    {
+        const juce::ScopedLock lock(settingsLock);
+        if (auto xml = readSettingsXml())
+        {
+            for (auto* child : xml->getChildWithTagNameIterator("PadMeta"))
+            {
+                const juce::String k = child->getStringAttribute("key");
+                if (k.isEmpty())
+                    continue;
+                PadPlaybackMeta m;
+                m.startMs = static_cast<float>(child->getDoubleAttribute("startMs", -1.0));
+                m.mode = juce::jlimit(-1, 1, child->getIntAttribute("mode", -1));
+                m.sourceBpm = static_cast<float>(child->getDoubleAttribute("sourceBpm", -1.0));
+                m.stretchMode = juce::jlimit(-1, 1, child->getIntAttribute("stretchMode", -1));
+                if (m.sourceBpm < 0.0f)
+                    m.sourceBpm = -1.0f;
+                else if (m.sourceBpm > 0.0f)
+                    m.sourceBpm = juce::jlimit(20.0f, 300.0f, m.sourceBpm);
+                padMeta[k] = m;
+            }
+            demoRandomGroupEnabled[0] = !xml->hasAttribute("demoRandomSesi") || xml->getBoolAttribute("demoRandomSesi", true);
+            demoRandomGroupEnabled[1] = !xml->hasAttribute("demoRandomRec") || xml->getBoolAttribute("demoRandomRec", true);
+            demoRandomGroupEnabled[2] = !xml->hasAttribute("demoRandomPad") || xml->getBoolAttribute("demoRandomPad", true);
+        }
+    }
+
+    followHostTransport.store(getAppSetting("tempoFollowHost", "1") != "0");
+    demoPlayer.setFollowHostTransport(followHostTransport.load());
+
     presetManager.ensureFactoryPresets(getPresetsDirectory());
 
     // Sesi milik pengguna (folder Documents) didahulukan; template bawaan hanya dipakai bila
@@ -157,8 +243,19 @@ void VLTSadalarasAudioProcessor::moveSlot(int fromIndex, int toIndex)
         const juce::String moved = order[fromIndex];
         order.remove(fromIndex);
         order.insert(toIndex, moved);
+    }
+
+    // Simpan keadaan sebelum reorder agar Ctrl+Z bisa mengurungkan.
+    auto snap = captureSnapshot();
+    {
+        const juce::ScopedLock lock(bankLock);
         padOrder[instIdx] = order;
     }
+    undoStack.push_back(std::move(snap));
+    if (undoStack.size() > 30)
+        undoStack.erase(undoStack.begin());
+
+    saveSessionAutosave();
     reloadActiveBank();
 }
 
@@ -362,6 +459,92 @@ juce::File VLTSadalarasAudioProcessor::getAlatImageFile(const juce::String& alat
     return {};
 }
 
+juce::String VLTSadalarasAudioProcessor::getAppSetting(const juce::String& key, const juce::String& defaultValue) const
+{
+    const juce::ScopedLock lock(settingsLock);
+    if (auto xml = readSettingsXml())
+        return xml->hasAttribute(key) ? xml->getStringAttribute(key) : defaultValue;
+    return defaultValue;
+}
+
+void VLTSadalarasAudioProcessor::setAppSetting(const juce::String& key, const juce::String& value)
+{
+    const juce::ScopedLock lock(settingsLock);
+    auto xml = loadOrCreateSettingsXml();
+    xml->setAttribute(key, value);
+    writeSettingsXml(*xml);
+}
+
+PadPlaybackMeta VLTSadalarasAudioProcessor::getPadPlaybackMetaForSlot(int slotIndex) const
+{
+    PadPlaybackMeta result;
+    auto bank = getActiveBankSnapshot();
+    if (bank == nullptr || slotIndex < 0 || slotIndex >= static_cast<int>(bank->slots.size()))
+        return result;
+
+    juce::String alat;
+    {
+        const juce::ScopedLock lock(bankLock);
+        alat = lainnyaAlat;
+    }
+    const auto key = padMetaKeyFor(bank->instrument, alat, bank->slots[static_cast<size_t>(slotIndex)].keyId);
+    const juce::ScopedLock lock(settingsLock);
+    const auto it = padMeta.find(key);
+    return it != padMeta.end() ? it->second : result;
+}
+
+juce::String VLTSadalarasAudioProcessor::setPadPlaybackForSlot(int slotIndex, float startMsOverride, int modeOverride,
+                                                              float sourceBpmOverride, int stretchModeOverride)
+{
+    auto bank = getActiveBankSnapshot();
+    if (bank == nullptr || slotIndex < 0 || slotIndex >= static_cast<int>(bank->slots.size()))
+        return "Pad tidak ditemukan.";
+
+    juce::String alat;
+    {
+        const juce::ScopedLock lock(bankLock);
+        alat = lainnyaAlat;
+    }
+    const auto key = padMetaKeyFor(bank->instrument, alat, bank->slots[static_cast<size_t>(slotIndex)].keyId);
+
+    {
+        const juce::ScopedLock lock(settingsLock);
+        PadPlaybackMeta m;
+        m.startMs = startMsOverride < 0.0f ? -1.0f : juce::jlimit(0.0f, 1000.0f, startMsOverride);
+        m.mode = juce::jlimit(-1, 1, modeOverride);
+        if (sourceBpmOverride < 0.0f)
+            m.sourceBpm = -1.0f; // otomatis dari nama berkas
+        else if (sourceBpmOverride < 0.5f)
+            m.sourceBpm = 0.0f;  // jangan ikut tempo
+        else
+            m.sourceBpm = juce::jlimit(20.0f, 300.0f, sourceBpmOverride);
+        m.stretchMode = juce::jlimit(-1, 1, stretchModeOverride);
+
+        if (m.startMs < 0.0f && m.mode < 0 && m.sourceBpm < 0.0f && m.stretchMode < 0)
+            padMeta.erase(key);
+        else
+            padMeta[key] = m;
+
+        auto xml = loadOrCreateSettingsXml();
+        for (int i = xml->getNumChildElements() - 1; i >= 0; --i)
+            if (auto* c = xml->getChildElement(i); c != nullptr && c->hasTagName("PadMeta"))
+                xml->removeChildElement(c, true);
+        for (const auto& [metaKey, meta] : padMeta)
+        {
+            auto* e = xml->createNewChildElement("PadMeta");
+            e->setAttribute("key", metaKey);
+            e->setAttribute("startMs", static_cast<double>(meta.startMs));
+            e->setAttribute("mode", meta.mode);
+            e->setAttribute("sourceBpm", static_cast<double>(meta.sourceBpm));
+            e->setAttribute("stretchMode", meta.stretchMode);
+        }
+        writeSettingsXml(*xml);
+    }
+
+    reloadActiveBank();
+    return {};
+}
+
 juce::String VLTSadalarasAudioProcessor::addRecordingsToSlot(int slotIndex, const juce::Array<juce::File>& files)
 {
     auto snap = captureSnapshot();
@@ -543,6 +726,16 @@ juce::String VLTSadalarasAudioProcessor::replaceVariationInSlot(int slotIndex, i
     return addRecordingsToSlot(slotIndex, juce::Array<juce::File> { newAudioFile });
 }
 
+juce::String VLTSadalarasAudioProcessor::saveDemoMidiWithTempoMap(const juce::File& targetFile) const
+{
+    if (targetFile == juce::File())
+        return "Lokasi tujuan ekspor tidak valid.";
+    const double bpm = juce::jmax(20.0, getEffectiveTempoBpm());
+    if (!demoPlayer.saveMidiFileWithTempo(targetFile, bpm))
+        return "Gagal menyimpan pola Demo MIDI ke " + targetFile.getFileName();
+    return {};
+}
+
 juce::String VLTSadalarasAudioProcessor::exportRecordingFile(const juce::File& sourceFile, const juce::File& targetFile) const
 {
     if (!sourceFile.existsAsFile())
@@ -553,6 +746,59 @@ juce::String VLTSadalarasAudioProcessor::exportRecordingFile(const juce::File& s
     targetFile.getParentDirectory().createDirectory();
     if (sourceFile == targetFile)
         return {};
+
+    // Ekspor WAV: tulis ulang dengan chunk tempo (ACID) agar DAW tahu BPM rekaman.
+    if (targetFile.hasFileExtension("wav"))
+    {
+        juce::AudioFormatManager fm;
+        fm.registerBasicFormats();
+        std::unique_ptr<juce::AudioFormatReader> reader(fm.createReaderFor(sourceFile));
+        if (reader != nullptr && reader->lengthInSamples > 0 && reader->sampleRate > 0.0)
+        {
+            double bpm = SampleBankLoader::detectTempoBpmFromFileName(sourceFile.getFileNameWithoutExtension());
+            if (bpm <= 0.0)
+                bpm = juce::jmax(20.0, getEffectiveTempoBpm());
+            const double durationSec = static_cast<double>(reader->lengthInSamples) / reader->sampleRate;
+            juce::StringPairArray metadata;
+            metadata.set("MetaDataSource", "WAV");
+            metadata.set(juce::WavAudioFormat::acidTempo, juce::String(bpm, 3));
+            metadata.set(juce::WavAudioFormat::acidStretch, "1");
+            metadata.set(juce::WavAudioFormat::acidOneShot, "0");
+            metadata.set(juce::WavAudioFormat::acidBeats, juce::String(juce::jmax(1, juce::roundToInt(durationSec * bpm / 60.0))));
+            metadata.set(juce::WavAudioFormat::acidDenominator, "4");
+            metadata.set(juce::WavAudioFormat::acidNumerator, "4");
+
+            const int bits = reader->bitsPerSample > 0 ? static_cast<int>(reader->bitsPerSample) : 24;
+            auto out = std::make_unique<juce::FileOutputStream>(targetFile);
+            if (out->openedOk())
+            {
+                out->setPosition(0);
+                out->truncate();
+                juce::WavAudioFormat wav;
+                std::unique_ptr<juce::AudioFormatWriter> writer(wav.createWriterFor(
+                    out.get(), reader->sampleRate,
+                    static_cast<unsigned int>(juce::jlimit(1, 2, static_cast<int>(reader->numChannels))),
+                    bits, metadata, 0));
+                if (writer != nullptr)
+                {
+                    out.release(); // writer memiliki stream
+                    const int numCh = juce::jlimit(1, 2, static_cast<int>(reader->numChannels));
+                    juce::AudioBuffer<float> tmp(static_cast<int>(reader->numChannels), 16384);
+                    juce::int64 pos = 0;
+                    while (pos < reader->lengthInSamples)
+                    {
+                        const int n = static_cast<int>(juce::jmin<juce::int64>(16384, reader->lengthInSamples - pos));
+                        reader->read(&tmp, 0, n, pos, true, reader->numChannels > 1);
+                        if (!writer->writeFromAudioSampleBuffer(tmp, 0, n))
+                            break;
+                        pos += n;
+                    }
+                    return {};
+                }
+            }
+        }
+        // Jika gagal menulis ulang, jatuh ke salin biasa di bawah.
+    }
 
     if (!sourceFile.copyFileTo(targetFile))
         return "Gagal mengekspor berkas rekaman ke " + targetFile.getFullPathName();
@@ -1174,6 +1420,19 @@ VLTSadalarasAudioProcessor::createParameterLayout()
         "Velocity Layer",
         true));
 
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { "sampleStart", 1 },
+        "Sample Start",
+        juce::NormalisableRange<float>(0.0f, 1000.0f, 1.0f),
+        0.0f,
+        juce::AudioParameterFloatAttributes().withLabel("ms")));
+
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID { "playbackMode", 1 },
+        "Playback Mode",
+        juce::StringArray { "Otomatis", "Klasik", "One-Shot" },
+        0));
+
     return { params.begin(), params.end() };
 }
 
@@ -1275,6 +1534,58 @@ void VLTSadalarasAudioProcessor::reloadActiveBank()
     }
     auto newBank = bankLoader.loadBank(root, inst, laras, &samplingSession, &order, &alat);
 
+    // Terapkan Sample Start & mode putar: default global (parameter) lalu ditimpa setelan per pad.
+    {
+        float defaultStartMs = 0.0f;
+        if (auto* v = apvts.getRawParameterValue("sampleStart"))
+            defaultStartMs = v->load();
+        int defaultModeIdx = 0;
+        if (auto* p = dynamic_cast<juce::AudioParameterChoice*>(apvts.getParameter("playbackMode")))
+            defaultModeIdx = p->getIndex();
+
+        const bool smartOneShot = isSmartOneShotInstrument(inst);
+        const PlaybackMode globalMode = defaultModeIdx == 1 ? PlaybackMode::Klasik
+                                     : defaultModeIdx == 2 ? PlaybackMode::OneShot
+                                     : (smartOneShot ? PlaybackMode::OneShot : PlaybackMode::Klasik);
+
+        const juce::ScopedLock lock(settingsLock);
+        for (auto& slot : newBank->slots)
+        {
+            slot.startMs = juce::jlimit(0.0f, 1000.0f, defaultStartMs);
+            slot.playbackMode = globalMode;
+            slot.startOverridden = false;
+            slot.modeOverridden = false;
+            slot.sourceBpmOverridden = false;
+            slot.stretchModeOverridden = false;
+            const auto it = padMeta.find(padMetaKeyFor(inst, alat, slot.keyId));
+            if (it == padMeta.end())
+                continue;
+            if (it->second.startMs >= 0.0f)
+            {
+                slot.startMs = juce::jlimit(0.0f, 1000.0f, it->second.startMs);
+                slot.startOverridden = true;
+            }
+            if (it->second.mode >= 0)
+            {
+                slot.playbackMode = it->second.mode == 1 ? PlaybackMode::OneShot : PlaybackMode::Klasik;
+                slot.modeOverridden = true;
+            }
+            if (it->second.sourceBpm >= 0.0f)
+            {
+                slot.sourceBpm = it->second.sourceBpm == 0.0f
+                                     ? 0.0
+                                     : static_cast<double>(juce::jlimit(20.0f, 300.0f, it->second.sourceBpm));
+                slot.sourceBpmOverridden = true;
+            }
+            if (it->second.stretchMode >= 0)
+            {
+                slot.stretchMode = it->second.stretchMode == 1 ? TempoStretchMode::JagaNada
+                                                               : TempoStretchMode::Varispeed;
+                slot.stretchModeOverridden = true;
+            }
+        }
+    }
+
     {
         const juce::ScopedLock lock(bankLock);
         activeBank = newBank;
@@ -1289,6 +1600,7 @@ void VLTSadalarasAudioProcessor::reloadActiveBank()
         bankReloadNeeded.store(false);
     }
 
+    updateReportedTailLength();
     loadingBank.store(false);
 }
 
@@ -1348,6 +1660,156 @@ int VLTSadalarasAudioProcessor::getManualVariationForNote(int midiNote) const
 void VLTSadalarasAudioProcessor::setVirtualPitchBend(double normalizedMinusOneToOne)
 {
     samplerEngine.setVirtualPitchBend(normalizedMinusOneToOne);
+}
+
+juce::StringArray VLTSadalarasAudioProcessor::midiLearnParamIds()
+{
+    return { "pitchCents", "ombakCents", "toneColor", "gain",
+             "attack", "decay", "sustain", "release",
+             "eqLow", "eqMid", "eqHigh", "warmth",
+             "pan", "reverbRoom", "reverbMix" };
+}
+
+void VLTSadalarasAudioProcessor::startMidiLearn(const juce::String& paramId)
+{
+    const int idx = midiLearnParamIds().indexOf(paramId);
+    if (idx < 0)
+        return;
+    {
+        const juce::SpinLock::ScopedLockType lock(midiLearnLock);
+        midiLearnLastMessage = "Menunggu gerakan CC pada controller MIDI untuk mengikat kenop ini...";
+    }
+    midiLearnArmed.store(idx);
+    midiLearnVersion.fetch_add(1);
+}
+
+void VLTSadalarasAudioProcessor::cancelMidiLearn()
+{
+    if (midiLearnArmed.exchange(-1) >= 0)
+    {
+        {
+            const juce::SpinLock::ScopedLockType lock(midiLearnLock);
+            midiLearnLastMessage = "MIDI Learn dibatalkan.";
+        }
+        midiLearnVersion.fetch_add(1);
+    }
+}
+
+void VLTSadalarasAudioProcessor::clearMidiLearn(const juce::String& paramId)
+{
+    const int idx = midiLearnParamIds().indexOf(paramId);
+    if (idx < 0)
+        return;
+    const int oldCc = midiLearnCc[static_cast<size_t>(idx)].exchange(kMidiLearnNoCc);
+    if (oldCc >= 0 && oldCc < 128)
+        midiLearnCcToParam[static_cast<size_t>(oldCc)].store(-1);
+    apvts.state.removeProperty("midiCC_" + paramId, nullptr);
+    {
+        const juce::SpinLock::ScopedLockType lock(midiLearnLock);
+        midiLearnLastMessage = "Pemetaan MIDI dihapus untuk kenop ini.";
+    }
+    midiLearnVersion.fetch_add(1);
+}
+
+int VLTSadalarasAudioProcessor::getMidiLearnCc(const juce::String& paramId) const
+{
+    const int idx = midiLearnParamIds().indexOf(paramId);
+    return idx < 0 ? kMidiLearnNoCc : midiLearnCc[static_cast<size_t>(idx)].load();
+}
+
+juce::String VLTSadalarasAudioProcessor::getMidiLearnTargetId() const
+{
+    const int idx = midiLearnArmed.load();
+    return idx < 0 ? juce::String() : midiLearnParamIds()[idx];
+}
+
+juce::String VLTSadalarasAudioProcessor::getMidiLearnLastMessage() const
+{
+    const juce::SpinLock::ScopedLockType lock(midiLearnLock);
+    return midiLearnLastMessage;
+}
+
+void VLTSadalarasAudioProcessor::processMidiLearn(const juce::MidiBuffer& midiMessages)
+{
+    const auto ids = midiLearnParamIds();
+    for (const auto metadata : midiMessages)
+    {
+        const auto msg = metadata.getMessage();
+        if (!msg.isController())
+            continue;
+
+        const int cc = msg.getControllerNumber();
+        if (cc < 0 || cc > 127)
+            continue;
+
+        const int armed = midiLearnArmed.load();
+        if (armed >= 0)
+        {
+            midiLearnArmed.store(-1);
+            midiLearnPendingParam.store(armed);
+            midiLearnPendingCc.store(cc);
+            triggerAsyncUpdate();
+            continue;
+        }
+
+        const int owner = midiLearnCcToParam[static_cast<size_t>(cc)].load();
+        if (owner >= 0 && owner < kMidiLearnParamCount)
+        {
+            if (auto* param = midiLearnParamPtrs[static_cast<size_t>(owner)])
+            {
+                const float norm = static_cast<float>(msg.getControllerValue()) / 127.0f;
+                param->setValueNotifyingHost(norm);
+            }
+        }
+    }
+}
+
+void VLTSadalarasAudioProcessor::handleAsyncUpdate()
+{
+    const int idx = midiLearnPendingParam.exchange(-1);
+    const int cc = midiLearnPendingCc.exchange(-1);
+    if (idx < 0 || idx >= kMidiLearnParamCount || cc < 0 || cc > 127)
+        return;
+
+    const auto ids = midiLearnParamIds();
+    const juce::String paramId = ids[idx];
+
+    // Satu CC hanya untuk satu kenop: lepas ikatan lama bila CC itu sudah dipakai.
+    const int prevOwner = midiLearnCcToParam[static_cast<size_t>(cc)].exchange(idx);
+    if (prevOwner >= 0 && prevOwner != idx && prevOwner < kMidiLearnParamCount)
+    {
+        midiLearnCc[static_cast<size_t>(prevOwner)].store(kMidiLearnNoCc);
+        apvts.state.removeProperty("midiCC_" + ids[prevOwner], nullptr);
+    }
+    const int prevCc = midiLearnCc[static_cast<size_t>(idx)].exchange(cc);
+    if (prevCc >= 0 && prevCc < 128)
+        midiLearnCcToParam[static_cast<size_t>(prevCc)].store(-1);
+
+    apvts.state.setProperty("midiCC_" + paramId, cc, nullptr);
+    midiLearnVersion.fetch_add(1);
+    const juce::SpinLock::ScopedLockType lock(midiLearnLock);
+    midiLearnLastMessage = "Kenop terikat ke MIDI CC " + juce::String(cc) + ".";
+}
+
+void VLTSadalarasAudioProcessor::loadMidiLearnFromState()
+{
+    const auto ids = midiLearnParamIds();
+    for (int i = 0; i < kMidiLearnParamCount; ++i)
+        midiLearnCc[static_cast<size_t>(i)].store(kMidiLearnNoCc);
+    for (auto& ccOwner : midiLearnCcToParam)
+        ccOwner.store(-1);
+
+    for (int i = 0; i < kMidiLearnParamCount; ++i)
+    {
+        const int cc = static_cast<int>(apvts.state.getProperty("midiCC_" + ids[i], -1));
+        if (cc < 0 || cc > 127)
+            continue;
+        if (midiLearnCcToParam[static_cast<size_t>(cc)].load() >= 0)
+            continue;
+        midiLearnCc[static_cast<size_t>(i)].store(cc);
+        midiLearnCcToParam[static_cast<size_t>(cc)].store(i);
+    }
+    midiLearnVersion.fetch_add(1);
 }
 
 void VLTSadalarasAudioProcessor::resetPadOrder()
@@ -1538,6 +2000,61 @@ juce::String VLTSadalarasAudioProcessor::selectDemoAudioFile(const juce::File& f
         return "Gagal memulai pemutaran rekaman demo.";
 
     return {};
+}
+
+void VLTSadalarasAudioProcessor::setDemoRandomGroupEnabled(int groupIndex, bool enabled)
+{
+    if (groupIndex < 0 || groupIndex >= kDemoRandomGroupCount)
+        return;
+    demoRandomGroupEnabled[groupIndex] = enabled;
+    static const char* keys[kDemoRandomGroupCount] = { "demoRandomSesi", "demoRandomRec", "demoRandomPad" };
+    setAppSetting(keys[groupIndex], enabled ? "1" : "0");
+}
+
+bool VLTSadalarasAudioProcessor::isDemoRandomGroupEnabled(int groupIndex) const
+{
+    if (groupIndex < 0 || groupIndex >= kDemoRandomGroupCount)
+        return false;
+    return demoRandomGroupEnabled[groupIndex];
+}
+
+juce::String VLTSadalarasAudioProcessor::playRandomDemoRecording(bool autoStart)
+{
+    static const char* groupNames[kDemoRandomGroupCount] = { "Sesi DEMO", "Rekaman Tersimpan", "Pad Instrumen Aktif" };
+
+    const auto sources = getAvailableDemoSources();
+    std::vector<juce::File> candidates;
+    for (const auto& s : sources)
+    {
+        if (s.kind != DemoSourceKind::AudioFile || s.missing || !s.file.existsAsFile())
+            continue;
+        int groupIdx = -1;
+        for (int i = 0; i < kDemoRandomGroupCount; ++i)
+            if (s.group == groupNames[i]) { groupIdx = i; break; }
+        if (groupIdx < 0 || !demoRandomGroupEnabled[groupIdx])
+            continue;
+        if (std::find(candidates.begin(), candidates.end(), s.file) == candidates.end())
+            candidates.push_back(s.file);
+    }
+
+    if (candidates.empty())
+        return "Tidak ada rekaman untuk diundi. Centang minimal satu sumber di Demo > Sumber Acak.";
+
+    // Hindari pengulangan sampai semua kandidat terputar; setelah habis, kocok ulang dari awal.
+    std::vector<juce::File> fresh;
+    for (const auto& f : candidates)
+        if (!demoRandomHistory.contains(f.getFullPathName(), true))
+            fresh.push_back(f);
+    if (fresh.empty())
+    {
+        demoRandomHistory.clear();
+        fresh = candidates;
+    }
+
+    const int pick = juce::Random::getSystemRandom().nextInt(static_cast<int>(fresh.size()));
+    const juce::File chosen = fresh[static_cast<size_t>(pick)];
+    demoRandomHistory.addIfNotAlreadyThere(chosen.getFullPathName(), true);
+    return selectDemoAudioFile(chosen, autoStart);
 }
 
 juce::String VLTSadalarasAudioProcessor::addDemoRecordingToSession(const juce::File& file)
@@ -1739,6 +2256,77 @@ void VLTSadalarasAudioProcessor::setDemoTempoBpm(double bpm)
     demoPlayer.setTempoBpm(bpm);
 }
 
+bool VLTSadalarasAudioProcessor::isTempoFollowingHost() const noexcept
+{
+    return followHostTransport.load() && hostTempoValid.load() && hostTempoBpm.load() > 0.0;
+}
+
+void VLTSadalarasAudioProcessor::setFollowHostTransport(bool shouldFollow)
+{
+    followHostTransport.store(shouldFollow);
+    demoPlayer.setFollowHostTransport(shouldFollow);
+    setAppSetting("tempoFollowHost", shouldFollow ? "1" : "0");
+}
+
+double VLTSadalarasAudioProcessor::getTailLengthSeconds() const
+{
+    return reportedTailSeconds.load();
+}
+
+void VLTSadalarasAudioProcessor::updateReportedTailLength()
+{
+    // Ekor = sampel terpanjang di bank aktif (dikurangi Sample Start) + ruang reverb, dibatasi 8 detik.
+    double longest = 0.0;
+    {
+        const juce::ScopedLock lock(bankLock);
+        if (activeBank != nullptr)
+        {
+            for (const auto& slot : activeBank->slots)
+            {
+                for (const auto& v : slot.variations)
+                {
+                    if (v == nullptr || v->sampleRate <= 0.0)
+                        continue;
+                    const double dur = static_cast<double>(v->buffer.getNumSamples()) / v->sampleRate;
+                    longest = juce::jmax(longest, dur - static_cast<double>(slot.startMs) * 0.001);
+                }
+            }
+        }
+    }
+    const double tail = longest > 0.0 ? juce::jlimit(2.0, 8.0, longest + 1.5) : 0.0;
+    reportedTailSeconds.store(tail);
+}
+
+void VLTSadalarasAudioProcessor::updateHostTempoFromPlayhead()
+{
+    auto* ph = getPlayHead();
+    if (ph == nullptr)
+        return;
+
+    const auto pos = ph->getPosition();
+    if (!pos.hasValue())
+        return;
+
+    if (const auto bpm = pos->getBpm(); bpm.hasValue() && *bpm > 0.0)
+    {
+        hostTempoBpm.store(*bpm);
+        hostTempoValid.store(true);
+    }
+
+    if (const auto ppq = pos->getPpqPosition(); ppq.hasValue())
+        hostPpqBeats.store(*ppq);
+
+    hostTransportPlaying.store(pos->getIsPlaying());
+
+    if (const auto ts = pos->getTimeSignature(); ts.hasValue() && ts->numerator > 0)
+        hostBeatsPerBar.store(ts->numerator);
+    else
+        hostBeatsPerBar.store(4);
+
+    demoPlayer.setHostTempo(hostTempoBpm.load(), hostPpqBeats.load(),
+                            hostTransportPlaying.load(), hostBeatsPerBar.load());
+}
+
 juce::String VLTSadalarasAudioProcessor::toggleSessionPreviewAudio(const juce::File& audioFile)
 {
     if (sessionPreviewPlayer.isPlaying() && sessionPreviewPlayer.getLoadedFile() == audioFile)
@@ -1850,8 +2438,22 @@ void VLTSadalarasAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     juce::ScopedNoDenormals noDenormals;
 
     buffer.clear();
+    updateHostTempoFromPlayhead();
+    // BPM efektif (host DAW atau tempo internal) dipakai demo MIDI sekaligus sampler
+    // supaya rekaman bertag tempo ikut berubah tempo bersama DAW.
+    samplerEngine.setTempoBpm(getEffectiveTempoBpm());
     demoPlayer.renderMidi(midiMessages, buffer.getNumSamples());
     keyboardState.processNextMidiBuffer(midiMessages, 0, buffer.getNumSamples(), true);
+    processMidiLearn(midiMessages);
+
+    // MIDI Out: teruskan nada yang dimainkan (host, papan ketik layar, atau pad) ke DAW.
+    juce::MidiBuffer midiOut;
+    for (const auto metadata : midiMessages)
+    {
+        const auto m = metadata.getMessage();
+        if (m.isNoteOnOrOff() || m.isPitchWheel())
+            midiOut.addEvent(m, metadata.samplePosition);
+    }
 
     const float attack     = apvts.getRawParameterValue("attack")->load();
     const float decay      = apvts.getRawParameterValue("decay")->load();
@@ -1882,6 +2484,14 @@ void VLTSadalarasAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     const juce::ScopedTryLock tryLock(bankLock);
     if (tryLock.isLocked())
     {
+        const float sampleStartMs = apvts.getRawParameterValue("sampleStart")->load();
+        int playbackModeIdx = 0;
+        if (auto* pb = dynamic_cast<juce::AudioParameterChoice*>(apvts.getParameter("playbackMode")))
+            playbackModeIdx = pb->getIndex();
+        const bool smartOneShot = activeBank != nullptr && isSmartOneShotInstrument(activeBank->instrument);
+        const bool globalOneShot = playbackModeIdx == 2 || (playbackModeIdx == 0 && smartOneShot);
+        samplerEngine.setGlobalPlaybackDefaults(sampleStartMs, globalOneShot);
+
         samplerEngine.updateParameters(attack, decay, sustain, release,
                                        varMode, pitet, velLayer, pitchCents, ombakCents, velCurveIdx);
         samplerEngine.renderBlock(buffer, midiMessages);
@@ -2035,6 +2645,8 @@ void VLTSadalarasAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
         }
         scopeWriteIndex.store(wIdx);
     }
+
+    midiMessages.swapWith(midiOut);
 }
 
 juce::AudioProcessorEditor* VLTSadalarasAudioProcessor::createEditor()
@@ -2075,6 +2687,7 @@ void VLTSadalarasAudioProcessor::setStateInformation(const void* data, int sizeI
             }
         }
         apvts.replaceState(tree);
+        loadMidiLearnFromState();
         if (savedRoot.isNotEmpty())
             setLibraryRoot(juce::File(savedRoot));
         else

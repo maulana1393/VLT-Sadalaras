@@ -21,6 +21,38 @@ VelocityLayer SampleBankLoader::detectVelocityLayer(const juce::String& stem)
     return VelocityLayer::Any;
 }
 
+double SampleBankLoader::detectTempoBpmFromFileName(const juce::String& fileNameOrStem)
+{
+    const juce::String lower = fileNameOrStem.toLowerCase();
+
+    // Cari kemunculan terakhir "bpm", lalu baca angka di depannya (mis. "_120bpm", "-90 BPM").
+    int searchEnd = lower.length();
+    while (searchEnd > 0)
+    {
+        const int pos = lower.substring(0, searchEnd).lastIndexOfIgnoreCase("bpm");
+        if (pos <= 0)
+            break;
+
+        int i = pos - 1;
+        while (i >= 0 && (lower[i] == ' ' || lower[i] == '_' || lower[i] == '-'))
+            --i;
+
+        const int numEnd = i + 1;
+        while (i >= 0 && (juce::CharacterFunctions::isDigit(lower[i]) || lower[i] == '.'))
+            --i;
+        const int numStart = i + 1;
+
+        if (numEnd > numStart)
+        {
+            const double value = lower.substring(numStart, numEnd).getDoubleValue();
+            if (value >= 20.0 && value <= 300.0)
+                return value;
+        }
+        searchEnd = pos;
+    }
+    return 0.0;
+}
+
 juce::String SampleBankLoader::stripVariationSuffix(const juce::String& stem)
 {
     juce::String result = stem;
@@ -35,11 +67,13 @@ juce::String SampleBankLoader::stripVariationSuffix(const juce::String& stem)
         const auto suffix = lower.substring(lastSep + 1);
         const bool isVarTag = (suffix.startsWith("v") && suffix.substring(1).containsOnly("0123456789") && suffix.length() > 1)
                            || (suffix.startsWith("rr") && suffix.substring(2).containsOnly("0123456789") && suffix.length() > 2);
+        const bool isBpmTag = suffix.endsWith("bpm") && suffix.length() > 3
+                           && suffix.substring(0, suffix.length() - 3).containsOnly("0123456789.");
         const bool isVelTag = (suffix == "soft" || suffix == "pelan" || suffix == "pp" || suffix == "p" || suffix == "low"
                             || suffix == "med" || suffix == "medium" || suffix == "sedang" || suffix == "mf" || suffix == "mid"
                             || suffix == "hard" || suffix == "keras" || suffix == "ff" || suffix == "f" || suffix == "high");
 
-        if (isVarTag || isVelTag)
+        if (isVarTag || isVelTag || isBpmTag)
             result = result.substring(0, lastSep);
         else
             break;
@@ -74,6 +108,7 @@ std::shared_ptr<SampleVariation> SampleBankLoader::loadWavFile(const juce::File&
     variation->sessionRowIndex = sessionRowIndex;
     variation->sampleRate = reader->sampleRate > 0.0 ? reader->sampleRate : 44100.0;
     variation->velocityLayer = detectVelocityLayer(file.getFileNameWithoutExtension());
+    variation->detectedBpm = detectTempoBpmFromFileName(file.getFileNameWithoutExtension());
 
     const int numChannels = juce::jlimit(1, 2, static_cast<int>(reader->numChannels));
     const int numSamples = static_cast<int>(juce::jmin<juce::int64>(reader->lengthInSamples, 44100 * 30));
@@ -443,32 +478,59 @@ std::shared_ptr<LoadedInstrumentBank> SampleBankLoader::loadBank(const juce::Fil
             }
         }
 
-        // Urutan pad buatan pengguna (digeser di papan pad). Nomor MIDI ikut urutan baru.
-        if (padOrder != nullptr && !padOrder->isEmpty())
-        {
-            std::vector<SampleSlot> sorted;
-            sorted.reserve(bank->slots.size());
-            for (const auto& key : *padOrder)
-            {
-                for (auto& s : bank->slots)
-                    if (s.keyId == key && s.midiNote >= 0)
-                    {
-                        sorted.push_back(std::move(s));
-                        s.midiNote = -1; // sudah dipindah
-                        break;
-                    }
-            }
-            for (auto& s : bank->slots)
-                if (s.midiNote >= 0)
-                    sorted.push_back(std::move(s));
+    }
 
-            bank->slots = std::move(sorted);
-            bank->midiToSlotIndex.clear();
+    // Default sinkron tempo per pad: BPM asli dibaca dari tag nama berkas, mode ulur
+    // mengikuti jenis instrumen (melodis laras -> Jaga Nada, ritmis -> Varispeed).
+    for (auto& slot : bank->slots)
+    {
+        double detected = 0.0;
+        for (const auto& var : slot.variations)
+        {
+            if (var != nullptr && var->detectedBpm > 0.0)
+            {
+                detected = var->detectedBpm;
+                break;
+            }
+        }
+        slot.sourceBpm = detected;
+        slot.stretchMode = info.usesLarasScale ? TempoStretchMode::JagaNada : TempoStretchMode::Varispeed;
+        slot.sourceBpmOverridden = false;
+        slot.stretchModeOverridden = false;
+    }
+
+    // Urutan pad buatan pengguna (digeser di papan pad / tampilan tuts).
+    // - Instrumen non-melodis: nomor MIDI mengikuti posisi pad (48 + indeks).
+    // - Instrumen melodis (laras): nomor MIDI tetap menempel pada nada, hanya urutan tampilannya yang bergeser.
+    if (padOrder != nullptr && !padOrder->isEmpty() && bank->slots.size() > 1)
+    {
+        std::vector<SampleSlot> sorted;
+        sorted.reserve(bank->slots.size());
+        std::vector<bool> taken(bank->slots.size(), false);
+
+        for (const auto& key : *padOrder)
+        {
             for (size_t i = 0; i < bank->slots.size(); ++i)
             {
-                bank->slots[i].midiNote = 48 + static_cast<int>(i);
-                bank->midiToSlotIndex[bank->slots[i].midiNote] = i;
+                if (!taken[i] && bank->slots[i].keyId == key)
+                {
+                    taken[i] = true;
+                    sorted.push_back(std::move(bank->slots[i]));
+                    break;
+                }
             }
+        }
+        for (size_t i = 0; i < bank->slots.size(); ++i)
+            if (!taken[i])
+                sorted.push_back(std::move(bank->slots[i]));
+
+        bank->slots = std::move(sorted);
+        bank->midiToSlotIndex.clear();
+        for (size_t i = 0; i < bank->slots.size(); ++i)
+        {
+            if (!info.usesLarasScale)
+                bank->slots[i].midiNote = 48 + static_cast<int>(i);
+            bank->midiToSlotIndex[bank->slots[i].midiNote] = i;
         }
     }
 

@@ -16,6 +16,33 @@ struct SampleVariation
     juce::AudioBuffer<float> buffer;
     double sampleRate = 44100.0;
     VelocityLayer velocityLayer = VelocityLayer::Any;
+    double detectedBpm = 0.0; // dari tag nama berkas, mis. "kendang_120bpm.wav"
+};
+
+// Klasik  : bunyi mengikuti pelepasan tuts/pad (release ADSR).
+// OneShot : bunyi terus diputar sampai sampel habis, pelepasan tuts diabaikan.
+enum class PlaybackMode
+{
+    Klasik = 0,
+    OneShot = 1
+};
+
+// Cara rekaman mengikuti tempo:
+// Varispeed : kecepatan ubah + nada ikut berubah (cocok untuk ritmis/perkusi).
+// JagaNada  : durasi ikut tempo, nada tetap (WSOLA; cocok untuk melodi).
+enum class TempoStretchMode
+{
+    Varispeed = 0,
+    JagaNada = 1
+};
+
+// Setelan per pad yang tersimpan di settings.xml; nilai negatif berarti otomatis.
+struct PadPlaybackMeta
+{
+    float startMs = -1.0f;
+    int mode = -1;        // -1 = ikuti default global, 0 = Klasik, 1 = One-Shot
+    float sourceBpm = -1.0f; // -1 = otomatis dari nama berkas, 0 = jangan ikut tempo, >0 = BPM manual
+    int stretchMode = -1;    // -1 = otomatis (ritmis Varispeed / melodi JagaNada), 0 = Varispeed, 1 = JagaNada
 };
 
 struct SampleSlot
@@ -24,6 +51,14 @@ struct SampleSlot
     juce::String keyId;
     juce::String label;
     int octave = 1;
+    float startMs = 0.0f;                          // Sample Start efektif (ms)
+    PlaybackMode playbackMode = PlaybackMode::Klasik; // Mode putar efektif
+    bool startOverridden = false;                  // true = startMs berasal dari setelan per pad
+    bool modeOverridden = false;                   // true = playbackMode berasal dari setelan per pad
+    double sourceBpm = 0.0;                        // BPM asli rekaman (0 = tanpa sinkron tempo)
+    TempoStretchMode stretchMode = TempoStretchMode::Varispeed;
+    bool sourceBpmOverridden = false;
+    bool stretchModeOverridden = false;
     std::vector<std::shared_ptr<SampleVariation>> variations;
 };
 
@@ -55,6 +90,9 @@ public:
 
     static bool isSupportedAudioFile(const juce::File& file);
     static juce::String getAudioWildcard();
+
+    // Membaca tag tempo dari nama berkas, mis. "dung_120bpm.wav" -> 120.0. 0 = tidak ada tag valid.
+    static double detectTempoBpmFromFileName(const juce::String& fileNameOrStem);
 
     // Dipakai juga editor sesi untuk menandai berkas rekaman yang tidak ditemukan.
     static juce::File resolveWavPath(const juce::String& rawPath,

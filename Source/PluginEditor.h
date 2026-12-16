@@ -10,6 +10,7 @@
 #include "VariationPanel.h"
 #include <array>
 #include <cstdint>
+#include <vector>
 
 class SadalarasLookAndFeel final : public juce::LookAndFeel_V4
 {
@@ -67,13 +68,19 @@ public:
     void paint(juce::Graphics&) override;
     void resized() override;
     bool keyPressed(const juce::KeyPress& key) override;
+    bool keyStateChanged(bool isKeyDown) override;
 
 private:
     void timerCallback() override;
+    void mouseDown(const juce::MouseEvent& e) override;
     void configureRotarySlider(juce::Slider& slider, juce::Label& label,
                                const juce::String& text, const juce::String& suffix,
-                               double defaultValue, const juce::String& tooltipText);
+                               double defaultValue, const juce::String& tooltipText,
+                               const juce::String& paramId);
+    void refreshSliderMidiTooltips();
     void setActiveRackTab(int tabIndex);
+    void toggleKeyboardLayout();
+    void refreshKeyboardLayoutUi();
     void refreshInstrumentView();
     void refreshVariationPanel(int slotIndex);
     void refreshPresetList();
@@ -84,7 +91,8 @@ private:
     void loadMidiDemoFile();
     void showDemoMenu();
     void showGuideMenu();
-    void startTutorial(bool includeWelcome);
+    void startTutorial(bool includeWelcome, int startIndex = 0);
+    void showFeatureTipOnce(const juce::String& key, const juce::String& title, const juce::String& body);
     void showVariationMenu(int midiNote, int variationIndex);
     void exportRecordingWithChooser(const juce::File& sourceFile, const juce::String& dialogTitle);
     void exportActiveInstrumentArchive();
@@ -153,6 +161,22 @@ private:
     juce::ComboBox velCurveBox;
     juce::TextButton pitetButton    { "PITET" };
     juce::TextButton velLayerButton { "VEL. LAYER" };
+    juce::Slider sampleStartSlider;
+    juce::Label  sampleStartLabel;
+    juce::ComboBox playbackModeBox;
+
+    // Baris atas keyboard: tombol tampilan PAD/TUTS + petunjuk cepat.
+    juce::TextButton keyboardLayoutButton { "Tampilan: PAD" };
+    juce::Label keyboardHintLabel;
+    juce::Label tempoStatusLabel;
+    juce::String lastActiveMidiText;
+    juce::String lastTempoStatusText;
+    bool tempoTipChecked = false;
+    float lastAppliedSampleStart = 0.0f;
+    int lastAppliedPlaybackMode = 0;
+    float pendingSampleStart = -1.0f;
+    int pendingPlaybackMode = -1;
+    int playbackSettleTicks = 0;
 
     // Tab 1 controls
     juce::TextButton loadMidiButton  { "Muat .MID" };
@@ -163,6 +187,8 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> velCurveAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> pitetAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> velLayerAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> sampleStartAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> playbackModeAttachment;
 
     // Tab 0 sliders
     juce::Slider pitchSlider, ombakSlider, toneSlider, gainSlider;
@@ -184,6 +210,17 @@ private:
 
     std::unique_ptr<juce::FileChooser> fileChooser;
     std::unique_ptr<SessionEditorWindow> sessionWindow;
+
+    // MIDI Learn (klik kanan kenop) dan latihan pada tur pemula
+    struct SliderMidiBinding
+    {
+        juce::Slider* slider = nullptr;
+        juce::String paramId;
+        juce::String baseTooltip;
+    };
+    std::vector<SliderMidiBinding> sliderMidiBindings;
+    int lastMidiLearnVersion = -1;
+    int tutorialPracticeBaseline = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VLTSadalarasAudioProcessorEditor)
 };

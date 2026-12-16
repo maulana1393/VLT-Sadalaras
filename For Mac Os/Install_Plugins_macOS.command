@@ -8,7 +8,7 @@ AU_DEST="$HOME/Library/Audio/Plug-Ins/Components"
 LIB_DEST="$HOME/Documents/VLT Sadalaras"
 
 echo "========================================================"
-echo "  VLT Sadalaras - Installer macOS Sequoia 15+ (M1/M2/M3/M4)"
+echo "  VLT Sadalaras - Installer macOS 11+ (Intel & Apple Silicon)"
 echo "========================================================"
 
 mkdir -p "$VST3_DEST" "$AU_DEST" "$LIB_DEST"
@@ -48,7 +48,7 @@ echo "[5/5] Memperbarui cache Audio Unit (AU) macOS..."
 killall -9 AudioComponentRegistrar 2>/dev/null || true
 
 echo ""
-echo "Selesai! VLT Sadalaras siap digunakan di macOS Sequoia 15 (Apple M1 Pro):"
+echo "Selesai! VLT Sadalaras siap digunakan di macOS 11+ (Intel & Apple Silicon):"
 echo "- Standalone : /Applications/VLT Sadalaras.app"
 echo "- VST3       : $VST3_DEST/VLT Sadalaras.vst3"
 echo "- AU         : $AU_DEST/VLT Sadalaras.component"

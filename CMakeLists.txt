@@ -53,6 +53,7 @@ target_sources(VLTSadalaras
         Source/LarasKeyboard.cpp
         Source/LarasKeyboard.h
         Source/MidiDemoPlayer.h
+        Source/PianoKeyboardGeometry.h
         Source/PluginEditor.cpp
         Source/PluginEditor.h
         Source/PluginProcessor.cpp
@@ -69,6 +70,7 @@ target_sources(VLTSadalaras
         Source/SessionTemplate.cpp
         Source/SessionTemplate.h
         Source/StudioMeters.h
+        Source/TimeStretch.h
         Source/TutorialOverlay.cpp
         Source/TutorialOverlay.h
         Source/VariationPanel.cpp
@@ -101,11 +103,15 @@ if(VLT_BUILD_TESTS)
             Tests/SadalarasTests.cpp
             Source/SampleBank.cpp
             Source/SampleBank.h
+            Source/SamplerEngine.cpp
+            Source/SamplerEngine.h
             Source/SessionTemplate.cpp
             Source/SessionTemplate.h
             Source/InstrumentModel.h
             Source/AudioDemoPlayer.h
             Source/MidiDemoPlayer.h
+            Source/PianoKeyboardGeometry.h
+            Source/TimeStretch.h
     )
     target_include_directories(VLTSadalarasTests PRIVATE Source)
     target_compile_definitions(VLTSadalarasTests
@@ -117,6 +123,7 @@ if(VLT_BUILD_TESTS)
         PRIVATE
             juce::juce_audio_formats
             juce::juce_audio_basics
+            juce::juce_graphics
             juce::juce_core
         PUBLIC
             juce::juce_recommended_config_flags

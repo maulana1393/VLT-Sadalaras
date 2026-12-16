@@ -5,24 +5,31 @@
 #include "SampleBank.h"
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <memory>
 #include <vector>
 
+// Pemutar pola Demo MIDI.
+// Semua event disimpan dalam satuan BEAT (bukan detik) sehingga tempo bisa mengikuti
+// jam host DAW (AudioPlayHead) maupun tempo internal (Standalone) tanpa mengubah bentuk pola.
 class MidiDemoPlayer
 {
 public:
     struct DemoEvent
     {
-        double timeSec = 0.0;
+        double timeBeats = 0.0;
         juce::MidiMessage message;
     };
 
     struct DemoSequence
     {
         juce::String name { "Demo Bawaan" };
-        double lengthSec = 4.0;
+        double lengthBeats = 8.0;
         std::vector<DemoEvent> events;
     };
+
+    // Tempo acuan ketika pola lama (yang ditulis dalam detik) dikonversi ke beat.
+    static constexpr double kBaseBpm = 110.0;
 
     void prepareToPlay(double sampleRate)
     {
@@ -38,8 +45,7 @@ public:
             const juce::SpinLock::ScopedLockType lock(seqLock);
             activeSequence.reset();
             customMidiLoaded.store(false);
-            playheadSec = 0.0;
-            nextEventIdx = 0;
+            playheadBeats = 0.0;
             return;
         }
         auto seq = std::make_shared<DemoSequence>();
@@ -69,20 +75,21 @@ public:
 
         if (info.usesLarasScale)
         {
-            // Traditional melodic gending phrase across available Laras notes
+            // Traditional melodic gending phrase across available Laras notes.
+            // 16 langkah x 0,5 beat = 8 beat = 2 bar 4/4.
             static constexpr int melSteps[] = { 0, 1, 2, 4, 3, 2, 1, 2, 4, 5, 4, 2, 3, 2, 1, 0 };
             static constexpr float melVel[] = { 0.90f, 0.72f, 0.85f, 0.95f, 0.75f, 0.80f, 0.68f, 0.88f,
                                                 0.92f, 1.00f, 0.82f, 0.78f, 0.86f, 0.74f, 0.70f, 0.90f };
-            const double stepSec = 0.28;
+            const double stepBeats = 0.5;
             for (int i = 0; i < 16; ++i)
             {
                 const int note = playableNotes[static_cast<size_t>(melSteps[i] % count)];
-                const double tOn = i * stepSec;
-                const double tOff = tOn + stepSec * 0.85;
+                const double tOn = i * stepBeats;
+                const double tOff = tOn + stepBeats * 0.85;
                 seq->events.push_back({ tOn,  juce::MidiMessage::noteOn(1, note, melVel[i]) });
                 seq->events.push_back({ tOff, juce::MidiMessage::noteOff(1, note) });
             }
-            seq->lengthSec = 16.0 * stepSec + 0.35;
+            seq->lengthBeats = 16.0 * stepBeats;
         }
         else
         {
@@ -90,26 +97,25 @@ public:
             static constexpr int rhySteps[] = { 0, 2, 1, 2, 0, 3, 4, 2, 0, 2, 1, 4, 3, 2, 5, 0 };
             static constexpr float rhyVel[] = { 0.95f, 0.65f, 0.85f, 0.60f, 0.92f, 0.78f, 0.88f, 0.55f,
                                                 0.96f, 0.70f, 0.86f, 0.90f, 0.74f, 0.68f, 0.95f, 0.82f };
-            const double stepSec = (bank->instrument == InstrumentId::Gong) ? 0.65 : 0.22;
+            const double stepBeats = (bank->instrument == InstrumentId::Gong) ? 1.0 : 0.5;
             for (int i = 0; i < 16; ++i)
             {
                 const int note = playableNotes[static_cast<size_t>(rhySteps[i] % count)];
-                const double tOn = i * stepSec;
-                const double tOff = tOn + stepSec * 0.75;
+                const double tOn = i * stepBeats;
+                const double tOff = tOn + stepBeats * 0.75;
                 seq->events.push_back({ tOn,  juce::MidiMessage::noteOn(1, note, rhyVel[i]) });
                 seq->events.push_back({ tOff, juce::MidiMessage::noteOff(1, note) });
             }
-            seq->lengthSec = 16.0 * stepSec + 0.30;
+            seq->lengthBeats = 16.0 * stepBeats;
         }
 
         std::sort(seq->events.begin(), seq->events.end(),
-                  [](const DemoEvent& a, const DemoEvent& b) { return a.timeSec < b.timeSec; });
+                  [](const DemoEvent& a, const DemoEvent& b) { return a.timeBeats < b.timeBeats; });
 
         const juce::SpinLock::ScopedLockType lock(seqLock);
         activeSequence = std::move(seq);
         customMidiLoaded.store(false);
-        playheadSec = 0.0;
-        nextEventIdx = 0;
+        playheadBeats = 0.0;
     }
 
     // Memainkan secara berurutan seluruh pad yang sudah memiliki rekaman audio.
@@ -121,8 +127,7 @@ public:
             const juce::SpinLock::ScopedLockType lock(seqLock);
             activeSequence.reset();
             customMidiLoaded.store(false);
-            playheadSec = 0.0;
-            nextEventIdx = 0;
+            playheadBeats = 0.0;
             return;
         }
         auto seq = std::make_shared<DemoSequence>();
@@ -145,24 +150,23 @@ public:
                                            : juce::String(info.displayName);
         seq->name = "Pratinjau Pad " + instTitle;
 
-        const double stepSec = (bank->instrument == InstrumentId::Gong) ? 0.85 : 0.42;
+        const double stepBeats = 0.5;
         for (size_t i = 0; i < playableNotes.size(); ++i)
         {
-            const double tOn = static_cast<double>(i) * stepSec;
-            const double tOff = tOn + stepSec * 0.80;
+            const double tOn = static_cast<double>(i) * stepBeats;
+            const double tOff = tOn + stepBeats * 0.80;
             seq->events.push_back({ tOn,  juce::MidiMessage::noteOn(1, playableNotes[i], 0.90f) });
             seq->events.push_back({ tOff, juce::MidiMessage::noteOff(1, playableNotes[i]) });
         }
-        seq->lengthSec = static_cast<double>(playableNotes.size()) * stepSec + 0.40;
+        seq->lengthBeats = static_cast<double>(playableNotes.size()) * stepBeats + 0.5;
 
         std::sort(seq->events.begin(), seq->events.end(),
-                  [](const DemoEvent& a, const DemoEvent& b) { return a.timeSec < b.timeSec; });
+                  [](const DemoEvent& a, const DemoEvent& b) { return a.timeBeats < b.timeBeats; });
 
         const juce::SpinLock::ScopedLockType lock(seqLock);
         activeSequence = std::move(seq);
         customMidiLoaded.store(false);
-        playheadSec = 0.0;
-        nextEventIdx = 0;
+        playheadBeats = 0.0;
     }
 
     void clearCustomMidi()
@@ -188,7 +192,7 @@ public:
 
         auto seq = std::make_shared<DemoSequence>();
         seq->name = midiFile.getFileNameWithoutExtension();
-        double maxTime = 0.0;
+        double maxTimeSec = 0.0;
 
         for (int t = 0; t < mf.getNumTracks(); ++t)
         {
@@ -203,8 +207,8 @@ public:
                     if (m.isNoteOnOrOff() || m.isPitchWheel() || m.isController())
                     {
                         const double ts = juce::jmax(0.0, m.getTimeStamp());
-                        seq->events.push_back({ ts, m });
-                        maxTime = juce::jmax(maxTime, ts);
+                        seq->events.push_back({ ts * kBaseBpm / 60.0, m });
+                        maxTimeSec = juce::jmax(maxTimeSec, ts);
                     }
                 }
             }
@@ -214,22 +218,21 @@ public:
             return false;
 
         std::sort(seq->events.begin(), seq->events.end(),
-                  [](const DemoEvent& a, const DemoEvent& b) { return a.timeSec < b.timeSec; });
-        seq->lengthSec = juce::jmax(1.0, maxTime + 0.4);
+                  [](const DemoEvent& a, const DemoEvent& b) { return a.timeBeats < b.timeBeats; });
+        seq->lengthBeats = juce::jmax(1.0, (maxTimeSec + 0.4) * kBaseBpm / 60.0);
 
         const juce::SpinLock::ScopedLockType lock(seqLock);
         activeSequence = std::move(seq);
         customMidiLoaded.store(true);
-        playheadSec = 0.0;
-        nextEventIdx = 0;
+        playheadBeats = 0.0;
         return true;
     }
 
     void start()
     {
         const juce::SpinLock::ScopedLockType lock(seqLock);
-        playheadSec = 0.0;
-        nextEventIdx = 0;
+        playheadBeats = 0.0;
+        wasHostPlaying = false;
         playing.store(true);
     }
 
@@ -239,14 +242,35 @@ public:
             needsAllNotesOff.store(true);
     }
 
-    void setTempoBpm(double bpm) noexcept { tempoBpm.store(juce::jlimit(60.0, 180.0, bpm)); }
+    void setTempoBpm(double bpm) noexcept { tempoBpm.store(juce::jlimit(20.0, 300.0, bpm)); }
     double getTempoBpm() const noexcept { return tempoBpm.load(); }
+
+    // Jam host DAW (dipanggil dari processBlock / audio thread).
+    void setHostTempo(double bpm, double ppqBeats, bool hostIsPlaying, int beatsPerBar) noexcept
+    {
+        hostBpm.store(bpm > 0.0 ? bpm : 0.0);
+        hostPpqBeats.store(ppqBeats);
+        hostPlaying.store(hostIsPlaying);
+        hostBeatsPerBar.store(beatsPerBar > 0 ? beatsPerBar : 4);
+    }
+
+    double getHostBpm() const noexcept { return hostBpm.load(); }
+
+    void setFollowHostTransport(bool shouldFollow) noexcept { followHostTransport.store(shouldFollow); }
+    bool isFollowingHostTransport() const noexcept { return followHostTransport.load(); }
+
+    // Sedang menunggu transport DAW mulai (armed tapi belum berbunyi).
+    bool isWaitingForHostTransport() const noexcept
+    {
+        return playing.load() && followHostTransport.load() && hostBpm.load() > 0.0 && !hostPlaying.load();
+    }
 
     void setLooping(bool shouldLoop) noexcept { looping.store(shouldLoop); }
     bool isLooping() const noexcept { return looping.load(); }
 
     bool isPlaying() const noexcept { return playing.load(); }
     bool hasCustomMidi() const noexcept { return customMidiLoaded.load(); }
+    double getPlayheadBeats() const noexcept { return playheadBeats; }
 
     juce::String getSequenceName() const
     {
@@ -254,47 +278,128 @@ public:
         return activeSequence != nullptr ? activeSequence->name : "Demo MIDI";
     }
 
+    // Menulis pola aktif sebagai berkas MIDI standar dengan tempo map (meta tempo di tick 0).
+    bool saveMidiFileWithTempo(const juce::File& targetFile, double bpm) const
+    {
+        const juce::SpinLock::ScopedLockType lock(seqLock);
+        if (activeSequence == nullptr || activeSequence->events.empty())
+            return false;
+
+        const int ppq = 480;
+        juce::MidiMessageSequence track;
+        track.addEvent(juce::MidiMessage::tempoMetaEvent(
+                           juce::roundToInt(60000000.0 / juce::jlimit(20.0, 300.0, bpm))), 0.0);
+        track.addEvent(juce::MidiMessage::timeSignatureMetaEvent(
+                           hostBeatsPerBar.load(), 4), 0.0);
+        for (const auto& ev : activeSequence->events)
+            track.addEvent(ev.message, juce::jmax(0.0, ev.timeBeats * ppq));
+        track.updateMatchedPairs();
+
+        juce::MidiFile mf;
+        mf.setTicksPerQuarterNote(ppq);
+        mf.addTrack(track);
+
+        targetFile.getParentDirectory().createDirectory();
+        targetFile.deleteFile();
+        juce::FileOutputStream out(targetFile);
+        if (!out.openedOk())
+            return false;
+        return mf.writeTo(out, 1);
+    }
+
     void renderMidi(juce::MidiBuffer& destBuffer, int numSamples)
     {
         if (needsAllNotesOff.exchange(false))
             destBuffer.addEvent(juce::MidiMessage::allNotesOff(1), 0);
 
-        if (!playing.load() || hostSampleRate <= 0.0)
+        if (!playing.load() || hostSampleRate <= 0.0 || numSamples <= 0)
             return;
+
+        const double hb = hostBpm.load();
+        const bool useHostClock = followHostTransport.load() && hb > 0.0;
+
+        if (useHostClock)
+        {
+            if (!hostPlaying.load())
+            {
+                // Transport DAW berhenti: diam dan matikan semua nada sekali saja.
+                if (wasHostPlaying)
+                {
+                    wasHostPlaying = false;
+                    destBuffer.addEvent(juce::MidiMessage::allNotesOff(1), 0);
+                }
+                return;
+            }
+            wasHostPlaying = true;
+        }
+        else
+        {
+            wasHostPlaying = false;
+        }
 
         const juce::SpinLock::ScopedTryLockType lock(seqLock);
         if (!lock.isLocked() || activeSequence == nullptr || activeSequence->events.empty())
             return;
 
-        const double tempoScale = tempoBpm.load() / 110.0;
-        const double blockDurSec = (static_cast<double>(numSamples) / hostSampleRate) * tempoScale;
-        const double blockStart = playheadSec;
-        const double blockEnd = blockStart + blockDurSec;
+        const double effectiveBpm = useHostClock ? hb : tempoBpm.load();
+        if (effectiveBpm <= 0.0)
+            return;
 
-        const auto& events = activeSequence->events;
-        while (nextEventIdx < events.size() && events[nextEventIdx].timeSec < blockEnd)
+        const double blockDurBeats = (static_cast<double>(numSamples) / hostSampleRate) * (effectiveBpm / 60.0);
+        if (blockDurBeats <= 0.0)
+            return;
+
+        const auto& seq = *activeSequence;
+        const double seqLen = juce::jmax(1.0e-6, seq.lengthBeats);
+
+        double blockStartBeats = 0.0;
+        if (useHostClock)
         {
-            const double relSec = juce::jmax(0.0, (events[nextEventIdx].timeSec - blockStart) / tempoScale);
-            const int sampleOffset = juce::jlimit(0, juce::jmax(0, numSamples - 1),
-                                                  static_cast<int>(relSec * hostSampleRate));
-            destBuffer.addEvent(events[nextEventIdx].message, sampleOffset);
-            ++nextEventIdx;
+            // Phase-lock: posisi pola diturunkan dari posisi bar/beat DAW, jadi selalu di grid.
+            const double ppq = hostPpqBeats.load();
+            blockStartBeats = std::fmod(ppq, seqLen);
+            if (blockStartBeats < 0.0)
+                blockStartBeats += seqLen;
+        }
+        else
+        {
+            blockStartBeats = playheadBeats;
         }
 
-        playheadSec = blockEnd;
-        if (playheadSec >= activeSequence->lengthSec)
+        const double beatsToSamples = static_cast<double>(numSamples) / blockDurBeats;
+        const bool mayWrap = looping.load() || useHostClock;
+
+        for (const auto& ev : seq.events)
         {
-            if (looping.load())
+            double d = ev.timeBeats - blockStartBeats;
+            if (d < 0.0)
             {
-                playheadSec = 0.0;
-                nextEventIdx = 0;
+                if (!mayWrap)
+                    continue;
+                d += seqLen;
             }
-            else
+            if (d >= blockDurBeats)
+                continue;
+            const int sampleOffset = juce::jlimit(0, numSamples - 1,
+                                                  static_cast<int>(d * beatsToSamples));
+            destBuffer.addEvent(ev.message, sampleOffset);
+        }
+
+        if (!useHostClock)
+        {
+            playheadBeats = blockStartBeats + blockDurBeats;
+            if (playheadBeats >= seqLen)
             {
-                playing.store(false);
-                needsAllNotesOff.store(true);
-                playheadSec = 0.0;
-                nextEventIdx = 0;
+                if (looping.load())
+                {
+                    playheadBeats = std::fmod(playheadBeats, seqLen);
+                }
+                else
+                {
+                    playing.store(false);
+                    needsAllNotesOff.store(true);
+                    playheadBeats = 0.0;
+                }
             }
         }
     }
@@ -303,11 +408,16 @@ private:
     double hostSampleRate = 44100.0;
     mutable juce::SpinLock seqLock;
     std::shared_ptr<DemoSequence> activeSequence;
-    double playheadSec = 0.0;
-    size_t nextEventIdx = 0;
+    double playheadBeats = 0.0;                 // hanya dipakai jam internal (bukan host clock)
     std::atomic<bool> customMidiLoaded { false };
-    std::atomic<double> tempoBpm { 110.0 };
+    std::atomic<double> tempoBpm { 110.0 };     // tempo internal (Standalone / manual)
+    std::atomic<double> hostBpm { 0.0 };        // 0 = host tidak memberi tempo
+    std::atomic<double> hostPpqBeats { 0.0 };
+    std::atomic<bool> hostPlaying { false };
+    std::atomic<int> hostBeatsPerBar { 4 };
+    std::atomic<bool> followHostTransport { true };
     std::atomic<bool> looping { true };
     std::atomic<bool> playing { false };
     std::atomic<bool> needsAllNotesOff { false };
+    bool wasHostPlaying = false;
 };

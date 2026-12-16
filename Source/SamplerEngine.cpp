@@ -1,4 +1,5 @@
 #include "SamplerEngine.h"
+#include "TimeStretch.h"
 #include <cmath>
 #include <vector>
 
@@ -17,9 +18,13 @@ void SadalarasSamplerEngine::prepareToPlay(double sampleRate)
     {
         voice.adsr.setSampleRate(hostSampleRate);
         voice.active = false;
+        voice.oneShot = false;
         voice.pitetDamping = false;
         voice.pitetGain = 1.0f;
         voice.variation.reset();
+        voice.tempoRatio = 1.0;
+        voice.wsolaActive = false;
+        voice.frameActive[0] = voice.frameActive[1] = false;
     }
     activeVoiceCount.store(0);
 }
@@ -67,7 +72,8 @@ void SadalarasSamplerEngine::updateParameters(float attack, float decay,
     ombakRatioOffsetSmoothed.setTargetValue(halfOmbakRatio);
 
     for (auto& voice : voices)
-        voice.adsr.setParameters(adsrParams);
+        if (!voice.oneShot)
+            voice.adsr.setParameters(adsrParams);
 }
 
 void SadalarasSamplerEngine::setManualVariationForNote(int midiNote, int variationIndex)
@@ -99,10 +105,13 @@ void SadalarasSamplerEngine::allNotesOff()
     for (auto& voice : voices)
     {
         voice.active = false;
+        voice.oneShot = false;
         voice.pitetDamping = false;
         voice.pitetGain = 1.0f;
         voice.adsr.reset();
         voice.variation.reset();
+        voice.wsolaActive = false;
+        voice.frameActive[0] = voice.frameActive[1] = false;
     }
     activeVoiceCount.store(0);
 }
@@ -147,6 +156,19 @@ std::shared_ptr<SampleVariation> SadalarasSamplerEngine::getLastTriggeredVariati
 {
     const juce::SpinLock::ScopedLockType lock(infoLock);
     return lastTriggeredVariation;
+}
+
+void SadalarasSamplerEngine::setGlobalPlaybackDefaults(float startMs, bool oneShot) noexcept
+{
+    globalStartMs.store(juce::jlimit(0.0f, 1000.0f, startMs));
+    globalOneShot.store(oneShot);
+}
+
+double SadalarasSamplerEngine::getVoiceStartOffsetSamplesForTest(int voiceIndex) const noexcept
+{
+    if (voiceIndex < 0 || voiceIndex >= kMaxVoices)
+        return -1.0;
+    return voices[static_cast<size_t>(voiceIndex)].readPosLeft;
 }
 
 float SadalarasSamplerEngine::readHermiteSample(const juce::AudioBuffer<float>& buf,
@@ -323,20 +345,60 @@ void SadalarasSamplerEngine::startVoice(int midiNote, float velocity, int forced
     if (velocityCurve == 0)      curvedVel = std::sqrt(curvedVel);          // Soft (sensitive)
     else if (velocityCurve == 2) curvedVel = curvedVel * curvedVel;         // Hard (punchy dynamics)
 
+    const float effectiveStartMs = slot.startOverridden ? slot.startMs : globalStartMs.load();
+    const bool oneShot = slot.modeOverridden ? (slot.playbackMode == PlaybackMode::OneShot)
+                                             : globalOneShot.load();
+    const int srcLen = juce::jmax(1, chosen->buffer.getNumSamples());
+    const double startSamples = juce::jlimit(0.0,
+                                             static_cast<double>(juce::jmax(0, srcLen - 128)),
+                                             static_cast<double>(effectiveStartMs) * 0.001 * chosen->sampleRate);
+
     target->active = true;
+    target->oneShot = oneShot;
     target->pitetDamping = false;
     target->pitetGain = 1.0f;
     target->midiNote = midiNote;
     target->velocity = juce::jlimit(0.08f, 1.0f, curvedVel);
-    target->readPosLeft = 0.0;
-    target->readPosRight = 0.0;
+    target->readPosLeft = startSamples;
+    target->readPosRight = startSamples;
     target->sampleRateRatio = chosen->sampleRate / hostSampleRate;
     target->variation = chosen;
+
+    // Sinkron tempo per rekaman: BPM asli dari tag nama (atau setelan manual per pad),
+    // lalu durasi disesuaikan ke BPM efektif (host DAW / tempo internal).
+    const double hostBpm = tempoBpm.load();
+    const double sourceBpm = slot.sourceBpmOverridden
+                                 ? slot.sourceBpm
+                                 : (chosen->detectedBpm > 0.0 ? chosen->detectedBpm : slot.sourceBpm);
+    double ratio = 1.0;
+    if (sourceBpm > 0.0 && hostBpm > 0.0)
+        ratio = juce::jlimit(0.25, 4.0, hostBpm / sourceBpm);
+
+    target->tempoRatio = ratio;
+    target->wsolaActive = (slot.stretchMode == TempoStretchMode::JagaNada)
+                       && std::abs(ratio - 1.0) > 0.002;
+    target->frameActive[0] = target->frameActive[1] = false;
+    if (target->wsolaActive)
+    {
+        target->wsolaOutCount = 0.0;
+        target->frameStartSrc[0] = startSamples;
+        target->framePosL[0] = startSamples;
+        target->framePosR[0] = startSamples;
+        target->frameStartOut[0] = 0.0;
+        target->frameActive[0] = true;
+        target->latestFrame = 0;
+    }
+
     target->adsr.setSampleRate(hostSampleRate);
-    target->adsr.setParameters(adsrParams);
+    // One-shot tidak boleh ikut meredup oleh Sustain/Release: putar penuh pada level penuh.
+    auto voiceEnv = adsrParams;
+    if (oneShot)
+        voiceEnv.sustain = 1.0f;
+    target->adsr.setParameters(voiceEnv);
     target->adsr.noteOn();
 
     lastTriggeredVariationIndex.store(varIdx);
+    triggerCount.fetch_add(1);
     {
         const juce::String velTag = layerToLabel(chosen->velocityLayer);
         const juce::String velSuffix = velTag.isNotEmpty() ? (" (" + velTag + ")") : "";
@@ -351,7 +413,7 @@ void SadalarasSamplerEngine::stopVoice(int midiNote)
 {
     for (auto& voice : voices)
     {
-        if (voice.active && voice.midiNote == midiNote)
+        if (voice.active && !voice.oneShot && voice.midiNote == midiNote)
             voice.adsr.noteOff();
     }
 }
@@ -397,8 +459,11 @@ void SadalarasSamplerEngine::renderBlock(juce::AudioBuffer<float>& buffer,
 
                 const auto& src = voice.variation->buffer;
                 const int srcLen = src.getNumSamples();
+                const int srcChannels = src.getNumChannels();
+                const int chR = juce::jmin(1, srcChannels - 1);
 
-                if (voice.readPosLeft >= static_cast<double>(srcLen - 1)
+                if (!voice.wsolaActive
+                    && voice.readPosLeft >= static_cast<double>(srcLen - 1)
                     && voice.readPosRight >= static_cast<double>(srcLen - 1))
                 {
                     voice.active = false;
@@ -420,16 +485,98 @@ void SadalarasSamplerEngine::renderBlock(juce::AudioBuffer<float>& buffer,
 
                 const float env = voice.adsr.getNextSample();
                 const float gain = voice.velocity * env * voice.pitetGain;
-                const int srcChannels = src.getNumChannels();
 
                 const double baseStep = voice.sampleRateRatio * pitchRatio;
                 const double stepL = ombakActive ? baseStep * (1.0 - ombakOffset) : baseStep;
                 const double stepR = ombakActive ? baseStep * (1.0 + ombakOffset) : baseStep;
 
+                if (voice.wsolaActive)
+                {
+                    // Jaga Nada: dua frame WSOLA di-overlap-add. Step baca tetap natural
+                    // (nada tidak berubah); posisi awal frame berikut digeser mengikuti tempo.
+                    using namespace SadalarasTimeStretch;
+                    const int latest = voice.latestFrame;
+                    if (voice.wsolaOutCount - voice.frameStartOut[latest] >= static_cast<double>(kHopLength))
+                    {
+                        const double naturalCont = voice.framePosL[latest];
+                        const double nominalD = naturalCont + kHopLength * baseStep * (voice.tempoRatio - 1.0);
+                        if (nominalD < static_cast<double>(srcLen - 1))
+                        {
+                            const int natInt = juce::jlimit(0, srcLen - 1, static_cast<int>(naturalCont));
+                            const int nomInt = static_cast<int>(nominalD);
+                            const int delta = findBestCorrelationOffset(src, natInt, nomInt, kHopLength / 2, kSearchRadius);
+                            const double newStart = juce::jlimit(0.0,
+                                                                 static_cast<double>(juce::jmax(0, srcLen - 2)),
+                                                                 static_cast<double>(nomInt + delta));
+                            const int next = 1 - latest;
+                            voice.frameStartSrc[next] = newStart;
+                            voice.framePosL[next] = newStart;
+                            voice.framePosR[next] = newStart;
+                            voice.frameStartOut[next] = voice.wsolaOutCount;
+                            voice.frameActive[next] = true;
+                            voice.latestFrame = next;
+                        }
+                    }
+
+                    float mixL = 0.0f;
+                    float mixR = 0.0f;
+                    for (int fi = 0; fi < 2; ++fi)
+                    {
+                        if (!voice.frameActive[fi])
+                            continue;
+                        const double local = voice.wsolaOutCount - voice.frameStartOut[fi];
+                        if (local < 0.0)
+                            continue;
+                        if (local >= static_cast<double>(kFrameLength))
+                        {
+                            voice.frameActive[fi] = false;
+                            continue;
+                        }
+                        const int li = static_cast<int>(local);
+                        const float w = (voice.frameStartOut[fi] <= 0.0 && li < kHopLength)
+                                            ? 1.0f
+                                            : hannWeight(li);
+                        const float sL = readHermiteSample(src, 0, voice.framePosL[fi]);
+                        const float sR = readHermiteSample(src, chR, ombakActive ? voice.framePosR[fi] : voice.framePosL[fi]);
+                        mixL += sL * w;
+                        mixR += sR * w;
+                    }
+
+                    if (numOutChannels >= 2)
+                    {
+                        buffer.addSample(0, s, mixL * gain);
+                        buffer.addSample(1, s, mixR * gain);
+                    }
+                    else if (numOutChannels == 1)
+                    {
+                        buffer.addSample(0, s, 0.5f * (mixL + mixR) * gain);
+                    }
+
+                    for (int fi = 0; fi < 2; ++fi)
+                    {
+                        if (!voice.frameActive[fi])
+                            continue;
+                        voice.framePosL[fi] += stepL;
+                        voice.framePosR[fi] += stepR;
+                    }
+                    voice.wsolaOutCount += 1.0;
+
+                    if ((!voice.frameActive[0] && !voice.frameActive[1]) || !voice.adsr.isActive())
+                    {
+                        voice.active = false;
+                        voice.wsolaActive = false;
+                        voice.variation.reset();
+                    }
+                    continue;
+                }
+
+                // Varispeed: kecepatan baca mengikuti rasio tempo (nada ikut bergeser).
+                const double stepLOut = stepL * voice.tempoRatio;
+                const double stepROut = stepR * voice.tempoRatio;
+
                 if (numOutChannels >= 2)
                 {
                     const int chL = 0;
-                    const int chR = juce::jmin(1, srcChannels - 1);
                     const float sampleL = readHermiteSample(src, chL, voice.readPosLeft) * gain;
                     const float sampleR = readHermiteSample(src, chR, ombakActive ? voice.readPosRight : voice.readPosLeft) * gain;
                     buffer.addSample(0, s, sampleL);
@@ -444,8 +591,8 @@ void SadalarasSamplerEngine::renderBlock(juce::AudioBuffer<float>& buffer,
                     buffer.addSample(0, s, sampleM);
                 }
 
-                voice.readPosLeft += stepL;
-                voice.readPosRight += stepR;
+                voice.readPosLeft += stepLOut;
+                voice.readPosRight += stepROut;
 
                 if (!voice.adsr.isActive())
                 {

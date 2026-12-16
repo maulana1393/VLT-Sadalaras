@@ -24,6 +24,16 @@ public:
     void queuePreviewVariation(int midiNote, int variationIndex);
     void setVirtualPitchBend(double normalizedMinusOneToOne);
 
+    // BPM efektif (host DAW atau tempo internal). 0 = tanpa sinkron tempo.
+    void setTempoBpm(double bpm) noexcept { tempoBpm.store(bpm > 0.0 ? juce::jlimit(20.0, 300.0, bpm) : 0.0); }
+    double getTempoBpm() const noexcept { return tempoBpm.load(); }
+
+    // Default global Awal Sampel & One-Shot untuk pad yang tidak punya setelan per pad.
+    void setGlobalPlaybackDefaults(float startMs, bool oneShot) noexcept;
+
+    // Offset awal baca (sampel) untuk pengujian: posisi baca voice aktif saat ini.
+    double getVoiceStartOffsetSamplesForTest(int voiceIndex) const noexcept;
+
     void renderBlock(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midiMessages);
     void allNotesOff();
 
@@ -31,12 +41,14 @@ public:
     int getLastTriggeredMidiNote() const noexcept { return lastTriggeredMidiNote.load(); }
     int getLastTriggeredVariationIndex() const noexcept { return lastTriggeredVariationIndex.load(); }
     int getActiveVoiceCount() const noexcept { return activeVoiceCount.load(); }
+    int getTriggerCount() const noexcept { return triggerCount.load(); }
     std::shared_ptr<SampleVariation> getLastTriggeredVariation() const;
 
 private:
     struct Voice
     {
         bool active = false;
+        bool oneShot = false; // abaikan note-off sampai sampel selesai
         bool pitetDamping = false;
         float pitetGain = 1.0f;
         int midiNote = -1;
@@ -46,6 +58,17 @@ private:
         double sampleRateRatio = 1.0; // Compensates WAV vs host sample rate; never 12-TET pitch-shifted.
         std::shared_ptr<SampleVariation> variation;
         juce::ADSR adsr;
+
+        // Sinkron tempo: Varispeed menskalakan step baca; JagaNada memakai WSOLA dua-frame.
+        double tempoRatio = 1.0;
+        bool wsolaActive = false;
+        double wsolaOutCount = 0.0;
+        double frameStartSrc[2] { 0.0, 0.0 };
+        double framePosL[2] { 0.0, 0.0 };
+        double framePosR[2] { 0.0, 0.0 };
+        double frameStartOut[2] { 0.0, 0.0 };
+        bool frameActive[2] { false, false };
+        int latestFrame = 0;
     };
 
     static float readHermiteSample(const juce::AudioBuffer<float>& buf, int channel, double pos) noexcept;
@@ -79,6 +102,9 @@ private:
 
     std::atomic<int> pendingPreviewNote { -1 };
     std::atomic<int> pendingPreviewVariation { -1 };
+    std::atomic<float> globalStartMs { 0.0f };
+    std::atomic<bool> globalOneShot { false };
+    std::atomic<double> tempoBpm { 0.0 };
 
     mutable juce::SpinLock infoLock;
     juce::String lastTriggeredInfo { "Belum ada nada dimainkan" };
@@ -86,4 +112,5 @@ private:
     std::atomic<int> lastTriggeredMidiNote { -1 };
     std::atomic<int> lastTriggeredVariationIndex { -1 };
     std::atomic<int> activeVoiceCount { 0 };
+    std::atomic<int> triggerCount { 0 };
 };

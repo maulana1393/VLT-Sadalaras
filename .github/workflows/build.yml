@@ -49,7 +49,7 @@ jobs:
             pkg-config
 
       - name: Configure CMake
-        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DVLT_BUILD_TESTS=ON
 
       - name: Build
         if: runner.os == 'Windows'
@@ -66,6 +66,42 @@ jobs:
             done
             exit 1
           fi
+
+      - name: Run Tests (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $exe = "build/VLTSadalarasTests_artefacts/Release/VLTSadalarasTests.exe"
+          if (-not (Test-Path $exe)) { throw "Test executable not found: $exe" }
+          & $exe
+          if ($LASTEXITCODE -ne 0) { throw "Tests failed with exit code $LASTEXITCODE" }
+
+      - name: Run Tests (macOS / Linux)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          exe="$(find build -type f -name VLTSadalarasTests -perm -111 | head -n 1 || true)"
+          if [ -z "$exe" ] || [ ! -x "$exe" ]; then
+            echo "::error::Test executable not found under build/"
+            ls -R build | head -n 80 || true
+            exit 1
+          fi
+          echo "Running $exe"
+          "$exe"
+
+      - name: Validate Audio Unit (auval)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          AU="$HOME/Library/Audio/Plug-Ins/Components/VLT Sadalaras.component"
+          mkdir -p "$HOME/Library/Audio/Plug-Ins/Components"
+          rm -rf "$AU"
+          cp -R "build/VLTSadalaras_artefacts/Release/AU/VLT Sadalaras.component" "$AU"
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          sleep 2
+          auval -v aumu Sdlr VLTs
 
       - name: Package macOS Universal DMG
         if: runner.os == 'macOS'

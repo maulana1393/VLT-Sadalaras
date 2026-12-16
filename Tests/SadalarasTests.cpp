@@ -2,9 +2,12 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_core/juce_core.h>
 #include "SampleBank.h"
+#include "SamplerEngine.h"
 #include "SessionTemplate.h"
 #include "AudioDemoPlayer.h"
 #include "MidiDemoPlayer.h"
+#include "PianoKeyboardGeometry.h"
+#include "TimeStretch.h"
 #include <cmath>
 #include <iostream>
 
@@ -278,6 +281,100 @@ namespace
         tmp.deleteFile();
     }
 
+    std::shared_ptr<LoadedInstrumentBank> makeTestBank(float startMs, PlaybackMode mode, int numSamples = 44100)
+    {
+        auto bank = std::make_shared<LoadedInstrumentBank>();
+        bank->instrument = InstrumentId::Lainnya;
+        bank->laras = Laras::Slendro;
+
+        auto var = std::make_shared<SampleVariation>();
+        var->fileName = "test_tone.wav";
+        var->sampleRate = 44100.0;
+        var->buffer.setSize(2, numSamples);
+        for (int i = 0; i < numSamples; ++i)
+        {
+            const float v = 0.5f * std::sin(2.0f * juce::MathConstants<float>::pi * 330.0f
+                                            * static_cast<float>(i) / 44100.0f);
+            var->buffer.setSample(0, i, v);
+            var->buffer.setSample(1, i, v);
+        }
+
+        SampleSlot slot;
+        slot.midiNote = 48;
+        slot.keyId = "test";
+        slot.label = "Test";
+        slot.startMs = startMs;
+        slot.playbackMode = mode;
+        slot.startOverridden = true;
+        slot.modeOverridden = true;
+        slot.variations.push_back(var);
+        bank->slots.push_back(slot);
+        bank->midiToSlotIndex[48] = 0;
+        return bank;
+    }
+
+    void testSampleStartAndPlaybackModes()
+    {
+        SadalarasSamplerEngine engine;
+        engine.prepareToPlay(44100.0);
+        engine.updateParameters(0.001f, 0.05f, 0.8f, 0.02f,
+                                VariationMode::RoundRobin, false, false, 0.0f, 0.0f);
+
+        juce::AudioBuffer<float> out(2, 512);
+
+        // Sample Start 200 ms: posisi baca awal harus 8820 sampel (+ kemajuan blok pertama).
+        engine.setBank(makeTestBank(200.0f, PlaybackMode::Klasik));
+        {
+            juce::MidiBuffer on;
+            on.addEvent(juce::MidiMessage::noteOn(1, 48, 0.9f), 0);
+            engine.renderBlock(out, on);
+            const double pos = engine.getVoiceStartOffsetSamplesForTest(0);
+            expect(pos >= 8820.0 && pos < 8820.0 + 700.0,
+                   "Sample Start memulai baca di 200 ms; pos=" + juce::String(pos));
+
+            juce::MidiBuffer off;
+            off.addEvent(juce::MidiMessage::noteOff(1, 48), 0);
+            engine.renderBlock(out, off);
+            for (int b = 0; b < 30; ++b)
+            {
+                juce::MidiBuffer empty;
+                engine.renderBlock(out, empty);
+            }
+            expect(engine.getActiveVoiceCount() == 0,
+                   "Mode Klasik berhenti setelah note-off + release");
+        }
+
+        // Sample Start melebihi panjang sampel harus di-clamp ke srcLen - 128.
+        engine.setBank(makeTestBank(5000.0f, PlaybackMode::Klasik, 4410));
+        {
+            juce::MidiBuffer on;
+            on.addEvent(juce::MidiMessage::noteOn(1, 48, 0.9f), 0);
+            engine.renderBlock(out, on);
+            const double pos = engine.getVoiceStartOffsetSamplesForTest(0);
+            expect(pos >= static_cast<double>(4410 - 128) && pos < static_cast<double>(4410 - 128 + 600),
+                   "Sample Start di-clamp ke srcLen - 128; pos=" + juce::String(pos));
+            engine.allNotesOff();
+        }
+
+        // Mode One-Shot: note-off diabaikan, voice tetap aktif sampai sampel habis.
+        engine.setBank(makeTestBank(0.0f, PlaybackMode::OneShot));
+        {
+            juce::MidiBuffer on;
+            on.addEvent(juce::MidiMessage::noteOn(1, 48, 0.9f), 0);
+            engine.renderBlock(out, on);
+            juce::MidiBuffer off;
+            off.addEvent(juce::MidiMessage::noteOff(1, 48), 0);
+            engine.renderBlock(out, off);
+            for (int b = 0; b < 20; ++b)
+            {
+                juce::MidiBuffer empty;
+                engine.renderBlock(out, empty);
+            }
+            expect(engine.getActiveVoiceCount() == 1,
+                   "Mode One-Shot tetap berbunyi setelah note-off");
+        }
+    }
+
     void testMidiDemoPlayerTempoAndPadPreview()
     {
         auto bank = std::make_shared<LoadedInstrumentBank>();
@@ -352,6 +449,448 @@ namespace
         expect(emptyMb.isEmpty(), "empty bank clears previous MIDI sequence");
         expect(midi.getSequenceName() == "Demo MIDI", "empty bank resets sequence name, got: " + midi.getSequenceName());
     }
+    void testPadOrderReorderMovesContents()
+    {
+        const auto root = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                              .getChildFile("vlt_sadalaras_test_reorder_" + juce::String::toHexString(juce::Random::getSystemRandom().nextInt64()));
+        root.createDirectory();
+
+        SampleBankLoader loader;
+
+        // Non-melodis: isi pad bergeser mengikuti urutan, nomor MIDI mengikuti posisi.
+        {
+            juce::StringArray order;
+            order.add("tak"); order.add("dang"); order.add("dung");
+            order.add("tong"); order.add("ket"); order.add("dlang");
+            auto bank = loader.loadBank(root, InstrumentId::Kendang, Laras::Slendro, nullptr, &order);
+            expect(bank != nullptr && bank->slots.size() == 6, "reorder: kendang has 6 default slots");
+            expect(bank->slots[0].keyId == "tak" && bank->slots[1].keyId == "dang" && bank->slots[2].keyId == "dung",
+                   "reorder: kendang contents follow moved order");
+            expect(bank->slots[0].midiNote == 48 && bank->slots[1].midiNote == 49 && bank->slots[2].midiNote == 50,
+                   "reorder: kendang MIDI notes follow slot position");
+        }
+
+        // Melodis (laras): urutan tampilan bergeser, nomor MIDI tetap menempel pada nada.
+        {
+            juce::StringArray order;
+            order.add("1_2"); order.add("1_1");
+            auto bank = loader.loadBank(root, InstrumentId::Slompret, Laras::Slendro, nullptr, &order);
+            expect(bank != nullptr && bank->slots.size() == 15, "reorder: slompret has 15 laras slots");
+            expect(bank->slots[0].keyId == "1_2" && bank->slots[1].keyId == "1_1", "reorder: laras contents follow order");
+            expect(bank->slots[0].midiNote == 50 && bank->slots[1].midiNote == 48, "reorder: laras MIDI notes stay attached to note");
+            expect(bank->midiToSlotIndex.count(50) == 1 && bank->midiToSlotIndex[50] == 0,
+                   "reorder: laras midiToSlotIndex follows moved slot");
+        }
+
+        root.deleteRecursively();
+    }
+    std::shared_ptr<LoadedInstrumentBank> makeSimpleTwoPadBank()
+    {
+        auto bank = std::make_shared<LoadedInstrumentBank>();
+        bank->instrument = InstrumentId::Lainnya;
+        bank->laras = Laras::Slendro;
+        auto v = std::make_shared<SampleVariation>();
+        v->fileName = "dummy.wav";
+        v->buffer.setSize(1, 64);
+        SampleSlot s0; s0.midiNote = 48; s0.label = "A"; s0.variations.push_back(v);
+        SampleSlot s1; s1.midiNote = 50; s1.label = "B"; s1.variations.push_back(v);
+        bank->slots = { s0, s1 };
+        return bank;
+    }
+
+    // Mensimulasikan host DAW: ppq maju tiap blok. Mengembalikan jarak sampel antar note-on pertama & kedua.
+    int hostClockSampleGap(double hostBpm, double startPpq, bool hostPlaying, int& firstNoteOut, int& firstOffsetOut)
+    {
+        auto bank = makeSimpleTwoPadBank();
+        MidiDemoPlayer p;
+        p.prepareToPlay(44100.0);
+        p.setLooping(true);
+        p.setFollowHostTransport(true);
+        p.buildAdaptiveDemoForBank(bank, "");
+
+        double ppq = startPpq;
+        const double blockBeats = (64.0 / 44100.0) * (hostBpm / 60.0);
+        p.setHostTempo(hostBpm, ppq, hostPlaying, 4);
+        p.start();
+
+        int counter = 0, firstPos = -1, secondPos = -1;
+        int firstNote = -1, firstOffset = -1;
+        for (int b = 0; b < 20000 && secondPos < 0; ++b)
+        {
+            p.setHostTempo(hostBpm, ppq, hostPlaying, 4);
+            juce::MidiBuffer mb;
+            p.renderMidi(mb, 64);
+            for (const auto md : mb)
+            {
+                if (!md.getMessage().isNoteOn())
+                    continue;
+                if (firstPos < 0)
+                {
+                    firstPos = counter + md.samplePosition;
+                    firstNote = md.getMessage().getNoteNumber();
+                    firstOffset = md.samplePosition;
+                }
+                else
+                {
+                    secondPos = counter + md.samplePosition;
+                    break;
+                }
+            }
+            counter += 64;
+            ppq += blockBeats;
+        }
+        firstNoteOut = firstNote;
+        firstOffsetOut = firstOffset;
+        return (firstPos >= 0 && secondPos >= 0) ? (secondPos - firstPos) : -1;
+    }
+
+    void testMidiDemoFollowsHostTempo()
+    {
+        int n1 = -1, n2 = -1, o1 = -1, o2 = -1;
+        // Di 60 BPM jarak dua langkah (0,5 beat) = 0,5 dtk = 22050 sampel; di 120 BPM = 11025 sampel.
+        const int gap60 = hostClockSampleGap(60.0, 0.0, true, n1, o1);
+        const int gap120 = hostClockSampleGap(120.0, 0.0, true, n2, o2);
+        expect(gap60 > 0 && gap120 > 0, "host tempo: events emitted at both tempos");
+        if (gap60 > 0 && gap120 > 0)
+        {
+            expect(std::abs(gap60 - 22050) <= 128, "host 60 BPM gap ~0.5s, got " + juce::String(gap60));
+            expect(std::abs(gap120 - 11025) <= 128, "host 120 BPM gap ~0.25s, got " + juce::String(gap120));
+            expect(gap60 > gap120 * 3 / 2, "halving BPM roughly doubles the gap");
+        }
+
+        // Transport DAW berhenti -> tidak ada event (gate).
+        {
+            auto bank = makeSimpleTwoPadBank();
+            MidiDemoPlayer p;
+            p.prepareToPlay(44100.0);
+            p.setFollowHostTransport(true);
+            p.buildAdaptiveDemoForBank(bank, "");
+            p.setHostTempo(120.0, 0.0, false, 4);
+            p.start();
+            juce::MidiBuffer mb;
+            p.renderMidi(mb, 512);
+            expect(mb.isEmpty(), "host transport stopped gates the demo");
+            expect(p.isWaitingForHostTransport(), "demo reports waiting for host transport");
+        }
+
+        // Phase-lock: ppq 3.999 (1 ms sebelum beat 4) -> note-on jatuh ~22 sampel di blok 512.
+        {
+            auto bank = makeSimpleTwoPadBank();
+            MidiDemoPlayer p;
+            p.prepareToPlay(44100.0);
+            p.setFollowHostTransport(true);
+            p.buildAdaptiveDemoForBank(bank, "");
+            p.setHostTempo(120.0, 3.999, true, 4);
+            p.start();
+            juce::MidiBuffer mb;
+            p.renderMidi(mb, 512);
+            int firstOffset = -1;
+            for (const auto md : mb)
+                if (md.getMessage().isNoteOn()) { firstOffset = md.samplePosition; break; }
+            expect(firstOffset >= 10 && firstOffset <= 40,
+                   "phase-lock: note-on lands on beat 4 grid, offset=" + juce::String(firstOffset));
+        }
+
+        // Mode manual: sinkron dimatikan -> pakai tempo internal, bukan BPM host.
+        {
+            auto bank = makeSimpleTwoPadBank();
+            MidiDemoPlayer p;
+            p.prepareToPlay(44100.0);
+            p.setFollowHostTransport(false);
+            p.setTempoBpm(60.0);
+            p.buildAdaptiveDemoForBank(bank, "");
+            p.setHostTempo(240.0, 0.0, true, 4);
+            p.start();
+            int counter = 0, firstPos = -1, secondPos = -1;
+            for (int b = 0; b < 20000 && secondPos < 0; ++b)
+            {
+                juce::MidiBuffer mb;
+                p.renderMidi(mb, 64);
+                for (const auto md : mb)
+                    if (md.getMessage().isNoteOn())
+                    {
+                        if (firstPos < 0) firstPos = counter + md.samplePosition;
+                        else { secondPos = counter + md.samplePosition; break; }
+                    }
+                counter += 64;
+            }
+            const int gap = (firstPos >= 0 && secondPos >= 0) ? (secondPos - firstPos) : -1;
+            expect(gap > 0 && std::abs(gap - 22050) <= 128,
+                   "manual tempo ignores host BPM, gap=" + juce::String(gap));
+        }
+    }
+
+    void testPiano88Geometry()
+    {
+        using namespace PianoKeyboardGeometry;
+
+        int whiteCount = 0, blackCount = 0;
+        for (int n = kLowestNote; n <= kHighestNote; ++n)
+        {
+            if (isBlackKey(n)) ++blackCount;
+            else if (isWhiteKey(n)) ++whiteCount;
+        }
+        expect(kLowestNote == 21 && kHighestNote == 108, "piano88: range A0-C8 = MIDI 21-108");
+        expect(whiteCount == 52, "piano88: 52 white keys");
+        expect(blackCount == 36, "piano88: 36 black keys");
+        expect(whiteCount + blackCount == 88, "piano88: total 88 keys");
+
+        expect(whiteIndexForMidi(21) == 0, "piano88: A0 is white index 0");
+        expect(midiForWhiteIndex(0) == 21, "piano88: white index 0 is A0");
+        expect(whiteIndexForMidi(108) == 51, "piano88: C8 is white index 51");
+        expect(midiForWhiteIndex(51) == 108, "piano88: white index 51 is C8");
+        expect(whiteIndexForMidi(22) == -1, "piano88: black key has no white index");
+        expect(isBlackKey(22) && isWhiteKey(23) && isWhiteKey(24), "piano88: A#0 black, B0/C1 white");
+        expect(!isBlackKey(21) && !isBlackKey(108), "piano88: A0 and C8 are white");
+        expect(!isValidNote(20) && !isValidNote(109), "piano88: out of range rejected");
+
+        // Geometri area 520 x 200 -> 10 px per tuts putih.
+        const juce::Rectangle<float> area(0.0f, 0.0f, 520.0f, 200.0f);
+        const auto c3 = pianoKeyRect(area, 48);
+        const auto a0 = pianoKeyRect(area, 21);
+        expect(std::abs(c3.getWidth() - 10.0f) < 0.01f, "piano88: white key width = area/52");
+        expect(std::abs(a0.getX() - 0.0f) < 0.01f, "piano88: A0 starts at left edge");
+        expect(pianoKeyRect(area, 20).isEmpty() && pianoKeyRect(area, 109).isEmpty(),
+               "piano88: rect empty outside range");
+
+        // Tuts hitam diprioritaskan saat klik.
+        const auto aSharp0 = pianoKeyRect(area, 22);
+        expect(!aSharp0.isEmpty() && aSharp0.getWidth() < c3.getWidth(), "piano88: black key narrower than white");
+        expect(midiNoteAtPoint(area, aSharp0.getCentre()) == 22, "piano88: click on black key hits black note");
+        expect(midiNoteAtPoint(area, { 5.0f, 150.0f }) == 21, "piano88: click below black key hits white A0");
+        expect(midiNoteAtPoint(area, { 10.0f, 150.0f }) == 23, "piano88: click on white B0");
+        expect(midiNoteAtPoint(area, { -1.0f, 10.0f }) == -1, "piano88: click outside area = none");
+        expect(midiNoteAtPoint(area, { 519.9f, 199.0f }) == 108, "piano88: bottom-right is C8");
+    }
+
+    void testTempoTagDetectionInFileNames()
+    {
+        expect(std::abs(SampleBankLoader::detectTempoBpmFromFileName("kendang_120bpm") - 120.0) < 0.001,
+               "tempo tag: kendang_120bpm = 120");
+        expect(std::abs(SampleBankLoader::detectTempoBpmFromFileName("rebab_90 BPM_v2") - 90.0) < 0.001,
+               "tempo tag: rebab_90 BPM_v2 = 90");
+        expect(std::abs(SampleBankLoader::detectTempoBpmFromFileName("dung_75bpm_v1") - 75.0) < 0.001,
+               "tempo tag: dung_75bpm_v1 = 75");
+        expect(std::abs(SampleBankLoader::detectTempoBpmFromFileName("gong-100.5bpm") - 100.5) < 0.001,
+               "tempo tag: decimal BPM allowed");
+        expect(SampleBankLoader::detectTempoBpmFromFileName("dung_tak_v1") == 0.0,
+               "tempo tag: no tag = 0");
+        expect(SampleBankLoader::detectTempoBpmFromFileName("x_999bpm") == 0.0,
+               "tempo tag: out of range rejected");
+        expect(SampleBankLoader::detectTempoBpmFromFileName("x_10bpm") == 0.0,
+               "tempo tag: below 20 rejected");
+    }
+
+    double estimateFrequencyZeroCrossings(const juce::AudioBuffer<float>& buf, int start, int end)
+    {
+        const int n = buf.getNumSamples();
+        start = juce::jmax(1, start);
+        end = juce::jmin(n, end);
+        int crossings = 0;
+        float prev = buf.getSample(0, start - 1);
+        for (int i = start; i < end; ++i)
+        {
+            const float cur = buf.getSample(0, i);
+            if ((prev <= 0.0f && cur > 0.0f) || (prev >= 0.0f && cur < 0.0f))
+                ++crossings;
+            prev = cur;
+        }
+        return 0.5 * static_cast<double>(crossings) * 44100.0 / static_cast<double>(juce::jmax(1, end - start));
+    }
+
+    void testWsolaStretchPreservesPitch()
+    {
+        const int len = 44100;
+        juce::AudioBuffer<float> sine(1, len);
+        for (int i = 0; i < len; ++i)
+            sine.setSample(0, i, 0.6f * std::sin(2.0 * juce::MathConstants<double>::pi * 440.0 * i / 44100.0));
+
+        auto fast = SadalarasTimeStretch::stretchBuffer(sine, 1.5);
+        expect(fast.getNumSamples() > 0 && std::abs(fast.getNumSamples() - 29400) < 2500,
+               "wsola: 1.5x stretch length ~ 29400, got " + juce::String(fast.getNumSamples()));
+        const double fFast = estimateFrequencyZeroCrossings(fast, 4000, fast.getNumSamples() - 4000);
+        expect(std::abs(fFast - 440.0) < 12.0, "wsola: pitch preserved at 1.5x, got " + juce::String(fFast, 1));
+
+        auto slow = SadalarasTimeStretch::stretchBuffer(sine, 0.75);
+        expect(slow.getNumSamples() > 0 && std::abs(slow.getNumSamples() - 58800) < 4000,
+               "wsola: 0.75x stretch length ~ 58800, got " + juce::String(slow.getNumSamples()));
+        const double fSlow = estimateFrequencyZeroCrossings(slow, 4000, slow.getNumSamples() - 4000);
+        expect(std::abs(fSlow - 440.0) < 12.0, "wsola: pitch preserved at 0.75x, got " + juce::String(fSlow, 1));
+    }
+
+    int renderVoiceUntilDone(SadalarasSamplerEngine& engine, juce::AudioBuffer<float>* capture = nullptr)
+    {
+        int rendered = 0;
+        for (int b = 0; b < 4000; ++b)
+        {
+            juce::MidiBuffer mb;
+            if (b == 0)
+                mb.addEvent(juce::MidiMessage::noteOn(1, 48, 0.9f), 0);
+            juce::AudioBuffer<float> buf(1, 256);
+            buf.clear();
+            engine.renderBlock(buf, mb);
+            if (capture != nullptr)
+            {
+                const int old = capture->getNumSamples();
+                capture->setSize(1, old + 256, true, true, false);
+                capture->copyFrom(0, old, buf, 0, 0, 256);
+            }
+            rendered += 256;
+            if (b > 2 && engine.getActiveVoiceCount() == 0)
+                break;
+        }
+        return rendered;
+    }
+
+    void testSamplerEngineFollowsTempo()
+    {
+        auto makeBank = [](double sourceBpm, TempoStretchMode mode, bool sineWave)
+        {
+            auto bank = std::make_shared<LoadedInstrumentBank>();
+            bank->instrument = InstrumentId::Kendang;
+            SampleSlot slot;
+            slot.midiNote = 48;
+            slot.keyId = "dung";
+            slot.label = "Dung";
+            slot.playbackMode = PlaybackMode::OneShot;
+            slot.modeOverridden = true;
+            slot.sourceBpm = sourceBpm;
+            slot.sourceBpmOverridden = true;
+            slot.stretchMode = mode;
+            slot.stretchModeOverridden = true;
+            auto var = std::make_shared<SampleVariation>();
+            var->fileName = "test.wav";
+            var->sampleRate = 44100.0;
+            var->buffer.setSize(1, 44100);
+            if (sineWave)
+            {
+                for (int i = 0; i < 44100; ++i)
+                    var->buffer.setSample(0, i, 0.5f * std::sin(2.0 * juce::MathConstants<double>::pi * 440.0 * i / 44100.0));
+            }
+            else
+            {
+                var->buffer.clear();
+                var->buffer.setSample(0, 22050, 1.0f);
+            }
+            slot.variations.push_back(var);
+            bank->slots.push_back(slot);
+            bank->midiToSlotIndex[48] = 0;
+            return bank;
+        };
+
+        auto prepareEngine = [](SadalarasSamplerEngine& e, double bpm, const std::shared_ptr<LoadedInstrumentBank>& bank)
+        {
+            e.prepareToPlay(44100.0);
+            e.setBank(bank);
+            e.setGlobalPlaybackDefaults(0.0f, true);
+            e.updateParameters(0.001f, 0.001f, 1.0f, 0.01f, VariationMode::RoundRobin, false, false, 0.0f, 0.0f, 1);
+            e.setTempoBpm(bpm);
+        };
+
+        // Varispeed: BPM 2x dari BPM asli -> durasi separuh, nada ikut bergeser.
+        int durV100 = 0, durV200 = 0;
+        {
+            SadalarasSamplerEngine e;
+            prepareEngine(e, 100.0, makeBank(100.0, TempoStretchMode::Varispeed, true));
+            durV100 = renderVoiceUntilDone(e);
+        }
+        {
+            SadalarasSamplerEngine e;
+            prepareEngine(e, 200.0, makeBank(100.0, TempoStretchMode::Varispeed, true));
+            durV200 = renderVoiceUntilDone(e);
+        }
+        expect(durV100 > 150 && durV200 > 50, "varispeed: voice rendered at both tempos");
+        expect(std::abs(static_cast<double>(durV100) / juce::jmax(1, durV200) - 2.0) < 0.25,
+               "varispeed: 2x BPM halves duration, ratio=" + juce::String(static_cast<double>(durV100) / juce::jmax(1, durV200), 2));
+
+        // Tanpa BPM asli (0) -> tidak ikut tempo (rasio 1.0).
+        int durNoTag = 0;
+        {
+            SadalarasSamplerEngine e;
+            prepareEngine(e, 200.0, makeBank(0.0, TempoStretchMode::Varispeed, true));
+            durNoTag = renderVoiceUntilDone(e);
+        }
+        expect(std::abs(durNoTag - durV100) < 512, "no source BPM: duration unaffected by host tempo");
+
+        // Jaga Nada (WSOLA): durasi mengikuti tempo (lebih pendek), frekuensi tetap ~440 Hz.
+        int durW200 = 0;
+        double freqW200 = 0.0;
+        {
+            SadalarasSamplerEngine e;
+            prepareEngine(e, 200.0, makeBank(100.0, TempoStretchMode::JagaNada, true));
+            juce::AudioBuffer<float> captured(1, 0);
+            durW200 = renderVoiceUntilDone(e, &captured);
+            freqW200 = captured.getNumSamples() > 8000
+                           ? estimateFrequencyZeroCrossings(captured, 4000, captured.getNumSamples() - 2000)
+                           : 0.0;
+        }
+        expect(durW200 > 50, "jaga nada: voice rendered");
+        expect(durW200 < durV100 * 0.70, "jaga nada: 2x BPM shortens duration, got " + juce::String(durW200)
+                                            + " vs natural " + juce::String(durV100));
+        expect(std::abs(freqW200 - 440.0) < 15.0,
+               "jaga nada: pitch stays ~440 Hz at 2x tempo, got " + juce::String(freqW200, 1));
+    }
+
+    void testMidiExportWithTempoMap()
+    {
+        auto bank = makeSimpleTwoPadBank();
+        MidiDemoPlayer p;
+        p.prepareToPlay(44100.0);
+        p.setLooping(true);
+        p.setFollowHostTransport(true);
+        p.setHostTempo(120.0, 0.0, true, 4);
+        p.buildAdaptiveDemoForBank(bank, "");
+
+        const auto f = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                           .getChildFile("vlt_midi_export_" + juce::String::toHexString(juce::Random::getSystemRandom().nextInt64()) + ".mid");
+        expect(p.saveMidiFileWithTempo(f, 128.0), "midi export: write file with tempo map");
+        expect(f.existsAsFile() && f.getSize() > 20, "midi export: file exists and non-empty");
+
+        juce::FileInputStream in(f);
+        juce::MidiFile mf;
+        expect(mf.readFrom(in), "midi export: file readable as MIDI");
+        bool foundTempo = false;
+        int noteOns = 0;
+        for (int t = 0; t < mf.getNumTracks(); ++t)
+        {
+            if (const auto* track = mf.getTrack(t))
+            {
+                for (int i = 0; i < track->getNumEvents(); ++i)
+                {
+                    const auto& m = track->getEventPointer(i)->message;
+                    if (m.isTempoMetaEvent()
+                        && std::abs(m.getTempoSecondsPerQuarterNote() - 60.0 / 128.0) < 0.005)
+                        foundTempo = true;
+                    if (m.isNoteOn())
+                        ++noteOns;
+                }
+            }
+        }
+        expect(foundTempo, "midi export: tempo map matches 128 BPM");
+        expect(noteOns > 0, "midi export: sequence notes present");
+        f.deleteFile();
+    }
+
+    void testAudioDemoPlayerTempoRatioDuration()
+    {
+        juce::TimeSliceThread readThread("TestDemoReaderTempo");
+        readThread.startThread();
+        AudioDemoPlayer player(readThread);
+        player.prepareToPlay(44100.0, 512);
+
+        const auto tmp = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                             .getChildFile("vlt_demo_tempo_" + juce::String::toHexString(juce::Random::getSystemRandom().nextInt64()) + ".wav");
+        expect(writeTestAudioFile(tmp, false, 44100.0, 0.5), "write tempo test wav");
+        juce::String err;
+        expect(player.loadAudioFile(tmp, err), "load test wav for tempo ratio");
+        const double natural = player.getDurationSeconds();
+        player.setTempoRatio(2.0);
+        const double faster = player.getDurationSeconds();
+        expect(natural > 0.45 && std::abs(faster - natural / 2.0) < 0.01,
+               "demo player: 2x tempo ratio halves playback duration");
+        player.setTempoRatio(1.0);
+        tmp.deleteFile();
+    }
 }
 
 int main()
@@ -359,7 +898,16 @@ int main()
     testSampleBankMultiFormatAndSourceTracking();
     testNormalizeProfessionalLanguagePreservesArchiveAndFixesTypos();
     testAudioDemoPlayerStreamsAndHandlesMissingFile();
+    testSampleStartAndPlaybackModes();
     testMidiDemoPlayerTempoAndPadPreview();
+    testPadOrderReorderMovesContents();
+    testMidiDemoFollowsHostTempo();
+    testPiano88Geometry();
+    testTempoTagDetectionInFileNames();
+    testWsolaStretchPreservesPitch();
+    testSamplerEngineFollowsTempo();
+    testMidiExportWithTempoMap();
+    testAudioDemoPlayerTempoRatioDuration();
     if (gFailures == 0)
     {
         std::cout << "ALL TESTS PASSED\n";
