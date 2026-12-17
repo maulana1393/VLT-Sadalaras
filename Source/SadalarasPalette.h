@@ -33,4 +33,10 @@ namespace SadalarasPalette
     inline const juce::Colour octave1      { 0xffc66e3d }; // Deep bronze
     inline const juce::Colour octave2      { 0xffe59a3c }; // Gamelan gold
     inline const juce::Colour octave3      { 0xfff5d482 }; // Bright amber
+
+    // Penanda kategori pad pada tampilan tuts:
+    // kuning = oktaf variasi, putih = oktaf artikulasi.
+    inline const juce::Colour kuningVariasi { 0xfff0c04a };
+    inline const juce::Colour putihArtikulasi { 0xfff9f7f2 };
+    inline const juce::Colour tutsNetral   { 0xffb9b3a6 };
 }

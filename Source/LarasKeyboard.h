@@ -28,6 +28,9 @@ public:
     void setSelectedSlotIndex(int slotIndex);
     int getSelectedSlotIndex() const noexcept { return selectedSlotIndex; }
     void setReorderMode(bool enabled);
+    // Acuan nada A4 (Hz) untuk tampilan frekuensi profesional.
+    void setTuningReference(double a4Hz) noexcept;
+    double getTuningReference() const noexcept { return tuningA4; }
     bool isReorderMode() const noexcept { return reorderMode; }
     void setLayoutMode(LayoutMode mode);
     LayoutMode getLayoutMode() const noexcept { return layoutMode; }
@@ -60,6 +63,8 @@ private:
     void computeGrid(int& numColsOut, int& totalRowsOut, float& cellWOut, float& cellHOut, float& maxScrollOut) const;
     void paintTutsLayout(juce::Graphics& g, juce::Rectangle<int> area) const;
     void paintPiano88Layout(juce::Graphics& g, juce::Rectangle<int> area) const;
+    void paintTutsLegend(juce::Graphics& g, juce::Rectangle<int> area) const;
+    int lowestSlotMidiNote() const noexcept;
     int findSlotIndexForMidiNote(int midiNote) const;
     void noteOnSlotForKey(int slotIndex);
     int qwertySlotIndexAt(int keyIndex) const;
@@ -77,6 +82,7 @@ private:
     bool canReorder() const;
     juce::Rectangle<int> padArea() const;
     bool reorderMode = false;
+    double tuningA4 = 440.0;
     int dragFromIndex = -1;
     int dragHoverIndex = -1;
     int pressedSlotIndex = -1;

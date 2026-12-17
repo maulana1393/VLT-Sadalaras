@@ -26,6 +26,9 @@ public:
 
     // BPM efektif (host DAW atau tempo internal). 0 = tanpa sinkron tempo.
     void setTempoBpm(double bpm) noexcept { tempoBpm.store(bpm > 0.0 ? juce::jlimit(20.0, 300.0, bpm) : 0.0); }
+    // Offset awal baca global (ms) — dipakai langsung oleh editor agar perubahan
+    // slider terdengar seketika, tanpa menunggu blok audio berikutnya.
+    void setGlobalStartMs(float startMs) noexcept { globalStartMs.store(juce::jlimit(0.0f, 1000.0f, startMs)); }
     double getTempoBpm() const noexcept { return tempoBpm.load(); }
 
     // Default global Awal Sampel & One-Shot untuk pad yang tidak punya setelan per pad.
@@ -33,6 +36,8 @@ public:
 
     // Offset awal baca (sampel) untuk pengujian: posisi baca voice aktif saat ini.
     double getVoiceStartOffsetSamplesForTest(int voiceIndex) const noexcept;
+    // Posisi awal frame WSOLA (Jaga Nada) untuk pengujian.
+    double getVoiceFrameStartForTest(int voiceIndex) const noexcept;
 
     void renderBlock(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midiMessages);
     void allNotesOff();

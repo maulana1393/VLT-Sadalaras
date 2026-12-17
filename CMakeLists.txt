@@ -118,17 +118,50 @@ if(VLT_BUILD_TESTS)
             Source/MidiDemoPlayer.h
             Source/PianoKeyboardGeometry.h
             Source/TimeStretch.h
+            Source/TutsColourRule.h
+            Source/PluginProcessor.cpp
+            Source/PluginProcessor.h
+            Source/PluginEditor.cpp
+            Source/PluginEditor.h
+            Source/LarasKeyboard.cpp
+            Source/LarasKeyboard.h
+            Source/VariationPanel.cpp
+            Source/VariationPanel.h
+            Source/InstrumentDisplay.cpp
+            Source/InstrumentDisplay.h
+            Source/SessionEditorWindow.cpp
+            Source/SessionEditorWindow.h
+            Source/TutorialOverlay.cpp
+            Source/TutorialOverlay.h
+            Source/PresetManager.cpp
+            Source/PresetManager.h
+            Source/SadalarasPalette.h
     )
     target_include_directories(VLTSadalarasTests PRIVATE Source)
     target_compile_definitions(VLTSadalarasTests
         PRIVATE
             JUCE_WEB_BROWSER=0
             JUCE_USE_CURL=0
+            JucePlugin_Name="VLT Sadalaras"
+            JucePlugin_Manufacturer="VLT"
+            JucePlugin_ManufacturerCode=VLTs
+            JucePlugin_PluginCode=Sdlr
+            JucePlugin_IsSynth=0
+            JucePlugin_WantsMidiInput=1
+            JucePlugin_ProducesMidiOutput=1
+            JucePlugin_IsMidiEffect=0
+            JucePlugin_EditorRequiresKeyboardFocus=0
+            JucePlugin_Version="1.4.0"
+            JucePlugin_VersionString="1.4.0"
     )
     target_link_libraries(VLTSadalarasTests
         PRIVATE
             juce::juce_audio_formats
             juce::juce_audio_basics
+            juce::juce_audio_processors
+            juce::juce_audio_utils
+            juce::juce_gui_basics
+            juce::juce_dsp
             juce::juce_graphics
             juce::juce_core
         PUBLIC

@@ -92,6 +92,7 @@ private:
     void showDemoMenu();
     void showGuideMenu();
     void startTutorial(bool includeWelcome, int startIndex = 0);
+    std::vector<TutorialOverlay::Step> buildQuickStartSteps();
     void showFeatureTipOnce(const juce::String& key, const juce::String& title, const juce::String& body);
     void showVariationMenu(int midiNote, int variationIndex);
     void exportRecordingWithChooser(const juce::File& sourceFile, const juce::String& dialogTitle);
@@ -107,6 +108,7 @@ private:
     void refreshAlatBox();
     void afterPadChange(const juce::String& error, const juce::String& okMessage = {});
     void showToast(const juce::String& message);
+    void refreshSampleStartScope();
     void doUndoPadEdit();
     void chooseInstrumentImage();
     void showHelp();
@@ -152,7 +154,7 @@ private:
 
     // Tabbed Studio Rack selector
     int activeRackTab = 0; // 0 = Suara & Pitch, 1 = Efek & Ruang
-    juce::TextButton tabSoundButton { "SUARA & PITCH" };
+    juce::TextButton tabSoundButton { "SUARA & NADA" };
     juce::TextButton tabFxButton    { "EFEK & RUANG" };
     juce::Label voiceBadgeLabel;
 
@@ -163,7 +165,10 @@ private:
     juce::TextButton velLayerButton { "VEL. LAYER" };
     juce::Slider sampleStartSlider;
     juce::Label  sampleStartLabel;
+    juce::Label  sampleStartScopeLabel;
+    juce::TextButton sampleStartFollowButton { "Ikuti Global" };
     juce::ComboBox playbackModeBox;
+    juce::ComboBox tuningBox;
 
     // Baris atas keyboard: tombol tampilan PAD/TUTS + petunjuk cepat.
     juce::TextButton keyboardLayoutButton { "Tampilan: PAD" };

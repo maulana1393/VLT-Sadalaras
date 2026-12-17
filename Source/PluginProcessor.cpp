@@ -811,7 +811,6 @@ juce::String VLTSadalarasAudioProcessor::exportRecordingFile(const juce::File& s
                 if (writer != nullptr)
                 {
                     out.release(); // writer memiliki stream
-                    const int numCh = juce::jlimit(1, 2, static_cast<int>(reader->numChannels));
                     juce::AudioBuffer<float> tmp(static_cast<int>(reader->numChannels), 16384);
                     juce::int64 pos = 0;
                     while (pos < reader->lengthInSamples)
@@ -1466,6 +1465,12 @@ VLTSadalarasAudioProcessor::createParameterLayout()
         0));
 
     return { params.begin(), params.end() };
+}
+
+void VLTSadalarasAudioProcessor::applySampleStartMs(float ms)
+{
+    const juce::ScopedLock lock(bankLock);
+    samplerEngine.setGlobalStartMs(ms);
 }
 
 void VLTSadalarasAudioProcessor::setLibraryRoot(const juce::File& newRoot)

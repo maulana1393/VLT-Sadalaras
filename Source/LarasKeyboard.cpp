@@ -1,6 +1,7 @@
 #include "LarasKeyboard.h"
 #include "PianoKeyboardGeometry.h"
 #include "SadalarasPalette.h"
+#include "TutsColourRule.h"
 #include <cmath>
 #include <cstdint>
 
@@ -27,6 +28,37 @@ namespace
         if (octave == 1) return octave1;
         if (octave == 2) return octave2;
         return octave3;
+    }
+
+    // Warna penanda kategori pad pada tampilan tuts:
+    // kuning = oktaf variasi (oktaf pertama yang terisi), putih = oktaf artikulasi (oktaf kedua),
+    // netral = oktaf berikutnya. Pad teknik (octave 0) selalu putih.
+    juce::Colour kategoriKeyColour(int slotOctave, int midiNote, int lowestNote)
+    {
+        using namespace SadalarasPalette;
+        switch (TutsColourRule::kategoriFor(slotOctave, midiNote, lowestNote))
+        {
+            case TutsColourRule::Kategori::Variasi:    return kuningVariasi;
+            case TutsColourRule::Kategori::Artikulasi: return putihArtikulasi;
+            case TutsColourRule::Kategori::Netral:
+            default:                                   return tutsNetral;
+        }
+    }
+
+    // Frekuensi nada memakai acuan A4 yang dapat diatur (baku: 440 Hz).
+    double noteFrequencyHz(int midiNote, double a4)
+    {
+        return TutsColourRule::noteFrequencyHz(midiNote, a4);
+    }
+
+    juce::String formatFrequency(double hz)
+    {
+        return TutsColourRule::formatFrequency(hz);
+    }
+
+    juce::String formatFrequencyCompact(double hz)
+    {
+        return TutsColourRule::formatFrequencyCompact(hz);
     }
 
     int keyPressToSlotIndex(const juce::KeyPress& key)
@@ -187,6 +219,15 @@ void LarasKeyboardComponent::setReorderMode(bool enabled)
     repaint();
 }
 
+void LarasKeyboardComponent::setTuningReference(double a4Hz) noexcept
+{
+    const double clamped = juce::jlimit(430.0, 450.0, a4Hz);
+    if (std::abs(clamped - tuningA4) < 0.0001)
+        return;
+    tuningA4 = clamped;
+    repaint();
+}
+
 bool LarasKeyboardComponent::canReorder() const
 {
     // Semua instrumen (termasuk melodis) bisa disusun ulang pad-nya.
@@ -299,7 +340,7 @@ int LarasKeyboardComponent::findSlotIndexAt(juce::Point<int> pos) const
 
     if (isPiano88LayoutActive())
     {
-        const int note = PianoKeyboardGeometry::midiNoteAtPoint(area.toFloat(), pos.toFloat());
+        const int note = PianoKeyboardGeometry::midiNoteAtPoint(area.withTrimmedBottom(16).toFloat(), pos.toFloat());
         return findSlotIndexForMidiNote(note);
     }
 
@@ -327,7 +368,7 @@ juce::Rectangle<float> LarasKeyboardComponent::keyRect(int slotIndex) const
 {
     if (currentBank == nullptr || slotIndex < 0 || slotIndex >= static_cast<int>(currentBank->slots.size()))
         return {};
-    const auto area = padArea();
+    const auto area = padArea().withTrimmedBottom(16);
     if (isPiano88LayoutActive())
         return PianoKeyboardGeometry::pianoKeyRect(area.toFloat(),
                                                    currentBank->slots[static_cast<size_t>(slotIndex)].midiNote);
@@ -678,6 +719,7 @@ void LarasKeyboardComponent::paint(juce::Graphics& g)
     const auto area = padArea();
     const int count = static_cast<int>(currentBank->slots.size());
     const bool usesLaras = InstrumentModel::getInfo(currentBank->instrument).usesLarasScale;
+    const int lowestNote = lowestSlotMidiNote();
 
     if (canReorder())
     {
@@ -692,12 +734,14 @@ void LarasKeyboardComponent::paint(juce::Graphics& g)
     float cellW = 1.0f, cellH = 1.0f, maxScroll = 0.0f;
     if (isTutsLayoutActive())
     {
-        paintTutsLayout(g, area);
+        paintTutsLayout(g, area.withTrimmedBottom(16));
+        paintTutsLegend(g, area);
         return;
     }
     if (isPiano88LayoutActive())
     {
-        paintPiano88Layout(g, area);
+        paintPiano88Layout(g, area.withTrimmedBottom(22));
+        paintTutsLegend(g, area);
         return;
     }
 
@@ -714,7 +758,7 @@ void LarasKeyboardComponent::paint(juce::Graphics& g)
             const bool isPressed = (i == pressedSlotIndex) || keyboardState.isNoteOnForChannels(0xffff, slot.midiNote);
             const bool hasSamples = !slot.variations.empty();
             const bool techniquePad = !usesLaras || slot.octave == 0;
-            const juce::Colour keyAccent = !techniquePad ? octaveAccentColour(slot.octave) : octave2;
+            const juce::Colour keyAccent = kategoriKeyColour(slot.octave, slot.midiNote, lowestNote);
 
             const int row = i / numCols;
             const int col = i % numCols;
@@ -857,6 +901,62 @@ void LarasKeyboardComponent::paint(juce::Graphics& g)
 
 // Tampilan tumpuk tuts piano laras: satu tuts per nada, dipisah garis tiap oktaf.
 // Hanya dipakai untuk instrumen melodis (15 nada Slendro / 21 nada Pelog).
+int LarasKeyboardComponent::lowestSlotMidiNote() const noexcept
+{
+    int lowest = -1;
+    if (currentBank != nullptr)
+        for (const auto& slot : currentBank->slots)
+            if (slot.midiNote >= 0 && (lowest < 0 || slot.midiNote < lowest))
+                lowest = slot.midiNote;
+    return lowest;
+}
+
+void LarasKeyboardComponent::paintTutsLegend(juce::Graphics& g, juce::Rectangle<int> area) const
+{
+    using namespace SadalarasPalette;
+    if (area.getWidth() <= 0)
+        return;
+
+    auto row = area.withTop(area.getBottom() - 16).reduced(6, 0);
+    g.setFont(juce::FontOptions(9.5f, juce::Font::bold));
+
+    auto drawChip = [&](juce::Colour colour, const juce::String& text)
+    {
+        if (row.getWidth() <= 0)
+            return;
+        const int w = juce::jmin(row.getWidth(), 8 + text.length() * 6);
+        auto chip = row.removeFromLeft(w);
+        g.setColour(colour);
+        g.fillRoundedRectangle(chip.removeFromLeft(7).withSizeKeepingCentre(7, 7).toFloat(), 1.5f);
+        g.setColour(textMuted);
+        g.drawText(text, chip, juce::Justification::centredLeft, false);
+        row.removeFromLeft(8);
+    };
+
+    drawChip(kuningVariasi, "Oktaf 1: variasi");
+    drawChip(putihArtikulasi, "Oktaf 2: artikulasi");
+    drawChip(surfaceInner.brighter(0.25f), "Abu: kosong");
+
+    if (reorderMode)
+    {
+        g.setColour(accent);
+        g.drawText("Mode Susun Pad: seret tuts", row, juce::Justification::centredRight, false);
+    }
+    else
+    {
+        g.setColour(textMuted);
+        juce::String readout = "Acuan nada A4 = " + formatFrequency(tuningA4);
+        if (currentBank != nullptr && selectedSlotIndex >= 0
+            && selectedSlotIndex < static_cast<int>(currentBank->slots.size()))
+        {
+            const int note = currentBank->slots[static_cast<size_t>(selectedSlotIndex)].midiNote;
+            readout << juce::String(juce::CharPointer_UTF8(" \xc2\xb7 ")) << "Pad ini " << TutsColourRule::noteName(note) << " = "
+                    << formatFrequency(noteFrequencyHz(note, tuningA4));
+        }
+        g.drawText(readout, row, juce::Justification::centredRight, false);
+    }
+}
+
 void LarasKeyboardComponent::paintTutsLayout(juce::Graphics& g, juce::Rectangle<int> area) const
 {
     using namespace SadalarasPalette;
@@ -872,6 +972,7 @@ void LarasKeyboardComponent::paintTutsLayout(juce::Graphics& g, juce::Rectangle<
 
     const float gap = 2.0f;
     const float keyW = static_cast<float>(area.getWidth()) / static_cast<float>(count);
+    const int lowestNote = lowestSlotMidiNote();
 
     for (int i = 0; i < count; ++i)
     {
@@ -885,12 +986,13 @@ void LarasKeyboardComponent::paintTutsLayout(juce::Graphics& g, juce::Rectangle<
         const bool hasSamples = !slot.variations.empty();
         const bool isPressed = (i == pressedSlotIndex) || keyboardState.isNoteOnForChannels(0xffff, slot.midiNote);
         const bool isSelected = (i == selectedSlotIndex);
-        const juce::Colour keyAccent = octaveAccentColour(slot.octave);
+        const juce::Colour keyAccent = kategoriKeyColour(slot.octave, slot.midiNote, lowestNote);
 
-        // Badan tuts: ivory bila ada rekaman, gelap bila kosong, emas saat ditekan.
+        // Badan tuts: ivory bernuansa warna kategori bila ada rekaman, gelap bila kosong.
         juce::Colour topCol, bottomCol;
-        if (isPressed)      { topCol = keyAccent.brighter(0.30f); bottomCol = keyAccent.darker(0.10f); }
-        else if (hasSamples){ topCol = juce::Colour(0xfff4efe4); bottomCol = juce::Colour(0xffd6cdba); }
+        if (isPressed)      { topCol = keyAccent.brighter(0.20f); bottomCol = keyAccent.darker(0.18f); }
+        else if (hasSamples){ topCol = keyAccent.interpolatedWith(juce::Colour(0xfff4efe4), 0.72f);
+                              bottomCol = keyAccent.interpolatedWith(juce::Colour(0xffd6cdba), 0.66f); }
         else                { topCol = surfaceInner.brighter(0.06f); bottomCol = background; }
 
         g.setGradientFill(juce::ColourGradient(topCol, key.getX(), key.getY(),
@@ -932,9 +1034,18 @@ void LarasKeyboardComponent::paintTutsLayout(juce::Graphics& g, juce::Rectangle<
         g.setColour(isPressed ? textDark.withAlpha(0.8f)
                               : (hasSamples ? textDark.withAlpha(0.55f) : textMuted.withAlpha(0.7f)));
         g.setFont(juce::FontOptions(9.5f));
-        juce::String subLabel = larasDegreeToJavanese(slot.label);
-        if (subLabel.isEmpty() && !InstrumentModel::getInfo(currentBank->instrument).usesLarasScale)
-            subLabel = juce::MidiMessage::getMidiNoteName(slot.midiNote, true, true, 3);
+        const juce::String noteName = juce::MidiMessage::getMidiNoteName(slot.midiNote, true, true, 3);
+        juce::String subLabel;
+        if (InstrumentModel::getInfo(currentBank->instrument).usesLarasScale)
+        {
+            const auto jv = larasDegreeToJavanese(slot.label);
+            subLabel = jv.isNotEmpty() ? jv + juce::String(juce::CharPointer_UTF8(" \xc2\xb7 ")) + noteName : noteName;
+        }
+        else
+        {
+            subLabel = noteName;
+        }
+        subLabel += juce::String(juce::CharPointer_UTF8(" \xc2\xb7 ")) + formatFrequencyCompact(noteFrequencyHz(slot.midiNote, tuningA4));
         g.drawFittedText(subLabel, labelArea.toNearestInt(),
                          juce::Justification::centred, 1, 0.6f);
 
@@ -967,11 +1078,26 @@ void LarasKeyboardComponent::paintPiano88Layout(juce::Graphics& g, juce::Rectang
 
     const int count = static_cast<int>(currentBank->slots.size());
     const float ww = whiteKeyWidth(area);
+    const int lowestNote = lowestSlotMidiNote();
 
     auto isSlotPressed = [this](int idx, int midiNote)
     {
         return idx >= 0 && (idx == pressedSlotIndex || keyboardState.isNoteOnForChannels(0xffff, midiNote));
     };
+
+    // Teks tuts dikumpulkan dulu, lalu digambar setelah tuts hitam supaya tidak tertutup.
+    struct KeyLabel
+    {
+        juce::Rectangle<float> rect;
+        juce::String label;
+        juce::String noteName;
+        juce::Colour ink;
+        bool hasSamples = false;
+        int slotIdx = -1;
+        int midiNote = 0;
+    };
+    std::vector<KeyLabel> keyLabels;
+    keyLabels.reserve(static_cast<size_t>(kWhiteKeyCount));
 
     // ---- Tuts putih ----
     for (int wi = 0; wi < kWhiteKeyCount; ++wi)
@@ -983,10 +1109,21 @@ void LarasKeyboardComponent::paintPiano88Layout(juce::Graphics& g, juce::Rectang
         const bool isPressed = isSlotPressed(slotIdx, note);
         const bool isSelected = slot != nullptr && slotIdx == selectedSlotIndex;
         const auto r = whiteKeyRect(area, wi);
+        const auto kategori = slot != nullptr
+                                  ? TutsColourRule::kategoriFor(slot->octave, note, lowestNote)
+                                  : TutsColourRule::Kategori::Netral;
+        const juce::Colour keyAccent = slot != nullptr
+                                           ? kategoriKeyColour(slot->octave, note, lowestNote)
+                                           : tutsNetral;
+
+        // Warna variasi dibuat lebih pekat agar jelas berbeda dari warna artikulasi.
+        const float mixTop    = kategori == TutsColourRule::Kategori::Variasi ? 0.44f : 0.78f;
+        const float mixBottom = kategori == TutsColourRule::Kategori::Variasi ? 0.36f : 0.66f;
 
         juce::Colour topCol, bottomCol;
-        if (isPressed)       { topCol = octave2.brighter(0.35f); bottomCol = octave2.darker(0.12f); }
-        else if (hasSamples) { topCol = juce::Colour(0xfff6f1e6); bottomCol = juce::Colour(0xffd6ccb7); }
+        if (isPressed)       { topCol = keyAccent.brighter(0.18f); bottomCol = keyAccent.darker(0.22f); }
+        else if (hasSamples) { topCol = keyAccent.interpolatedWith(juce::Colour(0xfff6f1e6), mixTop);
+                               bottomCol = keyAccent.interpolatedWith(juce::Colour(0xffd6ccb7), mixBottom); }
         else                 { topCol = surfaceInner.brighter(0.14f); bottomCol = surfaceInner.darker(0.30f); }
 
         g.setGradientFill(juce::ColourGradient(topCol, r.getX(), r.getY(),
@@ -996,8 +1133,8 @@ void LarasKeyboardComponent::paintPiano88Layout(juce::Graphics& g, juce::Rectang
         g.setColour(background.withAlpha(0.9f));
         g.fillRect(r.getRight() - 0.6f, r.getY(), 1.2f, r.getHeight());
 
-        g.setColour(isPressed ? octave2.darker(0.35f)
-                              : (hasSamples ? juce::Colour(0xffb5a88d) : border.withAlpha(0.7f)));
+        g.setColour(isPressed ? keyAccent.darker(0.3f)
+                              : (hasSamples ? keyAccent.darker(0.22f) : border.withAlpha(0.7f)));
         g.fillRect(r.withTop(r.getBottom() - 4.0f).reduced(0.6f, 0.0f));
 
         if (isSelected)
@@ -1020,30 +1157,27 @@ void LarasKeyboardComponent::paintPiano88Layout(juce::Graphics& g, juce::Rectang
         const juce::Colour ink = isPressed ? textDark
                                            : (hasSamples ? textDark.withAlpha(0.9f) : textMuted.withAlpha(0.6f));
 
-        // Nama pad pada tuts yang punya pad.
         if (slot != nullptr && slot->label.isNotEmpty())
         {
-            g.setColour(ink);
-            g.setFont(juce::FontOptions(juce::jlimit(7.5f, 10.5f, ww * 0.56f), juce::Font::bold));
-            g.drawFittedText(slot->label,
-                             r.reduced(0.5f, 2.0f).withTrimmedTop(r.getHeight() * 0.30f)
-                                                  .withTrimmedBottom(r.getHeight() * 0.30f).toNearestInt(),
-                             juce::Justification::centred, 1, 0.6f);
+            KeyLabel kl;
+            kl.rect = r;
+            kl.label = slot->label;
+            kl.noteName = ww >= 11.0f ? TutsColourRule::noteName(note) : juce::String();
+            kl.ink = ink;
+            kl.hasSamples = hasSamples;
+            kl.slotIdx = slotIdx;
+            kl.midiNote = note;
+            keyLabels.push_back(std::move(kl));
         }
-
-        // Huruf QWERTY untuk nada yang sedang masuk jendela QWERTY.
-        if (slotIdx >= 0)
+        else if (slotIdx >= 0)
         {
-            const int qIdx = ((slotIdx - qwertyBaseSlot) % count + count) % count;
-            if (qIdx >= 0 && qIdx < kQwertyKeyCount)
-            {
-                g.setColour(isPressed ? textDark.withAlpha(0.75f)
-                                      : (hasSamples ? textDark.withAlpha(0.45f) : textMuted.withAlpha(0.55f)));
-                g.setFont(juce::FontOptions(juce::jlimit(6.5f, 9.0f, ww * 0.50f)));
-                g.drawText(juce::String::charToString(static_cast<juce::juce_wchar>(kQwertyKeys[qIdx])),
-                           r.reduced(0.5f, 3.0f).withHeight(11.0f).toNearestInt(),
-                           juce::Justification::centred);
-            }
+            KeyLabel kl;
+            kl.rect = r;
+            kl.ink = ink;
+            kl.hasSamples = hasSamples;
+            kl.slotIdx = slotIdx;
+            kl.midiNote = note;
+            keyLabels.push_back(std::move(kl));
         }
     }
 
@@ -1059,10 +1193,14 @@ void LarasKeyboardComponent::paintPiano88Layout(juce::Graphics& g, juce::Rectang
         const bool isPressed = isSlotPressed(slotIdx, n);
         const bool isSelected = slot != nullptr && slotIdx == selectedSlotIndex;
         const auto r = blackKeyRect(area, n);
+        const juce::Colour keyAccent = slot != nullptr
+                                           ? kategoriKeyColour(slot->octave, n, lowestNote)
+                                           : tutsNetral;
 
         juce::Colour topCol, bottomCol;
-        if (isPressed)       { topCol = octave2.brighter(0.42f); bottomCol = octave2.darker(0.05f); }
-        else if (hasSamples) { topCol = knobBody.brighter(0.22f); bottomCol = juce::Colour(0xff0d0c0e); }
+        if (isPressed)       { topCol = keyAccent.brighter(0.10f); bottomCol = keyAccent.darker(0.35f); }
+        else if (hasSamples) { topCol = keyAccent.interpolatedWith(knobBody.brighter(0.22f), 0.55f);
+                               bottomCol = juce::Colour(0xff0d0c0e); }
         else                 { topCol = juce::Colour(0xff2b2a2f); bottomCol = juce::Colour(0xff141317); }
 
         g.setGradientFill(juce::ColourGradient(topCol, r.getX(), r.getY(),
@@ -1071,7 +1209,7 @@ void LarasKeyboardComponent::paintPiano88Layout(juce::Graphics& g, juce::Rectang
 
         if (hasSamples)
         {
-            g.setColour(isPressed ? textDark.withAlpha(0.6f) : octave2);
+            g.setColour(isPressed ? textDark.withAlpha(0.6f) : keyAccent);
             g.fillRoundedRectangle(r.withHeight(3.0f).reduced(0.6f, 0.0f), 1.2f);
         }
 
@@ -1085,6 +1223,63 @@ void LarasKeyboardComponent::paintPiano88Layout(juce::Graphics& g, juce::Rectang
             g.drawFittedText(slot->label,
                              r.withTrimmedTop(6.0f).withTrimmedBottom(4.0f).toNearestInt(),
                              juce::Justification::centred, 2, 0.5f);
+        }
+    }
+
+    // ---- Teks tuts putih digambar paling akhir, di bawah ujung tuts hitam (62% tinggi) ----
+    for (const auto& kl : keyLabels)
+    {
+        const auto textArea = kl.rect.reduced(0.5f, 0.0f);
+
+        // Tumpukan teks tepat di bawah ujung tuts hitam; label oktaf tetap di dasar tuts.
+        const float base = textArea.getBottom() - 20.0f;
+        const float qwertyTop = base - 50.0f;
+        const float labelTop  = base - 42.0f;
+        const float noteTop   = base - 27.0f;
+        const float hzTop     = base - 19.0f;
+
+        // Huruf QWERTY kecil di baris paling atas.
+        if (kl.slotIdx >= 0)
+        {
+            const int qIdx = ((kl.slotIdx - qwertyBaseSlot) % count + count) % count;
+            if (qIdx >= 0 && qIdx < kQwertyKeyCount)
+            {
+                g.setColour(kl.ink.withAlpha(0.45f));
+                g.setFont(juce::FontOptions(juce::jlimit(6.0f, 8.0f, ww * 0.44f)));
+                g.drawText(juce::String::charToString(static_cast<juce::juce_wchar>(kQwertyKeys[qIdx])),
+                           juce::Rectangle<float>(textArea.getX(), qwertyTop, textArea.getWidth(), 8.0f)
+                               .toNearestInt(),
+                           juce::Justification::centred);
+            }
+        }
+
+        // Nama pad, lalu nada dan frekuensinya.
+        if (kl.label.isNotEmpty())
+        {
+            const auto labelRect = juce::Rectangle<float>(textArea.getX() + 1.0f, labelTop,
+                                                          textArea.getWidth() - 2.0f, 15.0f).toNearestInt();
+            g.setColour(kl.ink.withAlpha(0.28f));
+            g.setFont(juce::FontOptions(juce::jlimit(6.5f, 8.0f, ww * 0.30f), juce::Font::bold));
+            g.drawFittedText(kl.label, labelRect.translated(0, 1), juce::Justification::centred, 1, 0.5f);
+            g.setColour(kl.ink);
+            g.drawFittedText(kl.label, labelRect, juce::Justification::centred, 1, 0.5f);
+        }
+
+        if (kl.noteName.isNotEmpty())
+        {
+            const auto noteRect = juce::Rectangle<float>(textArea.getX(), noteTop, textArea.getWidth(), 8.0f)
+                                      .toNearestInt();
+            const auto hzRect = juce::Rectangle<float>(textArea.getX(), hzTop, textArea.getWidth(), 8.0f)
+                                    .toNearestInt();
+
+            g.setColour(kl.ink.withAlpha(0.55f));
+            g.setFont(juce::FontOptions(juce::jlimit(5.5f, 7.5f, ww * 0.36f), juce::Font::bold));
+            g.drawFittedText(kl.noteName, noteRect, juce::Justification::centred, 1, 0.5f);
+
+            g.setColour(kl.ink.withAlpha(0.45f));
+            g.setFont(juce::FontOptions(juce::jlimit(5.0f, 6.5f, ww * 0.30f)));
+            g.drawFittedText(formatFrequencyCompact(noteFrequencyHz(kl.midiNote, tuningA4)), hzRect,
+                             juce::Justification::centred, 1, 0.45f);
         }
     }
 }

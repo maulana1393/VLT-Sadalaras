@@ -171,6 +171,16 @@ double SadalarasSamplerEngine::getVoiceStartOffsetSamplesForTest(int voiceIndex)
     return voices[static_cast<size_t>(voiceIndex)].readPosLeft;
 }
 
+double SadalarasSamplerEngine::getVoiceFrameStartForTest(int voiceIndex) const noexcept
+{
+    if (voiceIndex < 0 || voiceIndex >= kMaxVoices)
+        return -1.0;
+    const auto& voice = voices[static_cast<size_t>(voiceIndex)];
+    if (!voice.wsolaActive || !voice.frameActive[0])
+        return -1.0;
+    return voice.frameStartSrc[0];
+}
+
 float SadalarasSamplerEngine::readHermiteSample(const juce::AudioBuffer<float>& buf,
                                                 int channel, double pos) noexcept
 {
@@ -350,7 +360,7 @@ void SadalarasSamplerEngine::startVoice(int midiNote, float velocity, int forced
                                              : globalOneShot.load();
     const int srcLen = juce::jmax(1, chosen->buffer.getNumSamples());
     const double startSamples = juce::jlimit(0.0,
-                                             static_cast<double>(juce::jmax(0, srcLen - 128)),
+                                             static_cast<double>(juce::jmax(0, srcLen - 32)),
                                              static_cast<double>(effectiveStartMs) * 0.001 * chosen->sampleRate);
 
     target->active = true;

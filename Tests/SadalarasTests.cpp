@@ -7,6 +7,8 @@
 #include "AudioDemoPlayer.h"
 #include "MidiDemoPlayer.h"
 #include "PianoKeyboardGeometry.h"
+#include "PluginProcessor.h"
+#include "TutsColourRule.h"
 #include "TimeStretch.h"
 #include <cmath>
 #include <iostream>
@@ -373,6 +375,215 @@ namespace
             expect(engine.getActiveVoiceCount() == 1,
                    "Mode One-Shot tetap berbunyi setelah note-off");
         }
+    }
+
+    // Kunci perbaikan: Awal Sampel harus berlaku juga lewat jalur GLOBAL
+    // (slider AWAL SAMPEL), bukan hanya setelan per pad.
+    void testSampleStartGlobalPathMovesReadPosition()
+    {
+        auto makeBank = [](int numSamples)
+        {
+            auto bank = makeTestBank(0.0f, PlaybackMode::Klasik, numSamples);
+            // Tanpa setelan per pad: harus memakai default global.
+            bank->slots[0].startOverridden = false;
+            bank->slots[0].startMs = 0.0f;
+            return bank;
+        };
+
+        juce::AudioBuffer<float> out(2, 512);
+
+        {
+            SadalarasSamplerEngine engine;
+            engine.prepareToPlay(44100.0);
+            engine.updateParameters(0.001f, 0.05f, 0.8f, 0.02f,
+                                    VariationMode::RoundRobin, false, false, 0.0f, 0.0f, 1);
+            engine.setBank(makeBank(44100));
+            engine.setGlobalPlaybackDefaults(300.0f, false);
+
+            juce::MidiBuffer on;
+            on.addEvent(juce::MidiMessage::noteOn(1, 48, 0.9f), 0);
+            engine.renderBlock(out, on);
+
+            const double pos = engine.getVoiceStartOffsetSamplesForTest(0);
+            expect(pos >= 13230.0 && pos < 13230.0 + 700.0,
+                   "Awal Sampel global memulai baca di 300 ms; pos=" + juce::String(pos));
+            engine.allNotesOff();
+        }
+
+        // Setelan per pad harus menang atas default global.
+        {
+            SadalarasSamplerEngine engine;
+            engine.prepareToPlay(44100.0);
+            engine.updateParameters(0.001f, 0.05f, 0.8f, 0.02f,
+                                    VariationMode::RoundRobin, false, false, 0.0f, 0.0f, 1);
+            auto bank = makeBank(44100);
+            bank->slots[0].startOverridden = true;
+            bank->slots[0].startMs = 100.0f;
+            engine.setBank(bank);
+            engine.setGlobalPlaybackDefaults(300.0f, false);
+
+            juce::MidiBuffer on;
+            on.addEvent(juce::MidiMessage::noteOn(1, 48, 0.9f), 0);
+            engine.renderBlock(out, on);
+
+            const double pos = engine.getVoiceStartOffsetSamplesForTest(0);
+            expect(pos >= 4410.0 && pos < 4410.0 + 700.0,
+                   "Setelan per pad menang atas default global (100 ms); pos=" + juce::String(pos));
+            engine.allNotesOff();
+        }
+
+        // Awal Sampel harus berlaku juga saat Jaga Nada (WSOLA) aktif.
+        {
+            SadalarasSamplerEngine engine;
+            engine.prepareToPlay(44100.0);
+            engine.updateParameters(0.001f, 0.05f, 0.8f, 0.02f,
+                                    VariationMode::RoundRobin, false, false, 0.0f, 0.0f, 1);
+            auto bank = makeBank(44100 * 2);
+            bank->slots[0].sourceBpm = 100.0;
+            bank->slots[0].sourceBpmOverridden = true;
+            bank->slots[0].stretchMode = TempoStretchMode::JagaNada;
+            bank->slots[0].stretchModeOverridden = true;
+            engine.setBank(bank);
+            engine.setTempoBpm(150.0);
+            engine.setGlobalPlaybackDefaults(250.0f, true);
+
+            juce::MidiBuffer on;
+            on.addEvent(juce::MidiMessage::noteOn(1, 48, 0.9f), 0);
+            engine.renderBlock(out, on);
+
+            // Voice WSOLA: frame pertama harus mulai di 250 ms (11025 sampel), bukan 0.
+            const double frameStart = engine.getVoiceFrameStartForTest(0);
+            expect(frameStart >= 11025.0 - 1.0 && frameStart < 11025.0 + 700.0,
+                   "Awal Sampel berlaku pada mode Jaga Nada; frame=" + juce::String(frameStart));
+            engine.allNotesOff();
+        }
+    }
+
+    // Rantai penuh: parameter "sampleStart" -> processBlock -> posisi baca voice.
+    // Ini yang membuktikan slider AWAL SAMPEL benar-benar berpengaruh.
+    void testTutsColourRuleAndTuningReference()
+    {
+        using K = TutsColourRule::Kategori;
+
+        // Oktaf pertama (variasi) kuning, oktaf kedua (artikulasi) putih, selebihnya netral.
+        expect(TutsColourRule::kategoriFor(1, 48, 48) == K::Variasi, "oktaf variasi diberi warna variasi");
+        expect(TutsColourRule::kategoriFor(1, 55, 48) == K::Variasi, "masih oktaf variasi dalam 12 nada");
+        expect(TutsColourRule::kategoriFor(2, 60, 48) == K::Artikulasi, "oktaf kedua diberi warna artikulasi");
+        expect(TutsColourRule::kategoriFor(3, 72, 48) == K::Netral, "oktaf ketiga netral");
+        expect(TutsColourRule::kategoriFor(0, 48, 48) == K::Artikulasi, "pad teknik selalu artikulasi");
+
+        // Acuan A4 baku 440 Hz: A4 = 440,00 Hz, A5 = 880,00 Hz, C4 sekitar 261,63 Hz.
+        expect(std::abs(TutsColourRule::noteFrequencyHz(69, 440.0) - 440.0) < 0.001, "A4 = 440 Hz");
+        expect(std::abs(TutsColourRule::noteFrequencyHz(81, 440.0) - 880.0) < 0.001, "A5 = 880 Hz");
+        expect(std::abs(TutsColourRule::noteFrequencyHz(60, 440.0) - 261.6256) < 0.01, "C4 = 261,63 Hz");
+        expect(TutsColourRule::formatFrequency(440.0) == "440,00 Hz", "format frekuensi memakai koma desimal");
+        expect(TutsColourRule::noteName(60) == "C3" || TutsColourRule::noteName(60) == "C4",
+               "nama nada terisi: " + TutsColourRule::noteName(60));
+    }
+
+    // Pastikan pilihan Ormatis/Klasik/One-Shot pada jalur GLOBAL benar-benar dipakai.
+    void testGlobalPlaybackModeOneShotAndKlasik()
+    {
+        auto makeBank = []()
+        {
+            auto bank = makeTestBank(0.0f, PlaybackMode::Klasik);
+            bank->slots[0].modeOverridden = false;
+            bank->slots[0].startOverridden = false;
+            return bank;
+        };
+
+        juce::AudioBuffer<float> out(2, 512);
+
+        // One-Shot global: note-off diabaikan.
+        {
+            SadalarasSamplerEngine engine;
+            engine.prepareToPlay(44100.0);
+            engine.updateParameters(0.001f, 0.05f, 0.8f, 0.02f,
+                                    VariationMode::RoundRobin, false, false, 0.0f, 0.0f, 1);
+            engine.setBank(makeBank());
+            engine.setGlobalPlaybackDefaults(0.0f, true);
+
+            juce::MidiBuffer on;
+            on.addEvent(juce::MidiMessage::noteOn(1, 48, 0.9f), 0);
+            engine.renderBlock(out, on);
+            juce::MidiBuffer off;
+            off.addEvent(juce::MidiMessage::noteOff(1, 48), 0);
+            engine.renderBlock(out, off);
+            for (int b = 0; b < 20; ++b)
+            {
+                juce::MidiBuffer empty;
+                engine.renderBlock(out, empty);
+            }
+            expect(engine.getActiveVoiceCount() == 1, "One-Shot global tetap berbunyi setelah note-off");
+            engine.allNotesOff();
+        }
+
+        // Klasik global: note-off + release mematikan voice.
+        {
+            SadalarasSamplerEngine engine;
+            engine.prepareToPlay(44100.0);
+            engine.updateParameters(0.001f, 0.05f, 0.8f, 0.02f,
+                                    VariationMode::RoundRobin, false, false, 0.0f, 0.0f, 1);
+            engine.setBank(makeBank());
+            engine.setGlobalPlaybackDefaults(0.0f, false);
+
+            juce::MidiBuffer on;
+            on.addEvent(juce::MidiMessage::noteOn(1, 48, 0.9f), 0);
+            engine.renderBlock(out, on);
+            juce::MidiBuffer off;
+            off.addEvent(juce::MidiMessage::noteOff(1, 48), 0);
+            engine.renderBlock(out, off);
+            for (int b = 0; b < 30; ++b)
+            {
+                juce::MidiBuffer empty;
+                engine.renderBlock(out, empty);
+            }
+            expect(engine.getActiveVoiceCount() == 0, "Klasik global berhenti setelah note-off");
+        }
+    }
+
+    void testProcessorSampleStartChain()    {
+        juce::ScopedJuceInitialiser_GUI juceInit;
+
+        auto root = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                        .getChildFile("vltTestStart_" + juce::String(juce::Random::getSystemRandom().nextInt(1000000)));
+        auto samplesDir = root.getChildFile("Samples").getChildFile("common")
+                              .getChildFile("kendang").getChildFile("test");
+        expect(writeTestAudioFile(samplesDir.getChildFile("test_tone.wav"), false, 44100.0, 2.0),
+               "write test wav for processor chain");
+
+        {
+            VLTSadalarasAudioProcessor proc;
+            proc.setLibraryRoot(root);
+            proc.reloadActiveBank();
+
+            auto bank = proc.getActiveBankSnapshot();
+            expect(bank != nullptr && !bank->slots.empty(), "bank loaded from temp library");
+            if (bank != nullptr && !bank->slots.empty())
+            {
+                proc.prepareToPlay(44100.0, 512);
+
+                // Normalisasi 0..1 -> 0..1000 ms; 0.25 = 250 ms.
+                if (auto* p = proc.getAPVTS().getParameter("sampleStart"))
+                    p->setValueNotifyingHost(0.25f);
+
+                juce::AudioBuffer<float> buffer(2, 512);
+                juce::MidiBuffer midi;
+                midi.addEvent(juce::MidiMessage::noteOn(1, bank->slots[0].midiNote, 0.9f), 0);
+                proc.processBlock(buffer, midi);
+
+                const double pos = proc.getSamplerEngineForTest().getVoiceStartOffsetSamplesForTest(0);
+                expect(pos >= 11025.0 && pos < 11025.0 + 1200.0,
+                       "parameter sampleStart menggeser posisi baca lewat processBlock; pos=" + juce::String(pos));
+
+                expect(std::abs(proc.getAPVTS().getRawParameterValue("sampleStart")->load() - 250.0f) < 1.0f,
+                       "parameter sampleStart menyimpan 250 ms");
+
+                proc.releaseResources();
+            }
+        }
+
+        root.deleteRecursively();
     }
 
     void testMidiDemoPlayerTempoAndPadPreview()
@@ -899,6 +1110,10 @@ int main()
     testNormalizeProfessionalLanguagePreservesArchiveAndFixesTypos();
     testAudioDemoPlayerStreamsAndHandlesMissingFile();
     testSampleStartAndPlaybackModes();
+    testSampleStartGlobalPathMovesReadPosition();
+    testProcessorSampleStartChain();
+    testGlobalPlaybackModeOneShotAndKlasik();
+    testTutsColourRuleAndTuningReference();
     testMidiDemoPlayerTempoAndPadPreview();
     testPadOrderReorderMovesContents();
     testMidiDemoFollowsHostTempo();

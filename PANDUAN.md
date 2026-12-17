@@ -37,12 +37,34 @@ bash "For Mac Os/Build_macOS_DMG.command"
 ```
 Perintah tersebut mengompilasi Universal Binary (Intel + Apple Silicon), menjalankan uji otomatis `VLTSadalarasTests`, lalu membuat ulang `VLT-Sadalaras-macOS-Universal.dmg` di folder `For Mac Os/`. Tekan `Cmd+Q` di Logic/GarageBand bila AU baru tidak langsung terbaca, lalu buka ulang DAW.
 
+## Mulai untuk Pemakai Baru
+
+Bila baru pertama kali memakai VLT Sadalaras, cukup ikuti tujuh langkah ini:
+
+1. **Buka aplikasinya.** Di Windows: `VLT Sadalaras.exe`. Di macOS: `VLT-Sadalaras.app`. Di DAW: muat plugin VST3/AU.
+2. **Pilih alat** di daftar kiri. Foto dan pad-nya langsung muncul.
+3. **Bunyikan** dengan klik pad, huruf papan ketik, atau alat MIDI.
+4. **Atur** lewat tab **SUARA & NADA** (awal bunyi, cara putar) dan tab **EFEK & RUANG** (penyetara, gaung).
+5. **Ganti tampilan** dengan tombol **Tampilan** bila ingin bentuk pad, tuts, atau piano.
+6. **Susun urutan** dengan tombol **Susun Pad** lalu seret pad atau tuts.
+7. **Buka tombol Panduan** di kanan atas kapan saja untuk panduan langkah cepat, tur lengkap, dan daftar pintasan.
+
+Setelan tersimpan otomatis; tidak ada tombol Simpan yang perlu ditekan.
+
+### Arti Warna Tuts
+
+- **Kuning:** oktaf 1, berisi pad variasi (pukulan atau nada utama).
+- **Putih:** oktaf 2, berisi pad artikulasi (pukulan lanjutan atau penutup).
+- **Abu-abu:** belum ada rekaman pada nada itu.
+
+Legenda warna selalu terlihat di bawah keyboard. Setiap tuts juga menampilkan nama nada dan frekuensinya mengikuti acuan **A4** yang dipilih (baku **440 Hz**). Ganti acuan lewat daftar di baris keyboard bila perlu; frekuensi hanya rujukan, rekaman tidak diubah nadanya.
+
 ## Panduan Cepat Memakai Aplikasi
 
 1. **Sambutan Awal dan Tur Interaktif:** Saat pertama kali dibuka, VLT Sadalaras menampilkan pop-up sambutan dan **Tur Panduan Interaktif 14 Langkah** yang menyorot langsung setiap bagian layar (termasuk PIANO 88, sinkron tempo DAW, dan rekaman WAV ikut tempo). Anda dapat membukanya kembali kapan saja lewat tombol **Panduan** di kanan atas, termasuk submenu **Tur Fitur Baru**, serta mengarahkan kursor ke tombol atau kenop mana pun untuk membaca tooltip fungsinya.
 2. **Pilih Instrumen dan Laras:** Pilih instrumen bawaan (**Kendang**, **Slompret**, **Gong**, **Kenong** / Kethuk, **Angklung**, **Bonang**, **Ketipung**, **Senggak**) atau **Lainnya** (untuk alat musik tambahan), lalu pilih laras **SLENDRO** atau **PELOG** untuk instrumen melodis.
-3. **Mainkan Instrumen:** Klik pad, tahan tombol huruf pada papan ketik komputer (pemetaan QWERTY dapat ditahan seperti menahan tuts), atau gunakan controller MIDI. Di aplikasi mandiri (Standalone), semua keyboard/controller MIDI yang terpasang langsung diaktifkan otomatis saat aplikasi dibuka; di DAW, MIDI mengikuti host. Pad ikut menyala secara langsung saat Demo atau MIDI berbunyi. Tombol **Tampilan** berganti siklus **PAD → TUTS → PIANO 88 → PAD**: TUTS menampilkan tuts piano untuk semua instrumen (melodis: 15 tuts Slendro / 21 tuts Pelog; ritmis: satu tuts per pad); **PIANO 88** menampilkan piano lengkap A0–C8 (52 tuts putih + 36 tuts hitam) dengan tuts terang untuk nada yang ada rekamannya dan abu-abu untuk yang kosong. `Panah atas/bawah` menggeser oktaf QWERTY, dan indikator nada MIDI tampil di baris keyboard.
-4. **Awal Sampel & Mode Putar:** Panel **SUARA & PITCH** menyediakan **AWAL SAMPEL** (0–1000 ms) dan mode putar **Otomatis** (cerdas per instrumen), **Klasik** (berhenti mengikuti pelepasan tuts), atau **One-Shot** (diputar penuh sampai sampel habis). Klik kanan sebuah pad untuk mengatur mode dan awal sampel khusus pad tersebut, atau mengembalikannya ke default global. Setelan per pad tersimpan di `settings.xml`.
+3. **Mainkan Instrumen:** Klik pad, tahan tombol huruf pada papan ketik komputer (pemetaan QWERTY dapat ditahan seperti menahan tuts), atau gunakan controller MIDI. Di aplikasi mandiri (Standalone), semua keyboard/controller MIDI yang terpasang langsung diaktifkan otomatis saat aplikasi dibuka; di DAW, MIDI mengikuti host. Pad ikut menyala secara langsung saat Demo atau MIDI berbunyi. Tombol **Tampilan** berganti siklus **PAD → TUTS → PIANO 88 → PAD**: TUTS menampilkan tuts piano untuk semua instrumen (melodis: 15 tuts Slendro / 21 tuts Pelog; ritmis: satu tuts per pad); **PIANO 88** menampilkan piano lengkap A0–C8 dengan warna kuning (oktaf variasi), putih (oktaf artikulasi), dan abu-abu untuk nada kosong, disertai legenda di bawah keyboard. `Panah atas/bawah` menggeser oktaf QWERTY, dan indikator nada MIDI tampil di baris keyboard.
+4. **Awal Sampel & Cara Putar:** Panel **SUARA & NADA** menyediakan **AWAL SAMPEL** (0–1000 ms) yang langsung berlaku untuk semua pad, serta cara putar **Otomatis** (mengikuti jenis alat), **Klasik** (berhenti mengikuti pelepasan tuts), atau **One-Shot** (diputar penuh sampai rekaman habis). Bila sebuah pad punya setelan sendiri, keterangannya muncul di bawah slider dan tombol **Ikuti Global** mengembalikannya. Klik kanan pad untuk mengatur pad tersebut, atau memakai seluruh setelan global. Setelan per pad tersimpan di `settings.xml`.
 5. **Pemutar Demo (Rekaman Audio dan MIDI):**
    - Klik tombol panah (**v**) di samping tombol **DEMO** untuk memilih sumber Demo:
      - **Demo Cepat:** **Putar Rekaman Acak** (tidak mengulang sampai semua kandidat habis), **Acak + Loop**, **Sumber Acak** (centang Sesi DEMO / Recordings / Pad Instrumen Aktif), dan **Putar Rekaman Pilihan Sendiri**.
@@ -61,7 +83,7 @@ Perintah tersebut mengompilasi Universal Binary (Intel + Apple Silicon), menjala
    - **Klik kanan tombol variasi (`V1`, `V2`, ...):** putar variasi, ganti berkas audio variasi, ekspor berkas audio variasi, hapus variasi dari sesi (metadata arsip tetap aman bila merupakan variasi terakhir), atau buka lokasi berkas di folder.
    - **Klik kanan pad:** tambah rekaman, ubah nama pad, atur mode Klasik/One-Shot & awal sampel pad, atur **Tempo Asli (BPM)** dan **Cara Mengikuti Tempo** (Otomatis / Varispeed / Jaga Nada), kosongkan atau hapus pad, atau buat pad baru.
    - **Rekaman WAV Ikut Tempo:** rekaman yang namanya bertag tempo (mis. `rebab_120bpm.wav`) atau BPM-nya diatur manual akan mengikuti BPM DAW/tempo efektif. Instrumen ritmis memakai **Varispeed** (nada ikut bergeser), instrumen melodi memakai **Jaga Nada / WSOLA** (nada tetap). Rekaman hasil tombol **REKAM .WAV** otomatis diberi tag BPM pada namanya (`..._<BPM>bpm.wav`).
-7. **Atur Urutan Pad:** Tahan `Shift` lalu seret pad, gunakan `Shift` + panah kiri/kanan, atau aktifkan tombol **Susun Pad** (berlaku untuk semua instrumen; pad lain ikut bergeser). Urutan tersimpan otomatis, ikut tersimpan pada preset instrumen aktif, dan bisa diurungkan dengan `Ctrl+Z` / `Cmd+Z`.
+7. **Atur Urutan Pad:** Aktifkan tombol **Susun Pad**, lalu seret pad atau tuts ke posisi baru; cara ini berlaku untuk tampilan PAD, TUTS, maupun PIANO 88. `Shift` + seret dan `Shift` + panah kiri/kanan juga bisa dipakai. Urutan tersimpan otomatis, ikut tersimpan pada preset instrumen aktif, dan bisa diurungkan dengan `Ctrl+Z` / `Cmd+Z`.
 8. **Menu Rekaman... dan Ekspor Arsip:**
    - **Tambah Alat Musik:** buat alat tambahan baru (Pad bebas, bernada Slendro, atau bernada Pelog) lengkap dengan foto opsional.
    - **Ekspor Arsip Rekaman Instrumen Ini (`.vltalat`):** menyimpan seluruh rekaman, daftar pad/metadata CSV, dan foto instrumen aktif menjadi satu berkas portabel lintas Windows dan macOS.

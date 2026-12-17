@@ -32,9 +32,27 @@ Lokasi Terpasang:
 - Pustaka & Sesi   : ~/Documents/VLT Sadalaras/ (Samples, Assets, Presets, Sessions, Recordings)
 - Cadangan pustaka : ~/Library/Application Support/VLT Sadalaras/
 
+Panduan Tujuh Langkah untuk Pemakai Baru:
+1. Buka aplikasinya (atau muat plugin VST3/AU di DAW).
+2. Pilih alat di daftar kiri.
+3. Bunyikan dengan klik pad, huruf papan ketik, atau alat MIDI.
+4. Atur lewat tab "SUARA & NADA" (awal bunyi, cara putar) dan "EFEK & RUANG" (penyetara, gaung).
+5. Ganti bentuk tampilan lewat tombol "Tampilan" bila perlu.
+6. Susun urutan dengan tombol "Susun Pad", lalu seret pad atau tuts.
+7. Buka tombol "Panduan" di pojok kanan atas kapan saja untuk panduan langkah cepat, tur lengkap,
+   dan daftar pintasan.
+
+Semua setelan tersimpan otomatis. Tidak ada tombol Simpan yang perlu ditekan.
+
+Arti Warna Tuts:
+- Kuning: oktaf 1, pad variasi (pukulan atau nada utama).
+- Putih: oktaf 2, pad artikulasi (pukulan lanjutan atau penutup).
+- Abu-abu: belum ada rekaman.
+Legenda warna selalu tampil di bawah keyboard. Setiap tuts juga menampilkan nama nada dan
+frekuensinya mengikuti acuan A4 (baku 440 Hz, bisa diganti 438-446 Hz di baris keyboard).
+
 Pembaruan Utama Versi 1.4.0:
-1. Sambutan Awal, Tur Interaktif 14 Langkah (tombol "Panduan"), Tooltip 100% aktif,
-   serta pop-up informasi fungsi pada setiap tombol yang diklik.
+1. Sambutan Awal, Panduan Langkah Cepat untuk Pemakai Baru, Tur Interaktif 14 Langkah (tombol "Panduan"), tooltip seluruh tombol, serta penjelasan singkat pada setiap tombol yang diklik.
 2. Pemutar Demo Terpadu (tombol panah "v" di sebelah DEMO):
    - Memutar rekaman audio dari baris DEMO Sesi Excel, folder Recordings (termasuk hasil REKAM .WAV),
      pad instrumen aktif, Pratinjau Semua Pad Terisi, atau Pola Demo MIDI (mengikuti BPM DAW atau
@@ -54,17 +72,19 @@ Pembaruan Utama Versi 1.4.0:
 6. Pintasan Papan Ketik macOS:
    - Cmd+F: cari pad berdasarkan nama.
    - Cmd+Z: urungkan perubahan pad, variasi, atau alat terakhir (hingga 30 langkah).
-   - Shift + seret pad (atau Shift + panah kiri/kanan): susun urutan pad.
+   - Shift + seret pad atau tuts (atau Shift + panah kiri/kanan): susun urutan pad.
    - Esc: tutup panduan interaktif.
 7. Fitur Baru:
    - Tampilan TUTS piano untuk semua instrumen (melodis: Slendro/Pelog, ritmis: satu tuts per pad), tombol QWERTY dapat ditahan, Panah atas/bawah untuk oktaf QWERTY, indikator nada MIDI aktif.
-   - AWAL SAMPEL 0-1000 ms dan mode putar Klasik / One-Shot (global dan per pad via klik kanan pad).
+   - Warna tuts per oktaf: kuning = variasi, putih = artikulasi, abu-abu = kosong, lengkap dengan legenda.
+   - Nama nada dan frekuensi pada setiap tuts mengikuti acuan A4 yang bisa dipilih (baku 440 Hz).
+   - AWAL SAMPEL 0-1000 ms langsung berlaku, dan cara putar Klasik / One-Shot (global serta per pad via klik kanan pad, dengan tombol Ikuti Global).
    - Demo Cepat: Putar Rekaman Acak (tanpa ulang sampai kandidat habis), Acak + Loop, Sumber Acak, dan Putar Rekaman Pilihan Sendiri.
-   - Susun Ulang Pad untuk semua instrumen (tombol Susun Pad atau Shift + seret): pad lain ikut bergeser dan dapat diurungkan dengan Cmd+Z.
-   - Pop-up panduan otomatis untuk fitur baru dan tur 14 langkah.
+   - Susun Ulang Pad pada tampilan PAD, TUTS, dan PIANO 88 (tombol Susun Pad atau Shift + seret): pad lain ikut bergeser dan dapat diurungkan dengan Cmd+Z.
+   - Pop-up panduan otomatis untuk fitur baru, panduan langkah cepat, dan tur 14 langkah.
 8. Tampilan PIANO 88 dan Sinkron Tempo DAW (VST3/AU):
    - Tombol Tampilan berganti siklus PAD -> TUTS -> PIANO 88 -> PAD. PIANO 88 menampilkan piano
-     lengkap A0-C8 (52 tuts putih + 36 tuts hitam); tuts terang = ada rekaman, abu-abu = kosong.
+     lengkap A0-C8; kuning = oktaf variasi, putih = oktaf artikulasi, abu-abu = nada kosong.
    - Saat plugin VST3/AU dipakai di DAW, BPM dan tombol Play/Stop DAW dibaca otomatis. Pola Demo
      MIDI mengikuti tempo dan terkunci ke grid bar (phase-lock). Di Standalone dipakai Tempo Internal.
      Label status tempo tampil di baris keyboard.

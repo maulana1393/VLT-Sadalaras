@@ -47,6 +47,8 @@ public:
     juce::MidiKeyboardState& getKeyboardState() noexcept { return keyboardState; }
 
     void setLibraryRoot(const juce::File& newRoot);
+    // Terapkan offset Awal Sampel global seketika (dipakai slider di editor).
+    void applySampleStartMs(float ms);
     juce::File getLibraryRoot() const;
     juce::File getPresetsDirectory() const;
     juce::Array<juce::File> getAvailablePresets() const;
@@ -117,6 +119,9 @@ public:
     int getLastTriggeredVariationIndex() const;
     int getActiveVoiceCount() const;
     int getTriggerCount() const { return samplerEngine.getTriggerCount(); }
+
+    // Pengujian headless: akses engine untuk memeriksa posisi baca voice.
+    SadalarasSamplerEngine& getSamplerEngineForTest() noexcept { return samplerEngine; }
     std::shared_ptr<SampleVariation> getLastTriggeredVariation() const;
 
     // MIDI Learn: petakan CC dari controller ke kenop (disimpan di state plugin/proyek).
