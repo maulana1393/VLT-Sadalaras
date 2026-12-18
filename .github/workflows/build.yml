@@ -116,15 +116,33 @@ jobs:
         run: |
           ./installer/windows/package_windows.ps1
           if (Get-Command iscc -ErrorAction SilentlyContinue) {
-            iscc installer/windows/VLTSadalaras.iss
+            $version = (Select-String -Path CMakeLists.txt -Pattern '^\s*set\(VLT_VERSION\s+"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+            iscc "/DMyAppVersion=$version" installer/windows/VLTSadalaras.iss
           }
+          Get-ChildItem dist -File | Where-Object { $_.Extension -in '.zip', '.exe' } | Get-FileHash -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash.ToLower())  $($_.Path | Split-Path -Leaf)" } |
+            Set-Content dist/SHA256SUMS-Windows.txt -Encoding ascii
+
+      - name: Package Linux x86_64 archive
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          chmod +x installer/linux/package_linux.sh
+          installer/linux/package_linux.sh
+          sha256sum dist/VLT-Sadalaras-Linux-x86_64.tar.gz | sed 's#  dist/#  #' > dist/SHA256SUMS-Linux.txt
+
+      - name: Create macOS checksum manifest
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          shasum -a 256 dist/VLT-Sadalaras-macOS-Universal.dmg | sed 's#  dist/#  #' > dist/SHA256SUMS-macOS.txt
 
       - name: Upload macOS DMG
         if: runner.os == 'macOS'
         uses: actions/upload-artifact@v4
         with:
           name: VLT-Sadalaras-macOS-Universal-DMG
-          path: dist/VLT-Sadalaras-macOS-Universal.dmg
+          path: dist/*
 
       - name: Upload Windows Installer & Portable ZIP
         if: runner.os == 'Windows'
@@ -138,7 +156,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: VLT-Sadalaras-Linux
-          path: build/VLTSadalaras_artefacts/Release/
+          path: dist/*
 
   release:
     needs: build
@@ -153,7 +171,7 @@ jobs:
       - name: Flatten release files
         run: |
           mkdir -p final_release
-          find release_assets -type f \( -name "*.dmg" -o -name "*.exe" -o -name "*.zip" \) -exec cp {} final_release/ \;
+          find release_assets -type f \( -name "*.dmg" -o -name "*.exe" -o -name "*.zip" -o -name "*.tar.gz" -o -name "*.sha256" -o -name "SHA256SUMS-*.txt" \) -exec cp {} final_release/ \;
           ls -lh final_release/
 
       - name: Publish GitHub Release

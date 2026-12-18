@@ -27,4 +27,8 @@ Copy-Item (Join-Path $PSScriptRoot "Install_VST3.bat") $stage
 if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
 Compress-Archive -Path $stage -DestinationPath $zipPath -CompressionLevel Optimal
 
+$hash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+Set-Content -Path "$zipPath.sha256" -Value "$hash  $(Split-Path $zipPath -Leaf)" -Encoding ascii
+
 Write-Output "Created Windows portable package: $zipPath"
+Write-Output "Created checksum: $zipPath.sha256"

@@ -310,7 +310,7 @@
 
 - [ ] **Step 2: Upgrade `PluginEditor.h` and `PluginEditor.cpp`**
   - Add `juce::TooltipWindow tooltipWindow { this, 450 };` (using `SadalarasLookAndFeel`).
-  - Add `demoMenuButton` (`"v"` next to `DEMO`, opening `showDemoMenu()`), `guideButton` (`"Panduan"`, opening menu: *Mulai Tur Interaktif (8 Langkah)* and *Ringkasan Pintasan Papan Ketik*), and `TutorialOverlay tutorialOverlay`.
+  - Add `demoMenuButton` (vector chevron next to `DEMO`, opening `showDemoMenu()`), `guideButton` (`"Panduan"`, opening menu: *Mulai Tur Interaktif (14 Langkah)* and *Ringkasan Pintasan Papan Ketik*), and `TutorialOverlay tutorialOverlay`.
   - Implement `showDemoMenu()`:
     - Section 1: **Rekaman Demo (Sesi Excel)** (each row with `INSTRUMEN == DEMO`, checkmark if selected, warning suffix if missing).
     - Section 2: **Rekaman Tersimpan (`Recordings/`)** (live scan of all recordings including just-recorded `Rekam .WAV` files!).

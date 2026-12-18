@@ -106,4 +106,6 @@ cmake --build build --config Release --parallel
 ./build/VLTSadalarasTests_artefacts/Release/VLTSadalarasTests
 ```
 
+Rilis Linux tersedia sebagai paket portabel `VLT-Sadalaras-Linux-x86_64.tar.gz` yang berisi aplikasi Standalone, plugin LV2, pustaka sampel, preset, dan templat sesi. Checksum SHA-256 diterbitkan bersama paket dalam `SHA256SUMS-Linux.txt`.
+
 Workflow CI (`.github/workflows/build.yml`) mengompilasi dan menjalankan `VLTSadalarasTests` di Windows, macOS, dan Linux, lalu membangun paket DMG (macOS) serta installer/portable ZIP (Windows).

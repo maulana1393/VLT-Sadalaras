@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(VLTSadalaras VERSION 0.1.0 LANGUAGES C CXX)
+# Satu sumber versi untuk seluruh rilis: metadata plugin, aplikasi Standalone, dan installer.
+# Ubah HANYA di sini saat menaikkan versi rilis.
+set(VLT_VERSION "1.4.0")
+
+project(VLTSadalaras VERSION ${VLT_VERSION} LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -151,8 +155,8 @@ if(VLT_BUILD_TESTS)
             JucePlugin_ProducesMidiOutput=1
             JucePlugin_IsMidiEffect=0
             JucePlugin_EditorRequiresKeyboardFocus=0
-            JucePlugin_Version="1.4.0"
-            JucePlugin_VersionString="1.4.0"
+            JucePlugin_Version="${VLT_VERSION}"
+            JucePlugin_VersionString="${VLT_VERSION}"
     )
     target_link_libraries(VLTSadalarasTests
         PRIVATE

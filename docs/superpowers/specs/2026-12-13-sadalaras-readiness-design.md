@@ -58,7 +58,7 @@ VLT Sadalaras saat ini digunakan secara internal oleh **tim rekaman dan tim peng
 2. **Tombol `Panduan` di Header & Komponen `TutorialOverlay` (`Source/TutorialOverlay.h` / `.cpp`)**
    - Menambahkan tombol `Panduan` di header kanan. Klik membuka menu cepat atau langsung memulai **Tur Interaktif** serta pilihan **Ringkasan Pintasan Papan Ketik**.
    - `TutorialOverlay` adalah overlay transparan gelap di atas `VLTSadalarasAudioProcessorEditor` yang melubangi/menyorot area target nyata (`juce::Rectangle<int>`) dengan bingkai aksen perunggu dan kartu penjelasan yang posisinya menyesuaikan ruang (tidak pernah keluar dari batas jendela).
-   - **8 Langkah Tur:**
+   - **Tur Lengkap 14 Langkah:**
      1. *Selamat Datang & Pilih Instrumen* (menyorot bilah instrumen + `Lainnya`).
      2. *Pilih Laras & Preset* (menyorot `SLENDRO`, `PELOG`, dan daftar Preset).
      3. *Panggung Visual & Status Rekaman* (menyorot `InstrumentDisplay` termasuk status jumlah rekaman & gelombang).
@@ -141,7 +141,7 @@ VLT Sadalaras saat ini digunakan secara internal oleh **tim rekaman dan tim peng
 1. Kompilasi bersih (`cmake --build build --config Release --parallel`) menghasilkan `VLT Sadalaras.exe` (Standalone) dan `VLT Sadalaras.vst3` tanpa error/warning baru, serta memverifikasi kompatibilitas kode C++17 / JUCE 8 untuk macOS (`CMakeLists.txt` & tidak ada kode khusus Windows).
 2. Menjalankan aplikasi Standalone secara langsung untuk memeriksa:
    - Munculnya tooltip di seluruh kontrol jendela utama dan Sesi Excel.
-   - Berjalannya tombol `Panduan` dan seluruh 8 langkah `TutorialOverlay` (termasuk `Esc` dan penyimpanan status otomatis).
+   - Berjalannya tombol `Panduan` dan seluruh tur `TutorialOverlay` 14 langkah (termasuk `Esc` dan penyimpanan status otomatis).
    - Pemutaran rekaman audio melalui pemilih `DEMO`, pratinjau semua pad, pola MIDI + tempo, serta tombol `Putar / Henti` di Sesi Excel.
    - Penambahan pad otomatis (`+ Pad`, drag-and-drop, Sesi Excel), hapus variasi individual, lampu pad hidup saat Demo, dan `Rapikan Bahasa`.
 3. Setelah semuanya berjalan baik: menjalankan **Audit Antislop Mode 2** dan menulis hasil bernomor ke `anti-slop/audit-002-2026-12-13.md` untuk ditinjau pengguna.

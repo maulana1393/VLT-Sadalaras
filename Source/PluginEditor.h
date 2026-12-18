@@ -127,7 +127,7 @@ private:
     juce::TextButton slendroButton  { "SLENDRO" };
     juce::TextButton pelogButton    { "PELOG" };
     juce::TextButton demoButton     { "DEMO" };
-    juce::TextButton demoMenuButton { "v" };
+    juce::TextButton demoMenuButton { "" };
     juce::TextButton sessionButton  { "Sesi Excel" };
     juce::TextButton reloadButton   { "Muat Ulang" };
     juce::TextButton folderButton   { "Rekaman..." };

@@ -79,6 +79,8 @@ hdiutil create \
     -format UDZO \
     "$DIST_DIR/$DMG_NAME"
 
+shasum -a 256 "$DIST_DIR/$DMG_NAME" | sed "s#  $DIST_DIR/#  #" > "$DIST_DIR/$DMG_NAME.sha256"
+
 # Notarisasi opsional: hanya jika profil notarytool sudah disiapkan (VLT_NOTARY_PROFILE).
 if [ -n "$SIGN_IDENTITY" ] && [ -n "${VLT_NOTARY_PROFILE:-}" ]; then
     echo "Submitting DMG for notarization using profile: $VLT_NOTARY_PROFILE"
@@ -87,3 +89,4 @@ if [ -n "$SIGN_IDENTITY" ] && [ -n "${VLT_NOTARY_PROFILE:-}" ]; then
 fi
 
 echo "Created macOS installer DMG: $DIST_DIR/$DMG_NAME"
+echo "Created checksum: $DIST_DIR/$DMG_NAME.sha256"

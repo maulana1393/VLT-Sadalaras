@@ -4,6 +4,8 @@ Unduh versi terbaru di https://github.com/maulana1393/VLT-Sadalaras/releases/lat
 
 ## Windows 10 / 11 (64-bit)
 
+Paket rilis resmi menyertakan manifest checksum per platform (`SHA256SUMS-Windows.txt`, `SHA256SUMS-macOS.txt`, atau `SHA256SUMS-Linux.txt`). Gunakan checksum tersebut bila Anda ingin memastikan berkas unduhan sama dengan berkas yang diterbitkan.
+
 **Cara termudah: pemasang (installer)**
 1. Unduh `VLT-Sadalaras-Windows-Setup.exe`, lalu klik dua kali.
 2. Jika Windows menampilkan "Windows protected your PC": klik **More info**, lalu **Run anyway** (aplikasi belum bertanda tangan digital).
@@ -30,6 +32,13 @@ Unduh versi terbaru di https://github.com/maulana1393/VLT-Sadalaras/releases/lat
 
    Atau klik kanan aplikasi, pilih **Buka**, lalu **Buka** lagi. Alternatif lain: **Pengaturan Sistem, Privasi & Keamanan, Tetap Buka** (cukup dilakukan sekali).
 4. Di DAW, lakukan pemindaian ulang plugin (Logic: otomatis; Ableton/Reaper: Rescan). Aplikasi Standalone otomatis mengaktifkan seluruh perangkat MIDI input yang terpasang saat dibuka (termasuk yang dicolokkan belakangan); di DAW, MIDI mengikuti host. Semua fitur (PIANO 88, tur 14 langkah, tempo DAW/internal, WAV ikut tempo) langsung aktif tanpa penyetelan tambahan.
+
+## Linux (x86_64)
+
+1. Unduh `VLT-Sadalaras-Linux-x86_64.tar.gz`, lalu ekstrak ke folder pilihan Anda.
+2. Jalankan `VLT Sadalaras` dari folder hasil ekstrak. `Samples`, `Assets`, `Presets`, dan `Sessions` sudah berada di folder yang sama.
+3. Untuk plugin LV2, salin folder `LV2/VLT Sadalaras.lv2` ke `~/.lv2/`, lalu jalankan pemindaian ulang plugin di DAW Anda.
+4. Gunakan `SHA256SUMS-Linux.txt` untuk memeriksa integritas unduhan bila diperlukan.
 
 **Membangun sendiri dari kode sumber di Mac (opsional):**
 ```bash

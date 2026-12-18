@@ -129,6 +129,20 @@ void SadalarasLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button&
     const bool focused = button.hasKeyboardFocus(true);
     g.setColour(focused ? focusRing : (button.getToggleState() ? accent : border));
     g.drawRoundedRectangle(bounds, 5.0f, focused ? 1.8f : 1.0f);
+
+    // Tombol pemilih daftar (mis. demoMenuButton) digambar panah bawah vektor, bukan huruf "v".
+    if (button.getProperties().contains("vltDrawChevron"))
+    {
+        juce::Path chevron;
+        const auto c = bounds.getCentre();
+        const float w = juce::jmin(bounds.getWidth(), bounds.getHeight()) * 0.26f;
+        chevron.startNewSubPath(c.x - w, c.y - w * 0.5f);
+        chevron.lineTo(c.x, c.y + w * 0.55f);
+        chevron.lineTo(c.x + w, c.y - w * 0.5f);
+        g.setColour(button.findColour(juce::TextButton::textColourOffId));
+        g.strokePath(chevron, juce::PathStrokeType(2.0f, juce::PathStrokeType::curved,
+                                                   juce::PathStrokeType::rounded));
+    }
 }
 
 VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasAudioProcessor& p)
@@ -202,6 +216,7 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
     addAndMakeVisible(demoButton);
 
     demoMenuButton.setTooltip("Pilih sumber rekaman Demo (Sesi DEMO, Recordings, Pad Aktif, Pratinjau Pad, Tempo MIDI, atau Ekspor Demo).");
+    demoMenuButton.getProperties().set("vltDrawChevron", true);
     demoMenuButton.onClick = [this]()
     {
         showToast("Daftar Demo: pilih rekaman audio, pratinjau semua pad, atau pola MIDI.");
@@ -235,7 +250,7 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
     folderButton.setTooltip("Kelola alat musik tambahan, tambah rekaman/pad, ekspor arsip, ganti foto, dan buka folder pustaka.");
     addAndMakeVisible(folderButton);
 
-    guideButton.setTooltip("Buka sambutan awal, tur panduan interaktif 8 langkah, atau ringkasan pintasan papan ketik.");
+    guideButton.setTooltip("Buka sambutan awal, tur panduan interaktif 14 langkah, atau ringkasan pintasan papan ketik.");
     guideButton.onClick = [this]()
     {
         showToast("Panduan VLT Sadalaras: pilih tur interaktif atau ringkasan pintasan.");
@@ -412,7 +427,7 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
     addAndMakeVisible(voiceBadgeLabel);
 
     // Tab 0 Controls
-    variationBox.addItem("Bergilir (Round-Robin)", 1);
+    variationBox.addItem("Bergilir", 1);
     variationBox.addItem("Acak", 2);
     variationBox.addItem("Pilih Manual", 3);
     variationBox.setTooltip("Mode pemilihan variasi bunyi setiap kali nada/pad dimainkan (Bergilir, Acak, atau Pilih Manual).");
@@ -613,7 +628,7 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
     recordWavButton.onClick = [this]() { toggleWavRecording(); };
     addAndMakeVisible(recordWavButton);
 
-    fxHintLabel.setText("Penyetara 3 pita, kehangatan analog, pan kiri-kanan, dan gaung pendopo (klik ganda kenop = kembali ke nilai baku)",
+    fxHintLabel.setText("EQ, kehangatan, pan, dan gaung. Klik ganda kenop untuk reset.",
                         juce::dontSendNotification);
     fxHintLabel.setFont(juce::FontOptions(10.0f));
     fxHintLabel.setJustificationType(juce::Justification::centredLeft);
