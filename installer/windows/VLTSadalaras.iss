@@ -34,6 +34,7 @@ Source: "..\..\build\VLTSadalaras_artefacts\Release\Standalone\VLT Sadalaras.exe
 Source: "..\..\build\VLTSadalaras_artefacts\Release\VST3\VLT Sadalaras.vst3\*"; DestDir: "{commoncf}\VST3\VLT Sadalaras.vst3"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\PANDUAN.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\docs\FORMAT-VLTALAT-v2.md"; DestDir: "{app}\docs"; Flags: ignoreversion
 ; Satu sumber pustaka untuk Standalone dan VST3 (tidak diduplikasi ke {app}).
 Source: "..\..\Samples\*"; DestDir: "{commonappdata}\VLT Sadalaras\Samples"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\..\Assets\*"; DestDir: "{commonappdata}\VLT Sadalaras\Assets"; Flags: ignoreversion recursesubdirs createallsubdirs

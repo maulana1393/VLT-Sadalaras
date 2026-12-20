@@ -22,6 +22,7 @@ Copy-Item (Join-Path $root "README.md") $stage
 if (Test-Path (Join-Path $root "PANDUAN.md")) {
     Copy-Item (Join-Path $root "PANDUAN.md") $stage
 }
+Copy-Item (Join-Path $root "docs\FORMAT-VLTALAT-v2.md") $stage
 Copy-Item (Join-Path $PSScriptRoot "Install_VST3.bat") $stage
 
 if (Test-Path $zipPath) { Remove-Item -Force $zipPath }

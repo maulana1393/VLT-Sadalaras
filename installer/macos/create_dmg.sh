@@ -37,6 +37,7 @@ fi
 if [ -f "$ROOT_DIR/For Mac Os/README_MACOS.txt" ]; then
     cp "$ROOT_DIR/For Mac Os/README_MACOS.txt" "$STAGE_DIR/"
 fi
+cp "$ROOT_DIR/docs/FORMAT-VLTALAT-v2.md" "$STAGE_DIR/"
 
 cp "$ROOT_DIR/installer/macos/Install_Plugins_macOS.command" "$STAGE_DIR/"
 chmod +x "$STAGE_DIR/Install_Plugins_macOS.command"
