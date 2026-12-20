@@ -1,5 +1,5 @@
 ========================================================
-  VLT SADALARAS v1.4.0 - PANDUAN PENGGUNAAN (WINDOWS)
+  VLT SADALARAS v1.5.0 - PANDUAN PENGGUNAAN (WINDOWS)
 ========================================================
 
 Isi paket siap kirim ini:
@@ -35,6 +35,15 @@ Arti Warna Tuts:
 - Abu-abu: belum ada rekaman.
 Legenda warna selalu tampil di bawah keyboard. Setiap tuts juga menampilkan nama nada dan
 frekuensinya mengikuti acuan A4 (baku 440 Hz, bisa diganti 438-446 Hz di baris keyboard).
+
+Pembaruan Utama Versi 1.5.0:
+1. Paket Alat (.vltalat) Versi 2 dengan manifest.xml:
+   - Paket alat kini membawa identitas lengkap: nama alat, kategori, laras, kredit perekam,
+     catatan, dan daftar pad, sehingga alat buatan perekam dapat dibagikan dan diimpor utuh.
+   - Detail format: docs/FORMAT-VLTALAT-v2.md (ikut dalam paket instalasi).
+   - Paket lama tetap dapat diimpor.
+2. Polyphony dinaikkan dari 16 menjadi 32 suara agar pola tabuhan rapat tidak terpotong.
+3. Build rilis terverifikasi otomatis di Windows, macOS, dan Linux.
 
 Pembaruan Utama Versi 1.4.0:
 1. Pemutar Demo Terpadu (Rekaman Audio & MIDI):
