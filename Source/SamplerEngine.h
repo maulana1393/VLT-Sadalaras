@@ -9,7 +9,8 @@
 class SadalarasSamplerEngine
 {
 public:
-    static constexpr int kMaxVoices = 16;
+    // 32 suara: pola tabuhan rapat dan pad bertumpuk tidak lagi cepat terpotong.
+    static constexpr int kMaxVoices = 32;
 
     SadalarasSamplerEngine() = default;
 

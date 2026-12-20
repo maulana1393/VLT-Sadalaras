@@ -1002,6 +1002,37 @@ juce::String VLTSadalarasAudioProcessor::exportAlatPackage(const juce::File& pac
 
     SamplingSession pkg;
     pkg.sessionTitle = "PAKET ALAT: " + alat;
+
+    // --- Manifest v2: identitas alat untuk pengembang/perekam lain ---
+    AlatPackageSpec spec = AlatPackageSpec::fromAlatName(alat);
+    {
+        // Kategori & laras diambil dari baris pertama alat ini bila ada.
+        const auto first = std::find_if(samplingSession.rows.begin(), samplingSession.rows.end(),
+                                         [&](const SamplingSessionRow& r) {
+                                             return r.instrumen.trim().equalsIgnoreCase(alat);
+                                         });
+        if (first != samplingSession.rows.end())
+        {
+            const juce::String laras = first->laras.trim();
+            spec.laras = laras.isEmpty() ? "Non-Laras" : laras;
+        }
+        spec.category = "Alat Tambahan";
+        // Kredit perekam: mic/player dari baris yang memilikinya.
+        for (const auto& r : samplingSession.rows)
+            if (r.instrumen.trim().equalsIgnoreCase(alat))
+            {
+                if (spec.recorder.isEmpty() && r.player.trim().isNotEmpty() && r.player.trim() != "-")
+                    spec.recorder = r.player.trim();
+            }
+    }
+    // Daftar pad unik dari baris sesi.
+    for (const auto& r : samplingSession.rows)
+        if (r.instrumen.trim().equalsIgnoreCase(alat))
+            spec.padNames.addIfNotAlreadyThere(r.teknikArtikulasi.trim().isEmpty() ? "Pad 1" : r.teknikArtikulasi.trim(), true);
+
+    auto root = std::make_unique<juce::XmlElement>("VltAlatPackage");
+    spec.writeToXml(*root);
+
     juce::ZipFile::Builder builder;
     std::map<juce::String, juce::File> nameIndex;
     bool indexBuilt = false;
@@ -1038,6 +1069,15 @@ juce::String VLTSadalarasAudioProcessor::exportAlatPackage(const juce::File& pac
     if (pkg.rows.empty())
         return "Alat ini belum punya pad.";
 
+    // --- manifest.xml (WAJIB, format v2) ---
+    {
+        juce::MemoryOutputStream manifestStream;
+        root->writeTo(manifestStream);
+        builder.addEntry(new juce::MemoryInputStream(manifestStream.getData(), manifestStream.getDataSize(), true),
+                         6, "manifest.xml", juce::Time::getCurrentTime());
+    }
+
+    // --- alat.csv (WAJIB, kompatibilitas v1) ---
     juce::TemporaryFile csvTmp(juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("vlt_alat.csv"));
     juce::String err;
     if (!SessionTemplateIO::saveToCsv(csvTmp.getFile(), pkg, err))
@@ -1046,6 +1086,7 @@ juce::String VLTSadalarasAudioProcessor::exportAlatPackage(const juce::File& pac
     csvTmp.getFile().loadFileAsData(csvData);
     builder.addEntry(new juce::MemoryInputStream(csvData, true), 6, "alat.csv", juce::Time::getCurrentTime());
 
+    // --- foto (opsional) ---
     const auto photo = getAlatImageFile(alat);
     if (photo.existsAsFile())
         builder.addFile(photo, 6, "foto" + photo.getFileExtension().toLowerCase());
@@ -1066,12 +1107,36 @@ juce::String VLTSadalarasAudioProcessor::importAlatPackage(const juce::File& pac
 {
     juce::ZipFile zip(packageFile);
     const int csvIndex = zip.getIndexOfFileName("alat.csv");
-    if (zip.getNumEntries() == 0 || csvIndex < 0)
+    const int manifestIndex = zip.getIndexOfFileName("manifest.xml");
+    if (zip.getNumEntries() == 0 || (csvIndex < 0 && manifestIndex < 0))
         return "Berkas ini bukan paket alat VLT Sadalaras.";
+
+    // --- Manifest v2 (opsional): identitas alat yang lebih kaya dari nama di CSV ---
+    AlatPackageSpec spec;
+    if (manifestIndex >= 0)
+    {
+        std::unique_ptr<juce::InputStream> in(zip.createStreamForEntry(manifestIndex));
+        if (in == nullptr)
+            return "Manifest paket tidak bisa dibaca.";
+        {
+            const juce::String xmlText = in->readEntireStreamAsString();
+            if (auto root = juce::XmlDocument::parse(xmlText))
+            {
+                juce::String manifestErr;
+                if (!AlatPackageSpec::readFromXml(*root, spec, manifestErr))
+                    return manifestErr;
+            }
+            else
+            {
+                return "Manifest paket tidak bisa dibaca sebagai XML.";
+            }
+        }
+    }
 
     auto snap = captureSnapshot();
 
     SamplingSession pkg;
+    if (csvIndex >= 0)
     {
         juce::TemporaryFile csvTmp(juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("vlt_impor.csv"));
         std::unique_ptr<juce::InputStream> in(zip.createStreamForEntry(csvIndex));
@@ -1084,10 +1149,30 @@ juce::String VLTSadalarasAudioProcessor::importAlatPackage(const juce::File& pac
         if (!SessionTemplateIO::loadFromCsv(csvTmp.getFile(), pkg, err))
             return "Isi paket rusak: " + err;
     }
+    else
+    {
+        // Paket v2 tanpa CSV: bangun baris sesi dari daftar pad di manifest.
+        pkg.sessionTitle = "PAKET ALAT: " + spec.name;
+        int n = 1;
+        for (const auto& pad : spec.padNames)
+        {
+            SamplingSessionRow row;
+            row.no = juce::String(n++);
+            row.instrumen = spec.name;
+            row.laras = spec.laras.isEmpty() ? "Non-Laras" : spec.laras;
+            row.teknikArtikulasi = pad;
+            if (spec.recorder.isNotEmpty())
+                row.player = spec.recorder;
+            pkg.rows.push_back(std::move(row));
+        }
+        if (pkg.rows.empty())
+            return "Paket kosong atau terlalu besar.";
+    }
     if (pkg.rows.empty() || pkg.rows.size() > 500)
         return "Paket kosong atau terlalu besar.";
 
-    const juce::String baseName = pkg.rows.front().instrumen.trim();
+    // Nama alat: manifest menang atas nama di CSV; fallback ke baris pertama CSV.
+    juce::String baseName = spec.name.isNotEmpty() ? spec.name : pkg.rows.front().instrumen.trim();
     if (baseName.isEmpty() || baseName.equalsIgnoreCase("demo") || baseName.equalsIgnoreCase("lainnya"))
         return "Nama alat di dalam paket tidak valid.";
     for (int i = 0; i < static_cast<int>(InstrumentId::Lainnya); ++i)
@@ -1106,7 +1191,7 @@ juce::String VLTSadalarasAudioProcessor::importAlatPackage(const juce::File& pac
     for (int i = 0; i < zip.getNumEntries(); ++i)
     {
         const auto* entry = zip.getEntry(i);
-        if (entry == nullptr || i == csvIndex || entry->filename.endsWithChar('/'))
+        if (entry == nullptr || i == csvIndex || i == manifestIndex || entry->filename.endsWithChar('/'))
             continue;
         const auto leaf = juce::File::createLegalFileName(juce::File(entry->filename).getFileName());
         if (leaf.isEmpty())

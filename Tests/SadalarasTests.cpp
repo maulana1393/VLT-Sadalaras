@@ -4,6 +4,7 @@
 #include "SampleBank.h"
 #include "SamplerEngine.h"
 #include "SessionTemplate.h"
+#include "AlatPackageSpec.h"
 #include "AudioDemoPlayer.h"
 #include "MidiDemoPlayer.h"
 #include "PianoKeyboardGeometry.h"
@@ -1102,6 +1103,156 @@ namespace
         player.setTempoRatio(1.0);
         tmp.deleteFile();
     }
+
+    // --- Paket alat .vltalat v2: manifest, validasi, dan polyphony 32 ---
+
+    void testAlatPackageSpecManifest()
+    {
+        AlatPackageSpec spec;
+        spec.name = "Rebab";
+        spec.category = "Alat Tambahan";
+        spec.laras = "Non-Laras";
+        spec.recorder = "Budi Santoso";
+        spec.notes = "Rekaman 2026, mic dinamis";
+        spec.padNames.add("Dung");
+        spec.padNames.add("Tak");
+
+        auto xml = std::make_unique<juce::XmlElement>("VltAlatPackage");
+        spec.writeToXml(*xml);
+
+        // Tulis ke memory, baca kembali, bandingkan.
+        juce::MemoryOutputStream mos;
+        xml->writeTo(mos);
+        auto root = juce::XmlDocument::parse(mos.toString());
+        expect(root != nullptr, "manifest.xml: root element ada");
+
+        AlatPackageSpec read;
+        juce::String err;
+        expect(root != nullptr && AlatPackageSpec::readFromXml(*root, read, err), "manifest.xml: readFromXml sukses");
+        expect(read.name == "Rebab", "manifest.xml: name dipertahankan");
+        expect(read.category == "Alat Tambahan", "manifest.xml: category dipertahankan");
+        expect(read.laras == "Non-Laras", "manifest.xml: laras dipertahankan");
+        expect(read.recorder == "Budi Santoso", "manifest.xml: recorder dipertahankan");
+        expect(read.padNames.size() == 2, "manifest.xml: 2 pad dipertahankan");
+        expect(read.padNames[0] == "Dung" && read.padNames[1] == "Tak", "manifest.xml: nama pad dipertahankan");
+
+        // Versi di luar rentang ditolak.
+        auto badXml = std::make_unique<juce::XmlElement>("VltAlatPackage");
+        badXml->setAttribute("version", 99);
+        badXml->setAttribute("name", "X");
+        juce::String err2;
+        expect(!AlatPackageSpec::readFromXml(*badXml, read, err2), "manifest.xml: version 99 ditolak");
+        expect(err2.isNotEmpty(), "manifest.xml: version di luar rentang memberi pesan error");
+
+        // Tanpa nama ditolak.
+        auto noName = std::make_unique<juce::XmlElement>("VltAlatPackage");
+        noName->setAttribute("version", 2);
+        juce::String err3;
+        expect(!AlatPackageSpec::readFromXml(*noName, read, err3), "manifest.xml: tanpa name ditolak");
+    }
+
+    void testAlatPackageRoundTrip()
+    {
+        auto root = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                        .getChildFile("vltTestAlat_" + juce::String(juce::Random::getSystemRandom().nextInt(1000000)));
+        auto samplesDir = root.getChildFile("Samples").getChildFile("common")
+                              .getChildFile("kendang").getChildFile("test");
+        expect(writeTestAudioFile(samplesDir.getChildFile("test_tone.wav"), false, 44100.0, 2.0),
+               "write test wav for alat package round trip");
+
+        const juce::String alatName = "TestRebab_" + juce::String(juce::Random::getSystemRandom().nextInt(1000000000));
+        {
+            VLTSadalarasAudioProcessor proc;
+            proc.setLibraryRoot(root);
+            proc.reloadActiveBank();
+
+            // Tambah alat "Rebab" dengan 3 pad.
+            juce::StringArray pads { "Dung", "Tak", "Pangsek" };
+            auto err = proc.addAlat(alatName, pads, {});
+            expect(err.isEmpty(), "addAlat test instrument sukses: " + err);
+            expect(proc.getLainnyaAlat() == alatName, "addAlat: nama instrumen test tersimpan");
+
+            // Ekspor paket.
+            auto packageFile = root.getChildFile(alatName + ".vltalat");
+            auto exportErr = proc.exportAlatPackage(packageFile);
+            expect(exportErr.isEmpty() || exportErr.contains("tidak ditemukan"),
+                   "exportAlatPackage sukses atau hanya peringatan rekaman hilang: " + exportErr);
+            expect(packageFile.existsAsFile(), "paket .vltalat tertulis ke disk");
+
+            // Verifikasi isi zip: manifest.xml + alat.csv harus ada.
+            juce::ZipFile zip(packageFile);
+            expect(zip.getNumEntries() >= 2, "paket punya minimal 2 entri (manifest + csv)");
+            expect(zip.getIndexOfFileName("manifest.xml") >= 0, "paket berisi manifest.xml");
+            expect(zip.getIndexOfFileName("alat.csv") >= 0, "paket berisi alat.csv");
+
+            // Impor ke processor baru.
+            VLTSadalarasAudioProcessor proc2;
+            proc2.setLibraryRoot(root);
+            auto importErr = proc2.importAlatPackage(packageFile);
+            expect(importErr.isEmpty(), "importAlatPackage sukses: " + importErr);
+            expect(proc2.getLainnyaAlat().startsWith(alatName),
+                   "importAlatPackage: nama alat dipertahankan atau diberi suffix duplikat; actual=" + proc2.getLainnyaAlat());
+        }
+
+        // Bersihkan berkas impor yang menulis ke folder alat pengguna.
+        juce::String safeName = alatName.toLowerCase();
+        VLTSadalarasAudioProcessor::getUserAlatDirectory()
+            .getChildFile("paket").getChildFile(safeName).deleteRecursively();
+        root.deleteRecursively();
+    }
+
+    void testPolyphonyUpTo32Voices()
+    {
+        // Verifikasi kMaxVoices sudah 32 (bukan 16).
+        expect(SadalarasSamplerEngine::kMaxVoices == 32,
+               "kMaxVoices = 32 (polyphony naik dari 16); actual = " + juce::String(SadalarasSamplerEngine::kMaxVoices));
+
+        // Bangun engine dengan bank berisi beberapa slot, trigger > 16 nada sekaligus,
+        // pastikan tidak ada voice yang hilang.
+        auto bank = std::make_shared<LoadedInstrumentBank>();
+        bank->instrument = InstrumentId::Lainnya;
+        bank->laras = Laras::Slendro;
+
+        auto makeVar = []()
+        {
+            auto v = std::make_shared<SampleVariation>();
+            v->fileName = "dummy.wav";
+            v->buffer.setSize(1, 44100 * 10);
+            v->buffer.clear();
+            return v;
+        };
+
+        // 5 slot x 2 variasi = 10 variasi, cukup untuk trigger 20+ nada.
+        for (int i = 0; i < 5; ++i)
+        {
+            SampleSlot s;
+            s.midiNote = 48 + i;
+            s.label = "Pad " + juce::String(i + 1);
+            s.variations.push_back(makeVar());
+            s.variations.push_back(makeVar());
+            bank->midiToSlotIndex[s.midiNote] = bank->slots.size();
+            bank->slots.push_back(std::move(s));
+        }
+
+        SadalarasSamplerEngine engine;
+        engine.prepareToPlay(44100.0);
+        engine.setBank(std::move(bank));
+        engine.updateParameters(0.01f, 0.5f, 0.8f, 1.0f,
+                                VariationMode::RoundRobin, false, true,
+                                0.0f, 0.0f, 1);
+
+        // Trigger 24 nada (lebih dari 16) tanpa note-off — voice stealing harus aktif.
+        juce::AudioBuffer<float> buf(2, 512);
+        juce::MidiBuffer midi;
+        for (int i = 0; i < 24; ++i)
+            midi.addEvent(juce::MidiMessage::noteOn(1, 48 + (i % 5), 0.9f), 0);
+        engine.renderBlock(buf, midi);
+
+        expect(engine.getActiveVoiceCount() == 24,
+               "active voice count = 24 setelah 24 note-on; actual = " + juce::String(engine.getActiveVoiceCount()));
+        expect(engine.getTriggerCount() == 24,
+               "trigger count = 24; actual = " + juce::String(engine.getTriggerCount()));
+    }
 }
 
 int main()
@@ -1123,6 +1274,9 @@ int main()
     testSamplerEngineFollowsTempo();
     testMidiExportWithTempoMap();
     testAudioDemoPlayerTempoRatioDuration();
+    testAlatPackageSpecManifest();
+    testAlatPackageRoundTrip();
+    testPolyphonyUpTo32Voices();
     if (gFailures == 0)
     {
         std::cout << "ALL TESTS PASSED\n";

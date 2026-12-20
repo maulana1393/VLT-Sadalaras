@@ -9,6 +9,7 @@
 #include "SampleBank.h"
 #include "SamplerEngine.h"
 #include "SessionTemplate.h"
+#include "AlatPackageSpec.h"
 #include <atomic>
 
 class VLTSadalarasAudioProcessor final : public juce::AudioProcessor,
@@ -87,6 +88,7 @@ public:
     juce::String deleteAlat();
 
     // Paket alat (.vltalat, berkas zip) & ekspor berkas rekaman.
+    // Format v2: manifest.xml + alat.csv + rekaman/* + foto (lihat AlatPackageSpec.h).
     juce::String exportAlatPackage(const juce::File& packageFile);
     juce::String exportActiveInstrumentArchive(const juce::File& packageFile);
     juce::String exportRecordingFile(const juce::File& sourceFile, const juce::File& targetFile) const;
