@@ -48,6 +48,16 @@ jobs:
             libgl1-mesa-dev \
             pkg-config
 
+      - name: Add swap space (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo swapoff -a || true
+          sudo dd if=/dev/zero of=/mnt/swapfile bs=1M count=4096 status=none
+          sudo chmod 600 /mnt/swapfile
+          sudo mkswap /mnt/swapfile
+          sudo swapon /mnt/swapfile
+          free -h
+
       - name: Configure CMake
         run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DVLT_BUILD_TESTS=ON
 
@@ -56,11 +66,23 @@ jobs:
         run: cmake --build build --config Release --parallel
 
       - name: Build
-        if: runner.os != 'Windows'
+        if: runner.os == 'macOS'
         shell: bash
         run: |
           set -o pipefail
-          if ! cmake --build build --config Release --parallel 2>&1 | tee build.log; then
+          if ! cmake --build build --config Release --parallel 3 2>&1 | tee build.log; then
+            grep -E "error:|fatal error:|undefined reference|Undefined symbols|ld: symbol" build.log | head -n 40 | while IFS= read -r line; do
+              echo "::error::${line}"
+            done
+            exit 1
+          fi
+
+      - name: Build
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -o pipefail
+          if ! cmake --build build --config Release --parallel 2 2>&1 | tee build.log; then
             grep -E "error:|fatal error:|undefined reference|Undefined symbols|ld: symbol" build.log | head -n 40 | while IFS= read -r line; do
               echo "::error::${line}"
             done
