@@ -1,5 +1,5 @@
 ========================================================
-  VLT SADALARAS v1.5.0 - PANDUAN INSTALASI (MACOS)
+  VLT SADALARAS v1.6.0 - PANDUAN INSTALASI (MACOS)
 ========================================================
 
 Diuji dan dibangun native sebagai Universal Binary untuk:
@@ -50,6 +50,26 @@ Arti Warna Tuts:
 - Abu-abu: belum ada rekaman.
 Legenda warna selalu tampil di bawah keyboard. Setiap tuts juga menampilkan nama nada dan
 frekuensinya mengikuti acuan A4 (baku 440 Hz, bisa diganti 438-446 Hz di baris keyboard).
+
+Pembaruan Utama Versi 1.6.0:
+1. Piano 88 menjadi tampilan utama:
+   - Saat pertama dibuka, tampilan awal adalah piano lengkap A0-C8, sama untuk semua instrumen.
+   - Tombol "Tampilan" berganti langsung Piano 88 dan Pad; pilihan tersimpan global dan
+     berlaku pada semua instrumen (TUTS tetap tersedia sebagai mode lanjutan).
+2. Menaruh audio pada nada pilihan:
+   - Seret berkas .wav, .aif, .aiff, atau .flac ke tuts piano. Tuts yang sudah terisi
+     menambah variasi bunyi; tuts kosong langsung dibuatkan nada baru pada nada itu
+     (mapping MIDI custom tersimpan pada sesi dan bisa diurungkan dengan Cmd+Z).
+   - Nada rekaman tidak diubah secara otomatis (tanpa konversi 12-TET).
+3. Geser rentang piano per oktaf:
+   - Tombol "- Oktaf" / "+ Oktaf" menggeser tampilan piano satu oktaf, berhenti di batas
+     A0-C8 tanpa berputar. Menggeser tampilan tidak mengubah posisi rekaman tersimpan.
+4. Pusat Bantuan pilihan-topik:
+   - Menu "Panduan" > "Tanya tentang aplikasi" membuka daftar topik: memasukkan audio,
+     menggeser oktaf, mendengar bunyi, beralih Piano/Pad, dan mengganti/menghapus audio.
+   - Setiap jawaban menyorot bagian layar yang terkait dan bisa ditutup kapan saja.
+5. Paket Alat (.vltalat) Versi 2 dengan manifest.xml tetap bisa diimpor dari versi lama,
+   dan polyphony 32 suara dipertahankan.
 
 Pembaruan Utama Versi 1.5.0:
 1. Paket Alat (.vltalat) Versi 2 dengan manifest.xml: nama alat, kategori, laras, kredit perekam,
