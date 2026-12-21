@@ -498,25 +498,53 @@ void SessionEditorContent::importSessionFile()
                             ? SessionTemplateIO::loadFromXlsx(file, loaded, err)
                             : SessionTemplateIO::loadFromCsv(file, loaded, err);
 
-        if (ok)
-        {
-            safe->session = std::move(loaded);
-            safe->undoHistory.clear();
-            safe->undoButton.setEnabled(false);
-            safe->activeCsvFile = file.hasFileExtension(".csv")
-                                      ? file
-                                      : VLTSadalarasAudioProcessor::getUserSessionsDirectory()
-                                            .getChildFile(file.getFileNameWithoutExtension() + ".csv");
-            safe->sessionTitleEdit.setText(safe->session.sessionTitle, false);
-            safe->instrumentFilter.setSelectedId(1, juce::dontSendNotification);
-            safe->searchBox.clear();
-            safe->rebuildFilterAndTable();
-            safe->notifyChanged(true);
-        }
-        else
+        if (!ok)
         {
             safe->statusLabel.setText("Galat: " + err, juce::dontSendNotification);
+            return;
         }
+
+        // Tanya pengguna: gabungkan ke sesi aktif (default) atau ganti seluruh sesi?
+        auto* aw = new juce::AlertWindow("Impor Sesi Sampling",
+                                         "Berkas \"" + file.getFileName() + "\" berisi "
+                                             + juce::String(static_cast<int>(loaded.rows.size())) + " baris data.",
+                                         juce::MessageBoxIconType::NoIcon,
+                                         safe->getTopLevelComponent());
+        aw->addButton("Gabungkan ke sesi aktif", 1, juce::KeyPress(juce::KeyPress::returnKey));
+        aw->addButton("Ganti seluruh sesi", 2);
+        aw->addButton("Batal", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+
+        juce::Component::SafePointer<SessionEditorContent> safeInner(safe);
+        aw->enterModalState(true, juce::ModalCallbackFunction::create([safeInner, aw, loaded, file](int result) mutable
+        {
+            if (safeInner == nullptr || result == 0)
+                return;
+
+            if (result == 2)
+            {
+                safeInner->session = loaded;
+                safeInner->undoHistory.clear();
+                safeInner->undoButton.setEnabled(false);
+                safeInner->statusLabel.setText("Sesi diganti: " + juce::String(static_cast<int>(loaded.rows.size()))
+                                                   + " baris diimpor.",
+                                               juce::dontSendNotification);
+            }
+            else
+            {
+                const juce::String summary = SessionTemplateIO::mergeInto(safeInner->session, loaded);
+                safeInner->statusLabel.setText("Impor digabung: " + summary, juce::dontSendNotification);
+            }
+
+            safeInner->activeCsvFile = file.hasFileExtension(".csv")
+                                           ? file
+                                           : VLTSadalarasAudioProcessor::getUserSessionsDirectory()
+                                                 .getChildFile(file.getFileNameWithoutExtension() + ".csv");
+            safeInner->sessionTitleEdit.setText(safeInner->session.sessionTitle, false);
+            safeInner->instrumentFilter.setSelectedId(1, juce::dontSendNotification);
+            safeInner->searchBox.clear();
+            safeInner->rebuildFilterAndTable();
+            safeInner->notifyChanged(true);
+        }), true);
     });
 }
 

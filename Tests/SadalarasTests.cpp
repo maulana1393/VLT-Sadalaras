@@ -1266,6 +1266,48 @@ namespace
     }
 }
 
+void testSessionMergeIntoAndPianoHitTest()
+{
+    using namespace PianoKeyboardGeometry;
+
+    // mergeInto: baris kosong dilewati, nomor baris dihitung ulang, sesi aktif tidak hilang.
+    {
+        SamplingSession target;
+        SamplingSessionRow base;
+        base.no = "1";
+        base.instrumen = "KENDANG";
+        base.teknikArtikulasi = "Dung";
+        target.rows.push_back(base);
+
+        SamplingSession incoming;
+        SamplingSessionRow a; a.instrumen = "GONG"; a.teknikArtikulasi = "Gong Ageng";
+        SamplingSessionRow b; b.instrumen = "GONG"; b.keterangan = "deskripsi tanpa teknik";
+        SamplingSessionRow c; // baris kosong -> dilewati
+        incoming.rows = { a, b, c };
+
+        const auto summary = SessionTemplateIO::mergeInto(target, incoming);
+        expect(target.rows.size() == 3, "merge: 1 existing + 2 incoming rows");
+        expect(target.rows[1].instrumen == "GONG" && target.rows[1].teknikArtikulasi == "Gong Ageng",
+               "merge: incoming row appended");
+        expect(target.rows[1].no == "2" && target.rows[2].no == "3", "merge: row numbers renumbered");
+        expect(summary.contains("2 baris ditambahkan") && summary.contains("1 baris dilewati"),
+               "merge: summary counts added and skipped");
+    }
+
+    // Hit-test piano mengikuti area gambar (22 px legenda di bawah).
+    {
+        const juce::Rectangle<float> area(0.0f, 0.0f, 520.0f, 200.0f);
+        const auto trimmed = area.withTrimmedBottom(22.0f);
+        expect(trimmed.getHeight() == 178.0f, "piano hit-test: legend strip 22px excluded");
+        // Titik di 10px teratas tuts putih pertama (A0) -> nada 21.
+        expect(pianoRangeMidiNoteAtPoint(trimmed, 21, { 5.0f, 8.0f }) == 21,
+               "piano hit-test: first white key at top of trimmed area");
+        // Titik di strip legenda (di luar area terpangkas) tidak mengenai tuts apa pun.
+        expect(pianoRangeMidiNoteAtPoint(trimmed, 21, { 5.0f, 190.0f }) == -1,
+               "piano hit-test: legend strip returns no note");
+    }
+}
+
 int main()
 {
     testSampleBankMultiFormatAndSourceTracking();
@@ -1288,6 +1330,7 @@ int main()
     testAlatPackageSpecManifest();
     testAlatPackageRoundTrip();
     testPolyphonyUpTo32Voices();
+    testSessionMergeIntoAndPianoHitTest();
     if (gFailures == 0)
     {
         std::cout << "ALL TESTS PASSED\n";

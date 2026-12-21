@@ -256,27 +256,53 @@ bool VLTSadalarasAudioProcessor::saveSessionAutosave()
                                         samplingSession, err);
 }
 
-void VLTSadalarasAudioProcessor::moveSlot(int fromIndex, int toIndex)
+juce::String VLTSadalarasAudioProcessor::moveSlot(int fromIndex, int toIndex)
 {
     juce::StringArray order;
     int instIdx = 0;
+    bool pianoLayout = false;
     {
         const juce::ScopedLock lock(bankLock);
         if (activeBank == nullptr)
-            return;
+            return "Instrumen belum siap.";
         instIdx = static_cast<int>(activeBank->instrument);
         const int n = static_cast<int>(activeBank->slots.size());
         if (fromIndex < 0 || fromIndex >= n || toIndex < 0 || toIndex >= n || fromIndex == toIndex)
-            return;
+            return {};
         for (const auto& s : activeBank->slots)
             order.add(s.keyId);
         const juce::String moved = order[fromIndex];
         order.remove(fromIndex);
         order.insert(toIndex, moved);
+        pianoLayout = activePianoLayout;
     }
 
     // Simpan keadaan sebelum reorder agar Ctrl+Z bisa mengurungkan.
     auto snap = captureSnapshot();
+
+    if (pianoLayout)
+    {
+        // Tampilan piano diurutkan berdasarkan nada MIDI (pitch), jadi menggeser
+        // "urutan slot" tidak terlihat efeknya. Geser di piano berarti memindahkan
+        // rekaman dari nada asal ke nada tujuan: pad asal jadi kosong, pad tujuan
+        // menerima seluruh variasi. Urutan tuts tetap pitch A0-C8.
+        const int fromNote = [&]
+        {
+            const juce::ScopedLock lock(bankLock);
+            return activeBank != nullptr && fromIndex < static_cast<int>(activeBank->slots.size())
+                       ? activeBank->slots[static_cast<size_t>(fromIndex)].midiNote : -1;
+        }();
+        const int toNote = [&]
+        {
+            const juce::ScopedLock lock(bankLock);
+            return activeBank != nullptr && toIndex < static_cast<int>(activeBank->slots.size())
+                       ? activeBank->slots[static_cast<size_t>(toIndex)].midiNote : -1;
+        }();
+        if (fromNote < 0 || toNote < 0)
+            return {};
+        return moveRecordings(fromNote, toNote);
+    }
+
     {
         const juce::ScopedLock lock(bankLock);
         padOrder[instIdx] = order;
@@ -287,6 +313,7 @@ void VLTSadalarasAudioProcessor::moveSlot(int fromIndex, int toIndex)
 
     saveSessionAutosave();
     reloadActiveBank();
+    return {};
 }
 
 // ---------------------------------------------------------------------------
@@ -671,6 +698,77 @@ juce::String VLTSadalarasAudioProcessor::addRecordingsToMidiNote(int midiNote, c
         row.wavPath = file.getFullPathName();
         samplingSession.rows.push_back(std::move(row));
     }
+    commitPadEdit(std::move(snap));
+    return {};
+}
+
+juce::String VLTSadalarasAudioProcessor::moveRecordings(int fromMidiNote, int toMidiNote)
+{
+    auto bank = getActiveBankSnapshot();
+    if (bank == nullptr || !PianoKeyboardGeometry::isValidNote(fromMidiNote)
+        || !PianoKeyboardGeometry::isValidNote(toMidiNote))
+        return "Nada piano tidak valid.";
+
+    const auto fromIt = bank->midiToSlotIndex.find(fromMidiNote);
+    if (fromIt == bank->midiToSlotIndex.end())
+        return "Pad asal tidak ditemukan.";
+    const auto& fromSlot = bank->slots[static_cast<size_t>(fromIt->second)];
+    if (fromSlot.variations.empty())
+        return "Pad asal tidak memiliki rekaman.";
+
+    const auto info = InstrumentModel::getInfo(bank->instrument);
+    PadContext ctx;
+    {
+        const juce::ScopedLock lock(bankLock);
+        ctx = { bank->instrument, bank->laras, info.usesLarasScale, lainnyaAlat };
+    }
+
+    // Teknik/baris tujuan: pad nada tujuan bila ada, kalau tidak dibuat lewat kunci midi_<nada>.
+    const auto toIt = bank->midiToSlotIndex.find(toMidiNote);
+    const SampleSlot* toSlot = toIt != bank->midiToSlotIndex.end()
+                                   ? &bank->slots[static_cast<size_t>(toIt->second)] : nullptr;
+    const juce::String toTeknik = toSlot != nullptr
+        ? ((info.usesLarasScale && toSlot->octave > 0) ? toSlot->keyId : toSlot->label)
+        : SampleBankLoader::customMidiKeyId(toMidiNote);
+
+    auto snap = captureSnapshot();
+
+    // Retarget setiap baris sesi milik pad asal menuju teknik pad tujuan.
+    // Baris pad tujuan yang masih kosong dipakai dulu (tidak membuat baris ganda).
+    bool movedAny = false;
+    for (auto& row : samplingSession.rows)
+    {
+        if (!rowBelongsToSlot(row, ctx, fromSlot) || row.wavPath.trim().isEmpty())
+            continue;
+        // Pad tujuan kosong? Isi barisnya dulu sebelum menambah baris baru.
+        bool filled = false;
+        if (toSlot != nullptr)
+        {
+            for (auto& target : samplingSession.rows)
+            {
+                if (target.wavPath.trim().isEmpty() && rowBelongsToSlot(target, ctx, *toSlot))
+                {
+                    target.wavPath = row.wavPath;
+                    filled = true;
+                    break;
+                }
+            }
+        }
+        if (!filled)
+        {
+            row.teknikArtikulasi = toTeknik;
+            row.keterangan = "Nada MIDI " + juce::MidiMessage::getMidiNoteName(toMidiNote, true, true, 3);
+        }
+        else
+        {
+            row.wavPath = {};
+        }
+        movedAny = true;
+    }
+
+    if (!movedAny)
+        return "Tidak ada rekaman yang bisa digeser.";
+
     commitPadEdit(std::move(snap));
     return {};
 }

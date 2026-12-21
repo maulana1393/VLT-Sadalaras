@@ -329,7 +329,12 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
 
     larasKeyboard.onSlotMoved = [this](int from, int to)
     {
-        audioProcessor.moveSlot(from, to);
+        const juce::String err = audioProcessor.moveSlot(from, to);
+        if (err.isNotEmpty())
+        {
+            showToast(err);
+            return;
+        }
         refreshInstrumentView();
         larasKeyboard.setSelectedSlotIndex(to);
         refreshVariationPanel(to);
@@ -363,7 +368,12 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
         const int cur = larasKeyboard.getSelectedSlotIndex();
         if (cur > 0)
         {
-            audioProcessor.moveSlot(cur, cur - 1);
+            const juce::String err = audioProcessor.moveSlot(cur, cur - 1);
+            if (err.isNotEmpty())
+            {
+                showToast(err);
+                return;
+            }
             refreshInstrumentView();
             larasKeyboard.setSelectedSlotIndex(cur - 1);
             refreshVariationPanel(cur - 1);
@@ -377,7 +387,12 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
         const int cur = larasKeyboard.getSelectedSlotIndex();
         if (bank != nullptr && cur >= 0 && cur + 1 < static_cast<int>(bank->slots.size()))
         {
-            audioProcessor.moveSlot(cur, cur + 1);
+            const juce::String err = audioProcessor.moveSlot(cur, cur + 1);
+            if (err.isNotEmpty())
+            {
+                showToast(err);
+                return;
+            }
             refreshInstrumentView();
             larasKeyboard.setSelectedSlotIndex(cur + 1);
             refreshVariationPanel(cur + 1);
@@ -395,8 +410,8 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
                                "Susun Urutan Pad",
                                "Mode Susun Pad aktif. Seret satu pad atau tuts ke posisi baru; pad lain bergeser mengisi tempatnya dan isi pad ikut berpindah.\n"
                                "Cara lain: tahan Shift lalu seret, atau Shift + panah kiri/kanan.\n"
-                               "Berlaku sama pada tampilan PAD, TUTS, dan PIANO 88. Tekan "
-                                   + cmdKeyLabel() + "+Z untuk mengurungkan urutan.");
+                               "Pada tampilan PAD dan TUTS urutan pad bergeser. Pada PIANO 88, rekaman dipindahkan "
+                               "ke tuts tujuan (pad asal jadi kosong). Tekan " + cmdKeyLabel() + "+Z untuk mengurungkan.");
     };
 
     variationPanel.onResetPadOrder = [this]()
@@ -657,6 +672,7 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
         if (savedLayout.equalsIgnoreCase("pad")) initialMode = LarasKeyboardComponent::LayoutMode::Pad;
         else if (savedLayout.equalsIgnoreCase("tuts")) initialMode = LarasKeyboardComponent::LayoutMode::Tuts;
         larasKeyboard.setLayoutMode(initialMode);
+        audioProcessor.setActivePianoLayout(initialMode == LarasKeyboardComponent::LayoutMode::Piano88);
     }
     refreshKeyboardLayoutUi();
 
@@ -807,6 +823,7 @@ void VLTSadalarasAudioProcessorEditor::toggleKeyboardLayout()
 
     larasKeyboard.setLayoutMode(next);
     audioProcessor.setAppSetting("keyboardLayout", saved);
+    audioProcessor.setActivePianoLayout(next == LarasKeyboardComponent::LayoutMode::Piano88);
     refreshKeyboardLayoutUi();
     refreshVariationPanel(larasKeyboard.getSelectedSlotIndex());
 

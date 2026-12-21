@@ -370,8 +370,9 @@ int LarasKeyboardComponent::findSlotIndexAt(juce::Point<int> pos) const
 
     if (isPiano88LayoutActive())
     {
+        // Sama dengan paint: 22 px legenda di bawah, agar klik/seret tepat di tuts yang digambar.
         const int note = PianoKeyboardGeometry::pianoRangeMidiNoteAtPoint(
-            area.withTrimmedBottom(16).toFloat(), pianoRangeStartNote, pos.toFloat());
+            area.withTrimmedBottom(22).toFloat(), pianoRangeStartNote, pos.toFloat());
         return findSlotIndexForMidiNote(note);
     }
 
@@ -399,10 +400,12 @@ juce::Rectangle<float> LarasKeyboardComponent::keyRect(int slotIndex) const
 {
     if (currentBank == nullptr || slotIndex < 0 || slotIndex >= static_cast<int>(currentBank->slots.size()))
         return {};
-    const auto area = padArea().withTrimmedBottom(16);
+    const auto area = padArea();
     if (isPiano88LayoutActive())
-        return PianoKeyboardGeometry::pianoRangeKeyRect(area.toFloat(), pianoRangeStartNote,
-                                                   currentBank->slots[static_cast<size_t>(slotIndex)].midiNote);
+        return PianoKeyboardGeometry::pianoRangeKeyRect(
+                   area.withTrimmedBottom(22).toFloat(), pianoRangeStartNote,
+                   currentBank->slots[static_cast<size_t>(slotIndex)].midiNote);
+
     const int count = static_cast<int>(currentBank->slots.size());
     const float gap = 2.0f;
     const float keyW = static_cast<float>(area.getWidth()) / static_cast<float>(juce::jmax(1, count));
@@ -559,6 +562,9 @@ void LarasKeyboardComponent::mouseDown(const juce::MouseEvent& e)
             onSlotContextMenu(idx);
         return;
     }
+    // Strip di bawah tuts piano (22 px legenda) berfungsi sebagai tombol geser oktaf.
+    if (isPiano88LayoutActive() && !canReorder() && handlePianoRangeClick(e.getPosition()))
+        return;
     if ((reorderMode || e.mods.isShiftDown()) && canReorder())
     {
         dragFromIndex = findSlotIndexAt(e.getPosition());

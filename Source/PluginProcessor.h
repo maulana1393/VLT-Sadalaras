@@ -67,8 +67,13 @@ public:
     bool saveSessionAutosave();
 
     // Urutan pad yang digeser pengguna; dipakai juga sebagai urutan nomor MIDI.
-    void moveSlot(int fromIndex, int toIndex);
+    // Hasil: teks kosong bila berhasil, atau pesan galat (mis. pad asal kosong).
+    juce::String moveSlot(int fromIndex, int toIndex);
     void resetPadOrder();
+    // Geser di tampilan piano: pindahkan rekaman dari nada asal ke nada tujuan.
+    juce::String moveRecordings(int fromMidiNote, int toMidiNote);
+    // Diset editor: true saat tampilan Piano 88 aktif (moveSlot memakai semantik piano).
+    void setActivePianoLayout(bool pianoLayout) noexcept { activePianoLayout = pianoLayout; }
 
     // Alat tambahan ("Lainnya") dan CRUD pad dari jendela utama. Semua fungsi di bawah mengubah sesi,
     // menyimpan otomatis, dan memuat ulang bank. Hasil: teks kosong bila berhasil, atau pesan galat.
@@ -315,6 +320,7 @@ private:
     std::shared_ptr<LoadedInstrumentBank> activeBank;
     InstrumentId loadedInstrument = InstrumentId::Kendang;
     Laras loadedLaras = Laras::Slendro;
+    bool activePianoLayout = true;   // tampilan Piano 88 aktif (semantik geser per nada)
     std::atomic<bool> loadingBank { false };
     std::atomic<bool> bankReloadNeeded { true };
     std::atomic<float> outputLevelL { 0.0f };

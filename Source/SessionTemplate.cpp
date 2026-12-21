@@ -17,6 +17,25 @@ SamplingSession SessionTemplateIO::createEmptyTemplate(const juce::String& title
     return session;
 }
 
+juce::String SessionTemplateIO::mergeInto(SamplingSession& target, const SamplingSession& incoming)
+{
+    int added = 0, skipped = 0;
+    for (const auto& row : incoming.rows)
+    {
+        // Baris benar-benar kosong (tanpa teknik dan tanpa deskripsi) tidak diperhitungkan.
+        if (row.teknikArtikulasi.trim().isEmpty() && row.keterangan.trim().isEmpty()
+            && row.wavPath.trim().isEmpty())
+        {
+            ++skipped;
+            continue;
+        }
+        target.rows.push_back(row);
+        target.rows.back().no = juce::String(target.rows.size());
+        ++added;
+    }
+    return juce::String(added) + " baris ditambahkan; " + juce::String(skipped) + " baris dilewati (kosong).";
+}
+
 juce::String SessionTemplateIO::extractSharedStringText(const juce::XmlElement& siElement)
 {
     juce::String result;

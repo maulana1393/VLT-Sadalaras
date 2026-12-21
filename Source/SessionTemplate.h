@@ -34,6 +34,10 @@ public:
     static int normalizeProfessionalLanguage(SamplingSession& session);
     static juce::String buildQualityAdvice(const SamplingSession& session, bool& isCompleteOut);
 
+    // Gabungkan baris sesi lain ke sesi aktif tanpa menghapus baris yang sudah ada.
+    // Ringkasan: "N baris ditambahkan; M dilewati (kosong)." Kesalahan parsing dilempar ke errorOut.
+    static juce::String mergeInto(SamplingSession& target, const SamplingSession& incoming);
+
 private:
     static juce::String extractSharedStringText(const juce::XmlElement& siElement);
     static int columnLettersToIndex(const juce::String& cellRef);

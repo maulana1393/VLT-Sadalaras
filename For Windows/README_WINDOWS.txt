@@ -1,5 +1,5 @@
 ========================================================
-  VLT SADALARAS v1.6.0 - PANDUAN PENGGUNAAN (WINDOWS)
+  VLT SADALARAS v1.6.1 - PANDUAN PENGGUNAAN (WINDOWS)
 ========================================================
 
 Isi paket siap kirim ini:
@@ -35,6 +35,19 @@ Arti Warna Tuts:
 - Abu-abu: belum ada rekaman.
 Legenda warna selalu tampil di bawah keyboard. Setiap tuts juga menampilkan nama nada dan
 frekuensinya mengikuti acuan A4 (baku 440 Hz, bisa diganti 438-446 Hz di baris keyboard).
+
+Pembaruan Utama Versi 1.6.1:
+1. Geser pad pada tampilan PIANO 88 kini berfungsi:
+   - Seret tuts berisi rekaman ke tuts lain (mode Susun Pad aktif atau Shift + seret):
+     seluruh rekaman pindah ke tuts tujuan, tuts asal menjadi kosong, dan urutan nada
+     tetap mengikuti pitch A0-C8. Galat (mis. tuts asal kosong) ditampilkan sebagai pesan.
+   - Klik tuts saat mode Susun Pad aktif tetap membunyikan pad (perbaikan area klik
+     agar tepat pada tuts yang digambar).
+2. Impor Excel/CSV mode Gabung:
+   - Tombol "Impor" di jendela Sesi kini menanyakan: Gabungkan ke sesi aktif (default)
+     atau Ganti seluruh sesi. Mode gabung menambah baris baru tanpa menghapus baris
+     yang sudah ada, dan menampilkan ringkasan "N baris ditambahkan; M dilewati".
+   - Baris yang benar-benar kosong otomatis dilewati.
 
 Pembaruan Utama Versi 1.6.0:
 1. Piano 88 menjadi tampilan utama:
