@@ -1,5 +1,5 @@
 ========================================================
-  VLT SADALARAS v1.6.1 - PANDUAN INSTALASI (MACOS)
+  VLT SADALARAS v1.6.2 - PANDUAN INSTALASI (MACOS)
 ========================================================
 
 Diuji dan dibangun native sebagai Universal Binary untuk:
@@ -63,6 +63,17 @@ Pembaruan Utama Versi 1.6.1:
      atau Ganti seluruh sesi. Mode gabung menambah baris baru tanpa menghapus baris
      yang sudah ada, dan menampilkan ringkasan "N baris ditambahkan; M dilewati".
    - Baris yang benar-benar kosong otomatis dilewati.
+
+Pembaruan Utama Versi 1.6.2:
+1. Aturan 1 tuts = 1 bunyi pada Piano 88:
+   - Menaruh berkas audio ke tuts yang sudah terisi kini MENGGANTI bunyi tuts itu,
+     bukan menambah variasi. Tuts hitam (kres/mol) juga bisa diisi audio.
+   - Jika lebih dari satu berkas dijatuhkan sekaligus, hanya berkas pertama yang
+     dipakai dan aplikasi memberi peringatan.
+2. Geser rekaman antar tuts tidak lagi menghasilkan dua bunyi pada satu tuts:
+   - Tuts tujuan yang sudah terisi akan BERTUKAR isi dengan tuts asal (audio asal
+     pindah ke tujuan, audio tujuan pindah ke asal).
+   - Sisa variasi ganda dari sesi lama otomatis dirapikan menjadi satu bunyi per tuts.
 
 Pembaruan Utama Versi 1.6.0:
 1. Piano 88 menjadi tampilan utama:

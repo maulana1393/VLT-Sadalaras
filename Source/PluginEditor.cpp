@@ -322,8 +322,8 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
     larasKeyboard.onPianoNoteFilesDropped = [this](int note, const juce::Array<juce::File>& files)
     {
         afterPadChange(audioProcessor.addRecordingsToMidiNote(note, files),
-                       juce::String(files.size()) + " berkas ditambahkan pada tuts "
-                           + juce::MidiMessage::getMidiNoteName(note, true, true, 3));
+                       "Bunyi tuts " + juce::MidiMessage::getMidiNoteName(note, true, true, 3)
+                           + " diganti (1 tuts = 1 bunyi).");
     };
     larasKeyboard.onSlotContextMenu = [this](int slot) { showPadMenu(slot); };
 
