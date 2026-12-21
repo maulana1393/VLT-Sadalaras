@@ -26,6 +26,7 @@ TutorialOverlay::TutorialOverlay()
         }
     };
 
+
     dontShowToggle.setColour(juce::ToggleButton::textColourId, SadalarasPalette::textMuted);
     dontShowToggle.setColour(juce::ToggleButton::tickColourId, SadalarasPalette::accent);
 
@@ -105,9 +106,28 @@ void TutorialOverlay::showStep(int index)
     }
     else
     {
-        prevButton.setVisible(currentIndex > 0);
-        nextButton.setButtonText(isLast ? "Selesai" : "Lanjut");
+        prevButton.setVisible(step.choices.empty() && currentIndex > 0);
+        nextButton.setButtonText(isLast || step.closeOnNext ? "Selesai" : "Lanjut");
+        nextButton.setVisible(step.choices.empty());
         skipButton.setButtonText("Tutup");
+    }
+
+    for (auto& choice : choiceButtons)
+    {
+        removeChildComponent(choice.get());
+        choice->setVisible(false);
+    }
+    choiceButtons.clear();
+    for (size_t i = 0; i < step.choices.size(); ++i)
+    {
+        auto button = std::make_unique<juce::TextButton>(step.choices[i].label);
+        button->onClick = [this, jump = step.choices[i].jumpIndex]()
+        {
+            if (jump >= 0)
+                showStep(jump);
+        };
+        addAndMakeVisible(*button);
+        choiceButtons.push_back(std::move(button));
     }
 
     const bool hasAlt = step.altLabel.isNotEmpty() && step.altJumpIndex >= 0
@@ -136,8 +156,10 @@ void TutorialOverlay::layoutCard()
     const auto& step = steps[static_cast<size_t>(currentIndex)];
     spotlightRect = (step.targetBounds != nullptr) ? step.targetBounds() : juce::Rectangle<int>();
 
-    const int cardW = step.isWelcome ? juce::jmin(560, getWidth() - 40) : juce::jmin(470, getWidth() - 40);
-    const int desiredH = step.isWelcome ? 276 : 288;
+    const int extraChoices = step.choices.empty() ? 0 : static_cast<int>(step.choices.size()) * 40;
+    const int cardW = step.isWelcome ? juce::jmin(560, getWidth() - 40)
+                                   : (step.choices.empty() ? juce::jmin(470, getWidth() - 40) : juce::jmin(520, getWidth() - 40));
+    const int desiredH = (step.isWelcome ? 276 : 288) + extraChoices;
     const int cardH = juce::jmin(desiredH, juce::jmax(190, getHeight() - 32));
 
     if (step.isWelcome || spotlightRect.isEmpty())
@@ -170,6 +192,17 @@ void TutorialOverlay::layoutCard()
     auto toggleRow = inner.removeFromBottom(22);
 
     dontShowToggle.setBounds(toggleRow);
+
+    if (! step.choices.empty())
+    {
+        inner.removeFromBottom(4);
+        auto choiceArea = inner.removeFromBottom(static_cast<int>(step.choices.size()) * 40);
+        for (auto& choice : choiceButtons)
+        {
+            choice->setBounds(choiceArea.removeFromTop(36).reduced(0, 2));
+            choiceArea.removeFromTop(4);
+        }
+    }
 
     const int nextW = step.isWelcome ? 148 : 92;
     const int skipW = step.isWelcome ? 136 : 74;
@@ -258,7 +291,8 @@ void TutorialOverlay::paint(juce::Graphics& g)
     g.drawRoundedRectangle(cardF, 10.0f, 1.8f);
 
     auto area = cardRect.reduced(16, 14);
-    area.removeFromBottom(62); // ruang toggle & tombol
+    const int choiceReserve = step.choices.empty() ? 0 : static_cast<int>(step.choices.size()) * 40 + 4;
+    area.removeFromBottom(62 + choiceReserve); // ruang toggle, tombol, dan pilihan
 
     // Header badge langkah
     auto topRow = area.removeFromTop(18);

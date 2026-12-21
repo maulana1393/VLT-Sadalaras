@@ -90,8 +90,10 @@ public:
 
     static bool isSupportedAudioFile(const juce::File& file);
     static juce::String getAudioWildcard();
+    static juce::String customMidiKeyId(int midiNote);
+    static int midiNoteFromCustomKeyId(const juce::String& keyId) noexcept;
 
-    // Membaca tag tempo dari nama berkas, mis. "dung_120bpm.wav" -> 120.0. 0 = tidak ada tag valid.
+    // Membaca tag tempo dari nama berkas, mis. "dung_120bpm.wav" -> 120. 0 = tidak ada tag valid.
     static double detectTempoBpmFromFileName(const juce::String& fileNameOrStem);
 
     // Dipakai juga editor sesi untuk menandai berkas rekaman yang tidak ditemukan.

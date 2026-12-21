@@ -835,6 +835,13 @@ namespace
     void testPiano88Geometry()
     {
         using namespace PianoKeyboardGeometry;
+        expect(PianoKeyboardGeometry::defaultLayoutSetting({}) == "piano88", "layout: empty defaults piano88");
+        expect(PianoKeyboardGeometry::defaultLayoutSetting("pad") == "pad", "layout: saved pad remains pad");
+        expect(PianoKeyboardGeometry::defaultLayoutSetting("tuts") == "tuts", "layout: saved tuts remains supported");
+        expect(PianoKeyboardGeometry::clampPianoOctaveShift(-1) == 0, "piano range: lower shift clamps");
+        expect(PianoKeyboardGeometry::clampPianoOctaveShift(99) == 7, "piano range: upper shift clamps");
+        expect(PianoKeyboardGeometry::clampPianoRangeStart(0) == 21, "piano range: start clamps to A0");
+        expect(PianoKeyboardGeometry::clampPianoRangeStart(100) == 73, "piano range: end clamps to C8");
 
         int whiteCount = 0, blackCount = 0;
         for (int n = kLowestNote; n <= kHighestNote; ++n)
@@ -872,7 +879,11 @@ namespace
         expect(midiNoteAtPoint(area, { 5.0f, 150.0f }) == 21, "piano88: click below black key hits white A0");
         expect(midiNoteAtPoint(area, { 10.0f, 150.0f }) == 23, "piano88: click on white B0");
         expect(midiNoteAtPoint(area, { -1.0f, 10.0f }) == -1, "piano88: click outside area = none");
-        expect(midiNoteAtPoint(area, { 519.9f, 199.0f }) == 108, "piano88: bottom-right is C8");
+        expect(PianoKeyboardGeometry::midiNoteAtPoint(area, { 519.9f, 199.0f }) == 108, "piano88: bottom-right is C8");
+        const juce::Rectangle<float> shiftedArea(0.0f, 0.0f, 520.0f, 200.0f);
+        const auto d5 = PianoKeyboardGeometry::pianoRangeKeyRect(shiftedArea, 73, 74);
+        expect(PianoKeyboardGeometry::pianoRangeMidiNoteAtPoint(shiftedArea, 73, d5.getCentre()) == 74,
+               "piano range: white-key hit test follows visible start");
     }
 
     void testTempoTagDetectionInFileNames()

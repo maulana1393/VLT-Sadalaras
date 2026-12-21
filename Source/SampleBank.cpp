@@ -1,4 +1,5 @@
 #include "SampleBank.h"
+#include "PianoKeyboardGeometry.h"
 #include <algorithm>
 
 SampleBankLoader::SampleBankLoader()
@@ -94,6 +95,22 @@ bool SampleBankLoader::isSupportedAudioFile(const juce::File& file)
 juce::String SampleBankLoader::getAudioWildcard()
 {
     return "*.wav;*.aif;*.aiff;*.flac";
+}
+
+juce::String SampleBankLoader::customMidiKeyId(int midiNote)
+{
+    return "midi_" + juce::String(midiNote);
+}
+
+int SampleBankLoader::midiNoteFromCustomKeyId(const juce::String& keyId) noexcept
+{
+    if (!keyId.startsWithIgnoreCase("midi_"))
+        return -1;
+    const auto value = keyId.fromFirstOccurrenceOf("_", false, false);
+    if (value.isEmpty() || !value.containsOnly("0123456789"))
+        return -1;
+    const int note = value.getIntValue();
+    return PianoKeyboardGeometry::isValidNote(note) ? note : -1;
 }
 
 std::shared_ptr<SampleVariation> SampleBankLoader::loadWavFile(const juce::File& file, int sessionRowIndex)
@@ -282,6 +299,24 @@ std::shared_ptr<LoadedInstrumentBank> SampleBankLoader::loadBank(const juce::Fil
                     continue;
 
                 SampleSlot* target = nullptr;
+                const int customMidi = midiNoteFromCustomKeyId(rowKey);
+                if (customMidi >= 0)
+                {
+                    const auto existing = bank->midiToSlotIndex.find(customMidi);
+                    if (existing != bank->midiToSlotIndex.end())
+                        target = &bank->slots[existing->second];
+                    else
+                    {
+                        SampleSlot custom;
+                        custom.midiNote = customMidi;
+                        custom.keyId = rowKey;
+                        custom.label = juce::MidiMessage::getMidiNoteName(customMidi, true, true, 3);
+                        custom.octave = 0;
+                        bank->midiToSlotIndex[customMidi] = bank->slots.size();
+                        bank->slots.push_back(std::move(custom));
+                        target = &bank->slots.back();
+                    }
+                }
                 for (auto& slot : bank->slots)
                 {
                     if (rowKey.equalsIgnoreCase(slot.keyId)

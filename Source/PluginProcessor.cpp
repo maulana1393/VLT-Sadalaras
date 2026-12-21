@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "PianoKeyboardGeometry.h"
 #include "PluginEditor.h"
 #include <algorithm>
 #include <cmath>
@@ -633,6 +634,41 @@ juce::String VLTSadalarasAudioProcessor::addRecordingsToSlot(int slotIndex, cons
             row.mic = samplingSession.rows.back().mic;
             row.player = samplingSession.rows.back().player;
         }
+        samplingSession.rows.push_back(std::move(row));
+    }
+    commitPadEdit(std::move(snap));
+    return {};
+}
+
+juce::String VLTSadalarasAudioProcessor::addRecordingsToMidiNote(int midiNote, const juce::Array<juce::File>& files)
+{
+    auto bank = getActiveBankSnapshot();
+    if (bank == nullptr || !PianoKeyboardGeometry::isValidNote(midiNote))
+        return "Nada piano tidak valid.";
+
+    const auto existing = bank->midiToSlotIndex.find(midiNote);
+    if (existing != bank->midiToSlotIndex.end())
+        return addRecordingsToSlot(static_cast<int>(existing->second), files);
+
+    auto snap = captureSnapshot();
+    const auto info = InstrumentModel::getInfo(bank->instrument);
+    PadContext context;
+    {
+        const juce::ScopedLock lock(bankLock);
+        context = { bank->instrument, bank->laras, info.usesLarasScale, lainnyaAlat };
+    }
+
+    for (const auto& file : files)
+    {
+        if (!isAudioFile(file))
+            continue;
+        SamplingSessionRow row;
+        row.no = juce::String(samplingSession.rows.size() + 1);
+        row.instrumen = rowInstrumentName(context);
+        row.laras = info.usesLarasScale ? (bank->laras == Laras::Slendro ? "Slendro" : "Pelog") : "Non-Laras";
+        row.teknikArtikulasi = SampleBankLoader::customMidiKeyId(midiNote);
+        row.keterangan = "Nada MIDI " + juce::MidiMessage::getMidiNoteName(midiNote, true, true, 3);
+        row.wavPath = file.getFullPathName();
         samplingSession.rows.push_back(std::move(row));
     }
     commitPadEdit(std::move(snap));

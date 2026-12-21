@@ -23,6 +23,15 @@ public:
         std::function<void()> onShow;       // dipanggil saat langkah mulai tampil
         juce::String practiceHint;          // opsional: instruksi latihan ("coba klik pad")
         std::function<bool()> practiceDone; // opsional: latihan selesai bila true
+
+        struct Choice
+        {
+            juce::String label;
+            int jumpIndex = -1;
+        };
+        std::vector<Choice> choices;        // opsional: daftar pertanyaan/tindakan
+        bool closeOnNext = false;           // tombol Lanjut menutup panduan
+        int backIndex = -1;                 // tombol kembali menuju indeks ini
     };
 
     TutorialOverlay();
@@ -49,6 +58,7 @@ private:
     bool practiceSatisfied = false;
     juce::Rectangle<int> spotlightRect;
     juce::Rectangle<int> cardRect;
+    std::vector<std::unique_ptr<juce::TextButton>> choiceButtons;
 
     juce::TextButton prevButton { "Sebelumnya" };
     juce::TextButton nextButton { "Lanjut" };

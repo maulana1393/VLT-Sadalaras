@@ -92,6 +92,8 @@ private:
     void showDemoMenu();
     void showGuideMenu();
     void startTutorial(bool includeWelcome, int startIndex = 0);
+    void startHelpCentre();
+    void shiftPianoRangeAndRefresh(int octaveDelta);
     std::vector<TutorialOverlay::Step> buildQuickStartSteps();
     void showFeatureTipOnce(const juce::String& key, const juce::String& title, const juce::String& body);
     void showVariationMenu(int midiNote, int variationIndex);
@@ -171,9 +173,13 @@ private:
     juce::ComboBox tuningBox;
 
     // Baris atas keyboard: tombol tampilan PAD/TUTS + petunjuk cepat.
-    juce::TextButton keyboardLayoutButton { "Tampilan: PAD" };
+    juce::TextButton keyboardLayoutButton { "Tampilan: PIANO 88" };
+    juce::TextButton pianoRangeDownButton { "− Oktaf" };
+    juce::TextButton pianoRangeUpButton { "+ Oktaf" };
+    juce::Label pianoRangeLabel;
     juce::Label keyboardHintLabel;
     juce::Label tempoStatusLabel;
+
     juce::String lastActiveMidiText;
     juce::String lastTempoStatusText;
     bool tempoTipChecked = false;

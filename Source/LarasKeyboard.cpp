@@ -244,6 +244,11 @@ void LarasKeyboardComponent::setLayoutMode(LayoutMode mode)
     repaint();
 }
 
+bool LarasKeyboardComponent::isPiano88LayoutActive() const noexcept
+{
+    return layoutMode == LayoutMode::Piano88 && currentBank != nullptr;
+}
+
 bool LarasKeyboardComponent::isTutsLayoutActive() const noexcept
 {
     // Tampilan tuts piano tersedia untuk semua instrumen (melodis maupun ritmis).
@@ -251,10 +256,35 @@ bool LarasKeyboardComponent::isTutsLayoutActive() const noexcept
         && !currentBank->slots.empty();
 }
 
-bool LarasKeyboardComponent::isPiano88LayoutActive() const noexcept
+void LarasKeyboardComponent::shiftPianoRange(int octaveDelta) noexcept
 {
-    return layoutMode == LayoutMode::Piano88 && currentBank != nullptr
-        && !currentBank->slots.empty();
+    pianoRangeStartNote = PianoKeyboardGeometry::clampPianoRangeStart(
+        pianoRangeStartNote + juce::jlimit(-1, 1, octaveDelta) * 12);
+    repaint();
+}
+
+bool LarasKeyboardComponent::canShiftPianoRange(int octaveDelta) const noexcept
+{
+    if (octaveDelta == 0) return true;
+    const int next = PianoKeyboardGeometry::clampPianoRangeStart(
+        pianoRangeStartNote + (octaveDelta < 0 ? -12 : 12));
+    return next != pianoRangeStartNote;
+}
+
+juce::String LarasKeyboardComponent::getPianoRangeLabel() const
+{
+    const int end = juce::jmin(PianoKeyboardGeometry::kHighestNote, pianoRangeStartNote + 35);
+    return TutsColourRule::noteName(pianoRangeStartNote) + "–" + TutsColourRule::noteName(end);
+}
+
+bool LarasKeyboardComponent::handlePianoRangeClick(juce::Point<int> position)
+{
+    const auto area = padArea().withTrimmedBottom(22);
+    if (!isPiano88LayoutActive() || position.y < area.getBottom() || position.y >= getHeight())
+        return false;
+    if (position.x < area.getCentreX()) shiftPianoRange(-1);
+    else shiftPianoRange(1);
+    return true;
 }
 
 int LarasKeyboardComponent::findSlotIndexForMidiNote(int midiNote) const
@@ -340,7 +370,8 @@ int LarasKeyboardComponent::findSlotIndexAt(juce::Point<int> pos) const
 
     if (isPiano88LayoutActive())
     {
-        const int note = PianoKeyboardGeometry::midiNoteAtPoint(area.withTrimmedBottom(16).toFloat(), pos.toFloat());
+        const int note = PianoKeyboardGeometry::pianoRangeMidiNoteAtPoint(
+            area.withTrimmedBottom(16).toFloat(), pianoRangeStartNote, pos.toFloat());
         return findSlotIndexForMidiNote(note);
     }
 
@@ -370,7 +401,7 @@ juce::Rectangle<float> LarasKeyboardComponent::keyRect(int slotIndex) const
         return {};
     const auto area = padArea().withTrimmedBottom(16);
     if (isPiano88LayoutActive())
-        return PianoKeyboardGeometry::pianoKeyRect(area.toFloat(),
+        return PianoKeyboardGeometry::pianoRangeKeyRect(area.toFloat(), pianoRangeStartNote,
                                                    currentBank->slots[static_cast<size_t>(slotIndex)].midiNote);
     const int count = static_cast<int>(currentBank->slots.size());
     const float gap = 2.0f;
@@ -439,6 +470,11 @@ void LarasKeyboardComponent::fileDragExit(const juce::StringArray&)
 void LarasKeyboardComponent::filesDropped(const juce::StringArray& files, int x, int y)
 {
     const int idx = findSlotIndexAt({ x, y });
+    const auto area = padArea().withTrimmedBottom(22);
+    const int midiNote = isPiano88LayoutActive()
+                             ? PianoKeyboardGeometry::pianoRangeMidiNoteAtPoint(area.toFloat(), pianoRangeStartNote,
+                                                                               { static_cast<float>(x), static_cast<float>(y) })
+                             : -1;
     dropActive = false;
     dropHoverIndex = -1;
     repaint();
@@ -447,7 +483,10 @@ void LarasKeyboardComponent::filesDropped(const juce::StringArray& files, int x,
     for (const auto& f : files)
         if (isDroppableAudio(f))
             audio.add(juce::File(f));
-    if (!audio.isEmpty() && onFilesDropped != nullptr)
+    if (!audio.isEmpty() && midiNote >= PianoKeyboardGeometry::kLowestNote
+        && onPianoNoteFilesDropped != nullptr)
+        onPianoNoteFilesDropped(midiNote, audio);
+    else if (!audio.isEmpty() && onFilesDropped != nullptr)
         onFilesDropped(idx, audio);
 }
 
@@ -1077,7 +1116,11 @@ void LarasKeyboardComponent::paintPiano88Layout(juce::Graphics& g, juce::Rectang
     g.reduceClipRegion(areaInt);
 
     const int count = static_cast<int>(currentBank->slots.size());
-    const float ww = whiteKeyWidth(area);
+    const int rangeStart = PianoKeyboardGeometry::clampPianoRangeStart(pianoRangeStartNote);
+    const int rangeEnd = juce::jmin(PianoKeyboardGeometry::kHighestNote, rangeStart + 35);
+    int visibleWhites = 0;
+    for (int n = rangeStart; n <= rangeEnd; ++n) if (isWhiteKey(n)) ++visibleWhites;
+    const float ww = area.getWidth() / static_cast<float>(juce::jmax(1, visibleWhites));
     const int lowestNote = lowestSlotMidiNote();
 
     auto isSlotPressed = [this](int idx, int midiNote)
@@ -1097,18 +1140,20 @@ void LarasKeyboardComponent::paintPiano88Layout(juce::Graphics& g, juce::Rectang
         int midiNote = 0;
     };
     std::vector<KeyLabel> keyLabels;
-    keyLabels.reserve(static_cast<size_t>(kWhiteKeyCount));
+    keyLabels.reserve(static_cast<size_t>(visibleWhites));
 
     // ---- Tuts putih ----
-    for (int wi = 0; wi < kWhiteKeyCount; ++wi)
+    int whiteIndex = 0;
+    for (int note = rangeStart; note <= rangeEnd; ++note)
     {
-        const int note = midiForWhiteIndex(wi);
+        if (!isWhiteKey(note)) continue;
         const int slotIdx = findSlotIndexForMidiNote(note);
         const SampleSlot* slot = slotIdx >= 0 ? &currentBank->slots[static_cast<size_t>(slotIdx)] : nullptr;
         const bool hasSamples = slot != nullptr && !slot->variations.empty();
         const bool isPressed = isSlotPressed(slotIdx, note);
         const bool isSelected = slot != nullptr && slotIdx == selectedSlotIndex;
-        const auto r = whiteKeyRect(area, wi);
+        const auto r = juce::Rectangle<float>(area.getX() + static_cast<float>(whiteIndex++) * ww,
+                                               area.getY(), ww, area.getHeight());
         const auto kategori = slot != nullptr
                                   ? TutsColourRule::kategoriFor(slot->octave, note, lowestNote)
                                   : TutsColourRule::Kategori::Netral;
@@ -1182,7 +1227,7 @@ void LarasKeyboardComponent::paintPiano88Layout(juce::Graphics& g, juce::Rectang
     }
 
     // ---- Tuts hitam (menumpuk di atas tuts putih) ----
-    for (int n = kLowestNote; n <= kHighestNote; ++n)
+    for (int n = rangeStart; n <= rangeEnd; ++n)
     {
         if (!isBlackKey(n))
             continue;
@@ -1192,7 +1237,7 @@ void LarasKeyboardComponent::paintPiano88Layout(juce::Graphics& g, juce::Rectang
         const bool hasSamples = slot != nullptr && !slot->variations.empty();
         const bool isPressed = isSlotPressed(slotIdx, n);
         const bool isSelected = slot != nullptr && slotIdx == selectedSlotIndex;
-        const auto r = blackKeyRect(area, n);
+        const auto r = pianoRangeKeyRect(area, rangeStart, n);
         const juce::Colour keyAccent = slot != nullptr
                                            ? kategoriKeyColour(slot->octave, n, lowestNote)
                                            : tutsNetral;

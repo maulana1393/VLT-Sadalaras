@@ -13,6 +13,25 @@ namespace PianoKeyboardGeometry
     inline constexpr int kWhiteKeyCount = 52;
     inline constexpr int kBlackKeyCount = 36;
     inline constexpr int kKeyCount = kWhiteKeyCount + kBlackKeyCount; // 88
+    inline constexpr const char* kDefaultLayoutSetting = "piano88";
+
+    inline juce::String defaultLayoutSetting(const juce::String& saved)
+    {
+        return saved.isEmpty() ? juce::String(kDefaultLayoutSetting) : saved;
+    }
+
+    inline int clampPianoRangeStart(int startNote) noexcept
+    {
+        constexpr int notesPerRange = 36;
+        constexpr int maxStart = kHighestNote - notesPerRange + 1;
+        return juce::jlimit(kLowestNote, maxStart, startNote);
+    }
+
+    inline int clampPianoOctaveShift(int octaveShift) noexcept
+    {
+        constexpr int maxShift = (kHighestNote - kLowestNote) / 12;
+        return juce::jlimit(0, maxShift, octaveShift);
+    }
 
     inline bool isValidNote(int midiNote) noexcept
     {
@@ -120,6 +139,52 @@ namespace PianoKeyboardGeometry
         if (isBlackKey(midiNote))
             return blackKeyRect(area, midiNote);
         return whiteKeyRect(area, whiteIndexForMidi(midiNote));
+    }
+
+    inline juce::Rectangle<float> pianoRangeKeyRect(juce::Rectangle<float> area, int rangeStart, int midiNote) noexcept
+    {
+        rangeStart = clampPianoRangeStart(rangeStart);
+        const int rangeEnd = juce::jmin(kHighestNote, rangeStart + 35);
+        if (midiNote < rangeStart || midiNote > rangeEnd || area.isEmpty())
+            return {};
+
+        int whiteCount = 0;
+        for (int note = rangeStart; note <= rangeEnd; ++note)
+            if (isWhiteKey(note)) ++whiteCount;
+        const float whiteWidth = area.getWidth() / static_cast<float>(juce::jmax(1, whiteCount));
+        auto whiteIndex = [rangeStart](int note)
+        {
+            int index = 0;
+            for (int n = rangeStart; n < note; ++n)
+                if (isWhiteKey(n)) ++index;
+            return index;
+        };
+        if (isBlackKey(midiNote))
+        {
+            const int leftWhite = whiteIndex(midiNote) - 1;
+            const float bw = whiteWidth * 0.62f;
+            const float cx = area.getX() + static_cast<float>(leftWhite + 1) * whiteWidth;
+            return { cx - bw * 0.5f, area.getY(), bw, area.getHeight() * 0.62f };
+        }
+        return { area.getX() + static_cast<float>(whiteIndex(midiNote)) * whiteWidth,
+                 area.getY(), whiteWidth, area.getHeight() };
+    }
+
+    inline int pianoRangeMidiNoteAtPoint(juce::Rectangle<float> area, int rangeStart, juce::Point<float> point) noexcept
+    {
+        rangeStart = clampPianoRangeStart(rangeStart);
+        const int rangeEnd = juce::jmin(kHighestNote, rangeStart + 35);
+        if (!area.contains(point)) return -1;
+        for (int n = rangeStart; n <= rangeEnd; ++n)
+            if (isBlackKey(n) && pianoRangeKeyRect(area, rangeStart, n).contains(point)) return n;
+        int count = 0;
+        for (int n = rangeStart; n <= rangeEnd; ++n) if (isWhiteKey(n)) ++count;
+        const float w = area.getWidth() / static_cast<float>(juce::jmax(1, count));
+        const int wi = juce::jlimit(0, count - 1, static_cast<int>((point.x - area.getX()) / w));
+        int seen = 0;
+        for (int n = rangeStart; n <= rangeEnd; ++n)
+            if (isWhiteKey(n) && seen++ == wi) return n;
+        return -1;
     }
 
     // Titik -> nada MIDI. Tuts hitam diprioritaskan karena digambar menumpuk di atas tuts putih.

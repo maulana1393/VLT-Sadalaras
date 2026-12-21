@@ -3,6 +3,7 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "SampleBank.h"
+#include "PianoKeyboardGeometry.h"
 #include <array>
 #include <cstdint>
 #include <functional>
@@ -22,6 +23,7 @@ public:
     std::function<void(int slotIndex)> onSlotSelected;
     std::function<void(int fromIndex, int toIndex)> onSlotMoved; // Shift+seret / Shift+panah
     std::function<void(int slotIndex, const juce::Array<juce::File>& files)> onFilesDropped; // slotIndex -1 = area kosong
+    std::function<void(int midiNote, const juce::Array<juce::File>& files)> onPianoNoteFilesDropped;
     std::function<void(int slotIndex)> onSlotContextMenu;         // klik kanan; -1 = area kosong
 
     void setBank(std::shared_ptr<LoadedInstrumentBank> bank);
@@ -36,6 +38,12 @@ public:
     LayoutMode getLayoutMode() const noexcept { return layoutMode; }
     bool isTutsLayoutActive() const noexcept;
     bool isPiano88LayoutActive() const noexcept;
+    int pianoRangeStartNote = PianoKeyboardGeometry::kLowestNote;
+    void shiftPianoRange(int octaveDelta) noexcept;
+    int getPianoRangeStartNote() const noexcept { return pianoRangeStartNote; }
+    juce::String getPianoRangeLabel() const;
+    bool canShiftPianoRange(int octaveDelta) const noexcept;
+    bool handlePianoRangeClick(juce::Point<int> position);
     void releaseAllQwertyKeys();
     juce::uint64 computeActiveNoteMask() const noexcept;
 

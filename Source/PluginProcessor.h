@@ -78,6 +78,7 @@ public:
     juce::StringArray getLainnyaAlatNames() const;
     juce::File getAlatImageFile(const juce::String& alatName) const;
     juce::String addRecordingsToSlot(int slotIndex, const juce::Array<juce::File>& files);
+    juce::String addRecordingsToMidiNote(int midiNote, const juce::Array<juce::File>& files);
     juce::String addRecordingsAsNewPads(const juce::Array<juce::File>& files);
     juce::String removeVariationFromSlot(int slotIndex, int variationIndex);
     juce::String replaceVariationInSlot(int slotIndex, int variationIndex, const juce::File& newAudioFile);

@@ -319,6 +319,12 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
     };
 
     larasKeyboard.onFilesDropped = [this](int slot, const juce::Array<juce::File>& files) { handleFilesDropped(slot, files); };
+    larasKeyboard.onPianoNoteFilesDropped = [this](int note, const juce::Array<juce::File>& files)
+    {
+        afterPadChange(audioProcessor.addRecordingsToMidiNote(note, files),
+                       juce::String(files.size()) + " berkas ditambahkan pada tuts "
+                           + juce::MidiMessage::getMidiNoteName(note, true, true, 3));
+    };
     larasKeyboard.onSlotContextMenu = [this](int slot) { showPadMenu(slot); };
 
     larasKeyboard.onSlotMoved = [this](int from, int to)
@@ -536,22 +542,21 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
     addAndMakeVisible(playbackModeBox);
 
     keyboardLayoutButton.setClickingTogglesState(false);
-    keyboardLayoutButton.setTooltip("Tukar tampilan pad: grid PAD, tuts piano laras (TUTS), atau piano 88 tuts A0-C8 (PIANO 88).");
+    keyboardLayoutButton.setTooltip("Tukar antara tampilan Piano 88 dan Pad. Tampilan TUTS tetap tersedia sebagai mode lanjutan.");
     keyboardLayoutButton.onClick = [this]() { toggleKeyboardLayout(); };
     addAndMakeVisible(keyboardLayoutButton);
 
-    keyboardHintLabel.setFont(juce::FontOptions(10.0f));
-    keyboardHintLabel.setJustificationType(juce::Justification::centredLeft);
-    keyboardHintLabel.setColour(juce::Label::textColourId, SadalarasPalette::textMuted);
-
-    tempoStatusLabel.setFont(juce::FontOptions(10.0f, juce::Font::bold));
+    pianoRangeDownButton.setTooltip("Geser rentang piano satu oktaf ke kiri (nada lebih rendah).");
+    pianoRangeDownButton.onClick = [this]() { larasKeyboard.shiftPianoRange(-1); refreshKeyboardLayoutUi(); };
+    addAndMakeVisible(pianoRangeDownButton);
+    pianoRangeUpButton.setTooltip("Geser rentang piano satu oktaf ke kanan (nada lebih tinggi).");
+    pianoRangeUpButton.onClick = [this]() { larasKeyboard.shiftPianoRange(1); refreshKeyboardLayoutUi(); };
+    addAndMakeVisible(pianoRangeUpButton);
+    pianoRangeLabel.setFont(juce::FontOptions(10.0f, juce::Font::bold));
+    pianoRangeLabel.setJustificationType(juce::Justification::centred);
+    pianoRangeLabel.setColour(juce::Label::textColourId, SadalarasPalette::textMuted);
     tempoStatusLabel.setJustificationType(juce::Justification::centredRight);
-    tempoStatusLabel.setColour(juce::Label::textColourId, SadalarasPalette::textMuted);
-    tempoStatusLabel.setTooltip("Status tempo: mengikuti DAW (BPM dan posisi bar dari host) atau Tempo Internal saat aplikasi dipakai sendiri.");
-    tempoStatusLabel.setText("Tempo Internal", juce::dontSendNotification);
-    addAndMakeVisible(tempoStatusLabel);
-
-    tuningBox.setTooltip("Acuan nada A4 (Hz) untuk tampilan frekuensi pada tuts. Baku 440 Hz.");
+("Acuan nada A4 (Hz) untuk tampilan frekuensi pada tuts. Baku 440 Hz.");
     for (int hz = 438; hz <= 446; ++hz)
         tuningBox.addItem("A4 " + juce::String(hz), hz - 437);
     tuningBox.setSelectedId(juce::jlimit(438, 446, audioProcessor.getAppSetting("tuningA4", "440").getIntValue()) - 437,
@@ -647,12 +652,10 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
         lastAppliedPlaybackMode = pb->getIndex();
 
     {
-        const auto savedLayout = audioProcessor.getAppSetting("keyboardLayout", "pad");
-        LarasKeyboardComponent::LayoutMode initialMode = LarasKeyboardComponent::LayoutMode::Pad;
-        if (savedLayout.equalsIgnoreCase("tuts"))
-            initialMode = LarasKeyboardComponent::LayoutMode::Tuts;
-        else if (savedLayout.equalsIgnoreCase("piano88"))
-            initialMode = LarasKeyboardComponent::LayoutMode::Piano88;
+        const auto savedLayout = audioProcessor.getAppSetting("keyboardLayout", "piano88");
+        LarasKeyboardComponent::LayoutMode initialMode = LarasKeyboardComponent::LayoutMode::Piano88;
+        if (savedLayout.equalsIgnoreCase("pad")) initialMode = LarasKeyboardComponent::LayoutMode::Pad;
+        else if (savedLayout.equalsIgnoreCase("tuts")) initialMode = LarasKeyboardComponent::LayoutMode::Tuts;
         larasKeyboard.setLayoutMode(initialMode);
     }
     refreshKeyboardLayoutUi();
@@ -714,14 +717,14 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
     suppressActionPopups = false;
     startTimerHz(30);
 
-    const bool tutorialVersionOutdated = audioProcessor.getAppSetting("tutorialVersion", "1").getIntValue() < 4;
+    const bool tutorialVersionOutdated = audioProcessor.getAppSetting("tutorialVersion", "1").getIntValue() < 5;
     if (audioProcessor.shouldAutoShowTutorial() || tutorialVersionOutdated)
     {
         juce::Component::SafePointer<VLTSadalarasAudioProcessorEditor> safe(this);
         juce::MessageManager::callAsync([safe]()
         {
             if (safe != nullptr)
-                safe->startTutorial(true);
+                safe->startHelpCentre();
         });
     }
 }
@@ -758,11 +761,25 @@ bool VLTSadalarasAudioProcessorEditor::keyStateChanged(bool isKeyDown)
     return larasKeyboard.keyStateChanged(isKeyDown);
 }
 
+void VLTSadalarasAudioProcessorEditor::shiftPianoRangeAndRefresh(int octaveDelta)
+{
+    if (larasKeyboard.getLayoutMode() != LarasKeyboardComponent::LayoutMode::Piano88)
+        return;
+    larasKeyboard.shiftPianoRange(octaveDelta);
+    refreshKeyboardLayoutUi();
+}
+
 void VLTSadalarasAudioProcessorEditor::refreshKeyboardLayoutUi()
 {
     const auto mode = larasKeyboard.getLayoutMode();
     const bool tuts = mode == LarasKeyboardComponent::LayoutMode::Tuts;
     const bool piano88 = mode == LarasKeyboardComponent::LayoutMode::Piano88;
+    pianoRangeDownButton.setVisible(piano88);
+    pianoRangeUpButton.setVisible(piano88);
+    pianoRangeLabel.setVisible(piano88);
+    pianoRangeLabel.setText("Rentang " + larasKeyboard.getPianoRangeLabel(), juce::dontSendNotification);
+    pianoRangeDownButton.setEnabled(piano88 && larasKeyboard.canShiftPianoRange(-1));
+    pianoRangeUpButton.setEnabled(piano88 && larasKeyboard.canShiftPianoRange(1));
     keyboardLayoutButton.setButtonText(piano88 ? "Tampilan: PIANO 88"
                                                : (tuts ? "Tampilan: TUTS" : "Tampilan: PAD"));
     keyboardLayoutButton.setToggleState(tuts || piano88, juce::dontSendNotification);
@@ -783,49 +800,19 @@ void VLTSadalarasAudioProcessorEditor::refreshKeyboardLayoutUi()
 void VLTSadalarasAudioProcessorEditor::toggleKeyboardLayout()
 {
     const auto current = larasKeyboard.getLayoutMode();
-    auto next = LarasKeyboardComponent::LayoutMode::Pad;
-    const char* saved = "pad";
-    if (current == LarasKeyboardComponent::LayoutMode::Pad)
-    {
-        next = LarasKeyboardComponent::LayoutMode::Tuts;
-        saved = "tuts";
-    }
-    else if (current == LarasKeyboardComponent::LayoutMode::Tuts)
-    {
-        next = LarasKeyboardComponent::LayoutMode::Piano88;
-        saved = "piano88";
-    }
+    const auto next = current == LarasKeyboardComponent::LayoutMode::Pad
+                          ? LarasKeyboardComponent::LayoutMode::Piano88
+                          : LarasKeyboardComponent::LayoutMode::Pad;
+    const char* saved = next == LarasKeyboardComponent::LayoutMode::Pad ? "pad" : "piano88";
 
     larasKeyboard.setLayoutMode(next);
     audioProcessor.setAppSetting("keyboardLayout", saved);
     refreshKeyboardLayoutUi();
     refreshVariationPanel(larasKeyboard.getSelectedSlotIndex());
 
-    if (next == LarasKeyboardComponent::LayoutMode::Tuts)
-    {
-        showToast("Tampilan TUTS aktif: setiap pad tampil sebagai satu tuts piano.");
-        showFeatureTipOnce("tuts",
-                           "Tampilan TUTS",
-                           "Tampilan ini memperlihatkan setiap pad sebagai tuts piano.\n"
-                           "- Klik atau seret tuts untuk membunyikan pad.\n"
-                           "- Tahan tombol A-Z untuk bunyi. Panah atas/bawah menggeser oktaf papan ketik.\n"
-                           "- Klik kanan tuts untuk mengatur cara putar dan Awal Sampel pad tersebut.\n"
-                           "- Warna tuts: kuning untuk oktaf variasi, putih untuk oktaf artikulasi.");
-    }
-    else if (next == LarasKeyboardComponent::LayoutMode::Piano88)
-    {
-        showToast("Tampilan PIANO 88 aktif: piano A0 sampai C8, tuts kosong berwarna abu-abu.");
-        showFeatureTipOnce("piano88",
-                           "Tampilan PIANO 88",
-                           "Tampilan piano penuh A0 sampai C8.\n"
-                           "- Kuning menandai oktaf variasi, putih menandai oktaf artikulasi, dan abu-abu berarti belum ada rekaman.\n"
-                           "- Setiap tuts menampilkan nama nada dan frekuensinya mengikuti acuan A4.\n"
-                           "- Klik atau seret tuts, lepas berkas audio, klik kanan, dan Susun Pad semuanya tetap berfungsi.");
-    }
-    else
-    {
-        showToast("Tampilan PAD aktif.");
-    }
+    showToast(next == LarasKeyboardComponent::LayoutMode::Piano88
+                  ? "Tampilan Piano 88 aktif. Seret audio ke tuts untuk memetakan nada."
+                  : "Tampilan Pad aktif. Klik kembali untuk beralih ke Piano 88.");
 }
 
 void VLTSadalarasAudioProcessorEditor::setActiveRackTab(int tabIndex)
@@ -1353,10 +1340,71 @@ std::vector<TutorialOverlay::Step> VLTSadalarasAudioProcessorEditor::buildQuickS
     return steps;
 }
 
+void VLTSadalarasAudioProcessorEditor::startHelpCentre()
+{
+    std::vector<TutorialOverlay::Step> steps;
+    using Choice = TutorialOverlay::Step::Choice;
+
+    steps.push_back({
+        "Apa yang ingin Anda lakukan?",
+        "Pilih satu topik. Bantuan akan menjelaskan langkah singkatnya dan menyorot bagian yang terkait.",
+        {},
+        [this]() { return keyboardLayoutButton.getBounds().getUnion(larasKeyboard.getBounds()); },
+        false,
+        "PUSAT BANTUAN",
+        {}, -1, nullptr, {}, {},
+        { { "Memasukkan audio ke piano", 1 },
+          { "Memilih atau menggeser oktaf", 2 },
+          { "Mendengar bunyi", 3 },
+          { "Beralih antara Piano dan Pad", 4 },
+          { "Mengganti atau menghapus audio", 5 } },
+        false, 0 });
+
+    steps.push_back({
+        "Memasukkan audio ke piano",
+        "Pada tampilan Piano, seret berkas .wav, .aif, .aiff, atau .flac ke tuts yang dituju. Tuts kosong akan dibuatkan nada baru; tuts yang sudah terisi menambah variasi bunyi.",
+        "Tuts yang sudah dipilih ditandai. Audio tidak diubah nadanya secara otomatis.",
+        [this]() { return larasKeyboard.getBounds(); },
+        false, "PUSAT BANTUAN" });
+
+    steps.push_back({
+        "Memilih atau menggeser oktaf",
+        "Klik − Oktaf atau + Oktaf untuk menggeser rentang piano satu oktaf. Rentang berhenti di batas A0–C8, tidak berputar.",
+        "Menggeser tampilan tidak mengubah posisi rekaman yang sudah tersimpan.",
+        [this]() { return keyboardLayoutButton.getBounds(); },
+        false, "PUSAT BANTUAN" });
+
+    steps.push_back({
+        "Mendengar bunyi",
+        "Klik tuts yang sudah berisi rekaman. Gunakan tombol variasi untuk memilih bunyi lain dari tuts yang sama.",
+        "Tuts kosong tidak berbunyi sampai audio ditambahkan.",
+        [this]() { return larasKeyboard.getBounds(); },
+        false, "PUSAT BANTUAN" });
+
+    steps.push_back({
+        "Beralih antara Piano dan Pad",
+        "Klik tombol Tampilan untuk berganti Piano 88 dan Pad. Pilihan ini berlaku untuk semua instrumen dan tersimpan saat aplikasi dibuka lagi.",
+        "Pad berguna untuk melihat semua bunyi sekaligus; Piano berguna untuk menempatkan bunyi pada nada tertentu.",
+        [this]() { return keyboardLayoutButton.getBounds(); },
+        false, "PUSAT BANTUAN" });
+
+    steps.push_back({
+        "Mengganti atau menghapus audio",
+        "Pilih tuts atau pad, lalu klik kanan tombol variasi untuk mengganti, mengekspor, atau menghapus audio. Klik kanan pad untuk mengatur seluruh bunyinya.",
+        "Periksa nama nada dan variasi sebelum menghapus.",
+        [this]() { return variationPanel.getBounds(); },
+        false, "PUSAT BANTUAN" });
+
+    tutorialOverlay.setBounds(getLocalBounds());
+    tutorialOverlay.start(std::move(steps), 0, true);
+    audioProcessor.setAppSetting("tutorialVersion", "5");
+}
+
 void VLTSadalarasAudioProcessorEditor::showGuideMenu()
 {
     juce::PopupMenu menu;
-    menu.addItem(5, "Panduan Langkah Cepat untuk Pemakai Baru");
+    menu.addItem(5, "Tanya tentang aplikasi (Pusat Bantuan)");
+    menu.addItem(6, "Memasukkan audio ke piano");
     menu.addSeparator();
     menu.addItem(1, "Sambutan Awal dan Tur Panduan Lengkap");
     menu.addItem(2, "Mulai Tur Panduan Lengkap");
@@ -1373,7 +1421,8 @@ void VLTSadalarasAudioProcessorEditor::showGuideMenu()
         else if (choice == 2) safe->startTutorial(false);
         else if (choice == 3) safe->showHelp();
         else if (choice == 4) safe->startTutorial(false, static_cast<int>(safe->buildQuickStartSteps().size()) + 1);
-        else if (choice == 5) safe->startTutorial(false, 0);
+        else if (choice == 5) safe->startHelpCentre();
+        else if (choice == 6) { safe->startHelpCentre(); }
     });
 }
 
@@ -1566,7 +1615,6 @@ void VLTSadalarasAudioProcessorEditor::startTutorial(bool includeWelcome, int st
 
     tutorialOverlay.setBounds(getLocalBounds());
     tutorialOverlay.start(std::move(steps), startIndex, true);
-    audioProcessor.setAppSetting("tutorialVersion", "4");
 }
 
 void VLTSadalarasAudioProcessorEditor::showDemoMenu()
@@ -2861,8 +2909,11 @@ void VLTSadalarasAudioProcessorEditor::resized()
     area.removeFromTop(4);
     auto kbBar = area.removeFromTop(20);
     keyboardLayoutButton.setBounds(kbBar.removeFromRight(128).reduced(0, 2));
+    pianoRangeUpButton.setBounds(kbBar.removeFromRight(58).reduced(1, 2));
+    pianoRangeLabel.setBounds(kbBar.removeFromRight(88).reduced(1, 2));
+    pianoRangeDownButton.setBounds(kbBar.removeFromRight(58).reduced(1, 2));
     kbBar.removeFromRight(6);
-    tempoStatusLabel.setBounds(kbBar.removeFromRight(168));
+    tempoStatusLabel.setBounds(kbBar.removeFromRight(130));
     kbBar.removeFromRight(6);
     tuningBox.setBounds(kbBar.removeFromRight(86).reduced(0, 2));
     kbBar.removeFromRight(6);
