@@ -357,6 +357,9 @@ namespace
             return t.equalsIgnoreCase(slot.keyId) || t.startsWithIgnoreCase(slot.keyId + "_") || t.equalsIgnoreCase(slot.label);
         const juce::String label = (c.inst == InstrumentId::Lainnya && c.alat.isEmpty())
                                        ? r.instrumen.trim() + " - " + t : t;
+        // Kunci midi_<n> (input tuts piano 88): cocokkan langsung dengan kunci nada.
+        if (SampleBankLoader::midiNoteFromCustomKeyId(slot.keyId) >= 0)
+            return t.equalsIgnoreCase(slot.keyId);
         return label.toLowerCase().replaceCharacter(' ', '_') == slot.keyId;
     }
 
@@ -724,6 +727,8 @@ juce::String VLTSadalarasAudioProcessor::addRecordingsToMidiNote(int midiNote, c
         {
             // Tuts terdaftar (pad bawaan) tapi belum punya baris berisi -> isi baris miliknya.
             juce::String teknik = (info.usesLarasScale && slot.octave > 0) ? slot.keyId : slot.label;
+            if (SampleBankLoader::midiNoteFromCustomKeyId(slot.keyId) >= 0)
+                teknik = slot.keyId;   // pad dari input tuts piano: kunci = midi_<n>
             juce::String instrumen = rowInstrumentName(ctx);
             if (ctx.inst == InstrumentId::Lainnya && ctx.alat.isEmpty() && slot.label.contains(" - "))
             {
@@ -793,52 +798,72 @@ juce::String VLTSadalarasAudioProcessor::moveRecordings(int fromMidiNote, int to
 
     auto snap = captureSnapshot();
 
-    // Satu tuts = satu bunyi. Cari baris berisi milik pad asal dan pad tujuan.
-    // Baris tujuan sudah berisi? Tukar isi kedua tuts (audio asal pindah ke tujuan,
-    // audio tujuan pindah ke asal) sehingga tidak pernah ada tuts dengan 2 bunyi.
-    SamplingSessionRow* fromRow = nullptr;
-    SamplingSessionRow* toRow = nullptr;
+    // Pad yang diisi dari folder Samples (bukan sesi) belum punya baris: buatkan
+    // baris dari variasi yang ada supaya seluruh variasi ikut pindah/ditukar utuh.
+    auto materializeVariations = [&](const SampleSlot& slot)
+    {
+        bool owned = false;
+        for (const auto& row : samplingSession.rows)
+            if (rowBelongsToSlot(row, ctx, slot)) { owned = true; break; }
+        if (owned || slot.variations.empty())
+            return;
+        const juce::String teknik = (info.usesLarasScale && slot.octave > 0) ? slot.keyId : slot.label;
+        const bool isCustomNote = SampleBankLoader::midiNoteFromCustomKeyId(slot.keyId) >= 0;
+        for (const auto& v : slot.variations)
+        {
+            if (v == nullptr)
+                continue;
+            SamplingSessionRow row;
+            row.no = juce::String(samplingSession.rows.size() + 1);
+            row.instrumen = rowInstrumentName(ctx);
+            row.laras = info.usesLarasScale ? (bank->laras == Laras::Slendro ? "Slendro" : "Pelog") : "Non-Laras";
+            row.teknikArtikulasi = isCustomNote ? slot.keyId : teknik;
+            row.wavPath = v->sourceFile.getFullPathName();
+            samplingSession.rows.push_back(std::move(row));
+        }
+    };
+    materializeVariations(fromSlot);
+    if (toSlot != nullptr)
+        materializeVariations(*toSlot);
+
+    // Kumpulkan seluruh baris milik pad asal dan pad tujuan SETELAH materialisasi,
+    // supaya pointer tidak valid karena realokasi vector.
+    std::vector<SamplingSessionRow*> fromRows, toRows;
     for (auto& row : samplingSession.rows)
     {
-        if (fromRow == nullptr && rowBelongsToSlot(row, ctx, fromSlot) && row.wavPath.trim().isNotEmpty())
-            fromRow = &row;
-        if (toSlot != nullptr && toRow == nullptr && rowBelongsToSlot(row, ctx, *toSlot) && row.wavPath.trim().isNotEmpty())
-            toRow = &row;
+        if (rowBelongsToSlot(row, ctx, fromSlot))
+            fromRows.push_back(&row);
+        if (toSlot != nullptr && rowBelongsToSlot(row, ctx, *toSlot))
+            toRows.push_back(&row);
     }
-    if (fromRow == nullptr)
+    if (fromRows.empty())
         return "Tidak ada rekaman yang bisa digeser.";
 
-    // Sisa baris lain milik pad asal yang masih berisi dilucuti (sesi lama bisa punya >1 variasi).
-    for (auto& row : samplingSession.rows)
-        if (&row != fromRow && rowBelongsToSlot(row, ctx, fromSlot) && row.wavPath.trim().isNotEmpty())
-            row.wavPath = {};
-
-    if (toRow != nullptr)
+    if (toSlot != nullptr && !toRows.empty())
     {
-        // Tukar: tuts tujuan yang sudah terisi tidak ditumpuk.
-        std::swap(fromRow->wavPath, toRow->wavPath);
+        // Tukar utuh: tuts tujuan menerima SELURUH variasi pad asal, tuts asal
+        // menerima seluruh variasi pad tujuan. Tidak ada variasi yang hilang.
+        juce::StringArray fromWav, toWav;
+        for (auto* r : fromRows)
+            if (r->wavPath.trim().isNotEmpty()) fromWav.add(r->wavPath);
+        for (auto* r : toRows)
+            if (r->wavPath.trim().isNotEmpty()) toWav.add(r->wavPath);
+        size_t fi = 0, ti = 0;
+        for (auto* r : toRows)
+            r->wavPath = fi < fromWav.size() ? fromWav[fi++] : juce::String();
+        for (auto* r : fromRows)
+            r->wavPath = ti < toWav.size() ? toWav[ti++] : juce::String();
         commitPadEdit(std::move(snap));
         return {};
     }
 
-    if (toSlot != nullptr)
+    // Tuts kosong (tanpa pad terdaftar): seluruh baris asal retarget ke kunci nada
+    // tujuan, semua variasi ikut pindah, tuts asal menjadi kosong.
+    for (auto* r : fromRows)
     {
-        // Pad tujuan terdaftar tapi belum berisi: isi baris kosongnya dulu bila ada.
-        for (auto& target : samplingSession.rows)
-        {
-            if (target.wavPath.trim().isEmpty() && rowBelongsToSlot(target, ctx, *toSlot))
-            {
-                target.wavPath = fromRow->wavPath;
-                fromRow->wavPath = {};
-                commitPadEdit(std::move(snap));
-                return {};
-            }
-        }
+        r->teknikArtikulasi = toTeknik;
+        r->keterangan = "Nada MIDI " + juce::MidiMessage::getMidiNoteName(toMidiNote, true, true, 3);
     }
-
-    // Tuts kosong (tanpad pad terdaftar): retarget baris asal ke kunci nada tujuan.
-    fromRow->teknikArtikulasi = toTeknik;
-    fromRow->keterangan = "Nada MIDI " + juce::MidiMessage::getMidiNoteName(toMidiNote, true, true, 3);
     commitPadEdit(std::move(snap));
     return {};
 }

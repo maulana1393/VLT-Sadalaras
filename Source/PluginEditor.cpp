@@ -338,7 +338,12 @@ VLTSadalarasAudioProcessorEditor::VLTSadalarasAudioProcessorEditor(VLTSadalarasA
         refreshInstrumentView();
         larasKeyboard.setSelectedSlotIndex(to);
         refreshVariationPanel(to);
-        showToast("Urutan pad diperbarui. Tekan " + cmdKeyLabel() + "+Z untuk mengurungkan.");
+        if (audioProcessor.isPianoLayoutActive())
+            showToast("Rekaman dipindah ke tuts " + juce::MidiMessage::getMidiNoteName(
+                          larasKeyboard.midiNoteForSlot(to), true, true, 3)
+                          + ". Semua variasi ikut pindah. Tekan " + cmdKeyLabel() + "+Z untuk mengurungkan.");
+        else
+            showToast("Urutan pad diperbarui. Tekan " + cmdKeyLabel() + "+Z untuk mengurungkan.");
     };
 
     variationPanel.onVariationClicked = [this](int midiNote, int variationIndex)

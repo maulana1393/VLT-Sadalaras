@@ -1,5 +1,5 @@
 ========================================================
-  VLT SADALARAS v1.6.2 - PANDUAN INSTALASI (MACOS)
+  VLT SADALARAS v1.6.3 - PANDUAN INSTALASI (MACOS)
 ========================================================
 
 Diuji dan dibangun native sebagai Universal Binary untuk:
@@ -63,6 +63,16 @@ Pembaruan Utama Versi 1.6.1:
      atau Ganti seluruh sesi. Mode gabung menambah baris baru tanpa menghapus baris
      yang sudah ada, dan menampilkan ringkasan "N baris ditambahkan; M dilewati".
    - Baris yang benar-benar kosong otomatis dilewati.
+
+Pembaruan Utama Versi 1.6.3:
+1. Seluruh 88 tuts piano kini aktif untuk sampling:
+   - Sebelumnya pad hanya menumpuk di C3-F3; kini berkas audio bisa ditaruh di tuts
+     mana pun dari A0 sampai C8, termasuk tuts hitam (kres/mol).
+   - Tuts yang sudah terisi tetap MENGGANTI bunyi (1 tuts = 1 bunyi).
+2. Geser rekaman antar tuts memindahkan SELURUH isi pad (semua variasi), bukan satu
+   bunyi saja; tuts tujuan yang terisi BERTUKAR utuh tanpa ada variasi hilang.
+3. Pesan konfirmasi geser di piano kini menjelaskan nada tujuan dan bahwa semua
+   variasi ikut pindah (sebelumnya pesan "Urutan pad diperbarui" yang menyesatkan).
 
 Pembaruan Utama Versi 1.6.2:
 1. Aturan 1 tuts = 1 bunyi pada Piano 88:

@@ -74,6 +74,7 @@ public:
     juce::String moveRecordings(int fromMidiNote, int toMidiNote);
     // Diset editor: true saat tampilan Piano 88 aktif (moveSlot memakai semantik piano).
     void setActivePianoLayout(bool pianoLayout) noexcept { activePianoLayout = pianoLayout; }
+    bool isPianoLayoutActive() const noexcept { return activePianoLayout; }
 
     // Alat tambahan ("Lainnya") dan CRUD pad dari jendela utama. Semua fungsi di bawah mengubah sesi,
     // menyimpan otomatis, dan memuat ulang bank. Hasil: teks kosong bila berhasil, atau pesan galat.

@@ -1306,6 +1306,54 @@ void testSessionMergeIntoAndPianoHitTest()
         expect(pianoRangeMidiNoteAtPoint(trimmed, 21, { 5.0f, 190.0f }) == -1,
                "piano hit-test: legend strip returns no note");
     }
+
+    // Kunci midi_<n> menempel pada nadanya di bank non-laras (input tuts piano 88).
+    {
+        expect(SampleBankLoader::midiNoteFromCustomKeyId("midi_60") == 60,
+               "custom key: midi_60 parses to note 60");
+        expect(SampleBankLoader::midiNoteFromCustomKeyId("dung") == -1,
+               "custom key: plain technique is not a custom note");
+        expect(SampleBankLoader::midiNoteFromCustomKeyId("midi_999") == -1,
+               "custom key: out-of-range note rejected");
+        expect(SampleBankLoader::customMidiKeyId(21) == "midi_21",
+               "custom key: note 21 formats as midi_21");
+
+        const auto root = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                              .getChildFile("vlt_sadalaras_test_midinote_" + juce::String::toHexString(juce::Random::getSystemRandom().nextInt64()));
+        root.createDirectory();
+        auto wav = root.getChildFile("Samples/common/kendang/midi_60.wav");
+        auto wavTak = root.getChildFile("Samples/common/kendang/tak/tak_disk.wav");
+        juce::WavAudioFormat wavFormat;
+        auto writeSilentWav = [&wavFormat](const juce::File& f)
+        {
+            f.getParentDirectory().createDirectory();
+            std::unique_ptr<juce::AudioFormatWriter> w(wavFormat.createWriterFor(
+                new juce::FileOutputStream(f), 44100.0, 1, 16, {}, 0));
+            if (w == nullptr)
+                return false;
+            juce::AudioBuffer<float> buf(1, 4410); buf.clear();
+            w->writeFromAudioSampleBuffer(buf, 0, buf.getNumSamples());
+            return true;
+        };
+        if (writeSilentWav(wav) && writeSilentWav(wavTak))
+        {
+            juce::StringArray order;
+            order.add("midi_60"); order.add("tak");
+            SampleBankLoader loader;
+            auto bank = loader.loadBank(root, InstrumentId::Kendang, Laras::Slendro, nullptr, &order);
+            expect(bank != nullptr && bank->slots.size() == 2, "custom key: 2 slots loaded");
+            if (bank != nullptr && bank->slots.size() == 2)
+            {
+                expect(bank->slots[0].keyId == "midi_60" && bank->slots[0].midiNote == 60,
+                       "custom key: midi_60 slot keeps note 60 after reorder");
+                expect(bank->slots[1].keyId == "tak" && bank->slots[1].midiNote == 49,
+                       "custom key: plain pad follows position (48 + index)");
+                expect(bank->midiToSlotIndex.count(60) == 1 && bank->midiToSlotIndex[60] == 0,
+                       "custom key: midiToSlotIndex maps 60 to slot 0");
+            }
+        }
+        root.deleteRecursively();
+    }
 }
 
 int main()

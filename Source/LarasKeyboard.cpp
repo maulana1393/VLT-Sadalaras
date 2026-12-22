@@ -298,6 +298,13 @@ int LarasKeyboardComponent::findSlotIndexForMidiNote(int midiNote) const
     return (idx >= 0 && idx < static_cast<int>(currentBank->slots.size())) ? idx : -1;
 }
 
+int LarasKeyboardComponent::midiNoteForSlot(int slotIndex) const
+{
+    if (currentBank == nullptr || slotIndex < 0 || slotIndex >= static_cast<int>(currentBank->slots.size()))
+        return -1;
+    return currentBank->slots[static_cast<size_t>(slotIndex)].midiNote;
+}
+
 int LarasKeyboardComponent::octaveStepForBank() const noexcept
 {
     if (currentBank == nullptr)

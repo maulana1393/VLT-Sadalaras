@@ -29,6 +29,8 @@ public:
     void setBank(std::shared_ptr<LoadedInstrumentBank> bank);
     void setSelectedSlotIndex(int slotIndex);
     int getSelectedSlotIndex() const noexcept { return selectedSlotIndex; }
+    // Nada MIDI milik slot (untuk toast geser piano); -1 bila slot tidak valid.
+    int midiNoteForSlot(int slotIndex) const;
     void setReorderMode(bool enabled);
     // Acuan nada A4 (Hz) untuk tampilan frekuensi profesional.
     void setTuningReference(double a4Hz) noexcept;

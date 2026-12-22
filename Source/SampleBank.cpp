@@ -382,7 +382,18 @@ std::shared_ptr<LoadedInstrumentBank> SampleBankLoader::loadBank(const juce::Fil
                 return bank->slots[it->second];
 
             SampleSlot slot;
-            slot.midiNote = 48 + static_cast<int>(bank->slots.size());
+            // Kunci "midi_<n>" (input tuts piano 88) menempel pada nada yang dituju.
+            const int customMidi = midiNoteFromCustomKeyId(key);
+            if (customMidi >= 0)
+                slot.midiNote = customMidi;
+            else
+            {
+                // Pad teknik biasa: rentang luas mulai C2 (36) supaya tidak menumpuk
+                // di C3-F3 dan semua 88 tuts bisa dipakai untuk sampling.
+                slot.midiNote = 36 + static_cast<int>(bank->slots.size());
+                if (!PianoKeyboardGeometry::isValidNote(slot.midiNote))
+                    slot.midiNote = 48 + static_cast<int>(bank->slots.size());
+            }
             slot.keyId = key;
             slot.label = displayLabel;
             slot.octave = 1;
@@ -563,7 +574,9 @@ std::shared_ptr<LoadedInstrumentBank> SampleBankLoader::loadBank(const juce::Fil
         bank->midiToSlotIndex.clear();
         for (size_t i = 0; i < bank->slots.size(); ++i)
         {
-            if (!info.usesLarasScale)
+            // Kunci "midi_<n>" (input tuts piano) menempel pada nadanya; reorder
+            // hanya mengubah urutan tampilan, bukan nomor MIDI-nya.
+            if (!info.usesLarasScale && midiNoteFromCustomKeyId(bank->slots[i].keyId) < 0)
                 bank->slots[i].midiNote = 48 + static_cast<int>(i);
             bank->midiToSlotIndex[bank->slots[i].midiNote] = i;
         }

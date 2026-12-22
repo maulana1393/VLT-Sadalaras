@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.22)
 
 # Satu sumber versi untuk seluruh rilis: metadata plugin, aplikasi Standalone, dan installer.
 # Ubah HANYA di sini saat menaikkan versi rilis.
-set(VLT_VERSION "1.6.2")
+set(VLT_VERSION "1.6.3")
 
 project(VLTSadalaras VERSION ${VLT_VERSION} LANGUAGES C CXX)
 
