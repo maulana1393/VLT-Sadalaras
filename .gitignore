@@ -3,6 +3,7 @@ build/
 cmake-build-*/
 out/
 dist/
+dist-1.5.0/
 For Windows/*.exe
 For Windows/*.zip
 For Windows/*.vst3/
