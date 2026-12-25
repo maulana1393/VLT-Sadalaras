@@ -696,6 +696,93 @@ namespace
 
         root.deleteRecursively();
     }
+
+    // Pad/variasi dari folder Samples bisa dihapus dari dalam app: berkas di-hidden
+    // (tetap utuh di disk), bank dimuat ulang tanpa berkas itu, Ctrl+Z mengembalikan.
+    void testDeleteSamplePadAndVariation()
+    {
+        juce::ScopedJuceInitialiser_GUI juceInit;
+        const auto root = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                              .getChildFile("vlt_test_delsample_" + juce::String::toHexString(juce::Random::getSystemRandom().nextInt64()));
+        auto samplesDir = root.getChildFile("Samples").getChildFile("common").getChildFile("kendang");
+        expect(writeTestAudioFile(samplesDir.getChildFile("tak").getChildFile("tak_disk.wav"), false, 44100.0, 0.5),
+               "delsample: write tak wav in Samples folder");
+        expect(writeTestAudioFile(samplesDir.getChildFile("dung").getChildFile("dung_dasar.wav"), false, 44100.0, 0.5),
+               "delsample: write dung wav in Samples folder");
+
+        {
+            VLTSadalarasAudioProcessor proc;
+            proc.setLibraryRoot(root);
+            proc.reloadActiveBank();
+
+            auto bank = proc.getActiveBankSnapshot();
+            expect(bank != nullptr && bank->slots.size() >= 2, "delsample: bank loaded with 2 sample pads");
+            if (bank == nullptr || bank->slots.size() < 2)
+                return;
+
+            const int takIdx = [&]
+            {
+                for (int i = 0; i < static_cast<int>(bank->slots.size()); ++i)
+                    if (bank->slots[static_cast<size_t>(i)].keyId == "tak")
+                        return i;
+                return -1;
+            }();
+            expect(takIdx >= 0, "delsample: tak slot found");
+            if (takIdx < 0)
+                return;
+
+            // 1. Hapus pad tak (sumbernya folder Samples).
+            auto err = proc.deleteSlot(takIdx);
+            expect(err.isEmpty(), "delsample: deleteSlot on Samples pad succeeds; err=" + err);
+
+            bank = proc.getActiveBankSnapshot();
+            bool takStillThere = false;
+            int takVariations = 0;
+            for (const auto& s : bank->slots)
+                if (s.keyId == "tak")
+                {
+                    takStillThere = true;
+                    takVariations = static_cast<int>(s.variations.size());
+                }
+            expect(!takStillThere || takVariations == 0, "delsample: tak pad empty after delete");
+
+            // 2. Hapus variasi folder Samples pada pad dung.
+            int dungIdx = -1, dungVars = 0;
+            for (int i = 0; i < static_cast<int>(bank->slots.size()); ++i)
+                if (bank->slots[static_cast<size_t>(i)].keyId == "dung")
+                {
+                    dungIdx = i;
+                    dungVars = static_cast<int>(bank->slots[static_cast<size_t>(i)].variations.size());
+                }
+            expect(dungIdx >= 0 && dungVars == 1, "delsample: dung pad has 1 variation");
+            if (dungIdx >= 0 && dungVars == 1)
+            {
+                auto err2 = proc.removeVariationFromSlot(dungIdx, 0);
+                expect(err2.isEmpty(), "delsample: removeVariationFromSlot on Samples variation succeeds; err=" + err2);
+                bank = proc.getActiveBankSnapshot();
+                int dungVarsAfter = 0;
+                for (const auto& s : bank->slots)
+                    if (s.keyId == "dung")
+                        dungVarsAfter = static_cast<int>(s.variations.size());
+                expect(dungVarsAfter == 0, "delsample: dung variation removed after hide+reload");
+            }
+
+            // 3. Ctrl+Z mengembalikan berkas yang disembunyikan.
+            expect(proc.canUndoPadEdit(), "delsample: undo available");
+            proc.undoPadEdit();
+            bank = proc.getActiveBankSnapshot();
+            int dungRestored = 0, takRestored = 0;
+            for (const auto& s : bank->slots)
+            {
+                if (s.keyId == "dung") dungRestored = static_cast<int>(s.variations.size());
+                if (s.keyId == "tak") takRestored = static_cast<int>(s.variations.size());
+            }
+            expect(dungRestored == 1, "delsample: undo restores dung variation");
+            expect(takRestored == 1, "delsample: undo restores tak pad");
+        }
+
+        root.deleteRecursively();
+    }
     std::shared_ptr<LoadedInstrumentBank> makeSimpleTwoPadBank()
     {
         auto bank = std::make_shared<LoadedInstrumentBank>();
@@ -1368,6 +1455,7 @@ int main()
     testTutsColourRuleAndTuningReference();
     testMidiDemoPlayerTempoAndPadPreview();
     testPadOrderReorderMovesContents();
+    testDeleteSamplePadAndVariation();
     testMidiDemoFollowsHostTempo();
     testPiano88Geometry();
     testTempoTagDetectionInFileNames();

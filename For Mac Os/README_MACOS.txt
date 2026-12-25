@@ -1,5 +1,5 @@
 ========================================================
-  VLT SADALARAS v1.6.3 - PANDUAN INSTALASI (MACOS)
+  VLT SADALARAS v1.6.4 - PANDUAN INSTALASI (MACOS)
 ========================================================
 
 Diuji dan dibangun native sebagai Universal Binary untuk:
@@ -63,6 +63,15 @@ Pembaruan Utama Versi 1.6.1:
      atau Ganti seluruh sesi. Mode gabung menambah baris baru tanpa menghapus baris
      yang sudah ada, dan menampilkan ringkasan "N baris ditambahkan; M dilewati".
    - Baris yang benar-benar kosong otomatis dilewati.
+
+Pembaruan Utama Versi 1.6.4:
+1. Pad dan variasi dari folder Samples bawaan kini bisa dihapus langsung dari
+   aplikasi (klik kanan pad -> Hapus Pad / Kosongkan Pad; panel Variasi ->
+   klik kanan -> Hapus Variasi Ini dari Sesi...).
+2. Berkas audio yang dihapus dari aplikasi TIDAK dihapus dari folder; hanya
+   disembunyikan dari bank sehingga tidak dimuat ulang saat aplikasi dibuka lagi.
+3. Cmd+Z (Ctrl+Z di Windows/Linux) tetap bisa mengurungkan penghapusan, termasuk
+   mengembalikan berkas yang disembunyikan.
 
 Pembaruan Utama Versi 1.6.3:
 1. Seluruh 88 tuts piano kini aktif untuk sampling:

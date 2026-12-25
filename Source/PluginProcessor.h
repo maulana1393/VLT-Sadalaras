@@ -90,6 +90,10 @@ public:
     juce::String replaceVariationInSlot(int slotIndex, int variationIndex, const juce::File& newAudioFile);
     juce::String renameSlot(int slotIndex, const juce::String& newName);
     juce::String deleteSlot(int slotIndex);
+
+    // Berkas folder Samples yang dihapus/dikosongkan dari dalam app tidak dimuat ulang.
+    void hideSampleFile(const juce::File& file);
+    void hideSampleFiles(const juce::Array<juce::File>& files);
     juce::String addAlat(const juce::String& alatName, const juce::StringArray& padNames, const juce::File& image);
     juce::String renameAlat(const juce::String& newName);
     juce::String deleteAlat();
@@ -305,6 +309,7 @@ private:
 
     mutable juce::CriticalSection settingsLock;
     std::map<juce::String, PadPlaybackMeta> padMeta;   // kunci: "<instrumen>/<keyId>"
+    juce::StringArray hiddenSamplePaths;               // berkas folder Samples yang dihapus pengguna dari app
     juce::StringArray demoRandomHistory;               // riwayat undian Demo Acak
     bool demoRandomGroupEnabled[3] { true, true, true };
 
@@ -313,6 +318,7 @@ private:
         std::vector<SamplingSessionRow> rows;
         juce::StringArray padOrder[InstrumentModel::kInstrumentCount];
         juce::String alat;
+        juce::StringArray hiddenSamplePaths;
     };
     std::vector<SessionSnapshot> undoStack;
     SessionSnapshot captureSnapshot() const;

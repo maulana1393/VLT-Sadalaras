@@ -140,7 +140,8 @@ std::shared_ptr<LoadedInstrumentBank> SampleBankLoader::loadBank(const juce::Fil
                                                                  Laras laras,
                                                                  const SamplingSession* session,
                                                                  const juce::StringArray* padOrder,
-                                                         const juce::String* alatFilter)
+                                                         const juce::String* alatFilter,
+                                                         const juce::StringArray* hiddenPaths)
 {
     auto bank = std::make_shared<LoadedInstrumentBank>();
     bank->instrument = instrument;
@@ -163,6 +164,14 @@ std::shared_ptr<LoadedInstrumentBank> SampleBankLoader::loadBank(const juce::Fil
     auto wavFor = [&](const SamplingSessionRow& r)
     {
         return resolveWavPath(r.wavPath, libraryRoot, session, wavNameIndex, wavIndexBuilt);
+    };
+
+    // Berkas folder Samples yang dihapus pengguna dari dalam aplikasi tidak dimuat lagi.
+    auto isHidden = [hiddenPaths](const juce::File& f)
+    {
+        if (hiddenPaths == nullptr || hiddenPaths->isEmpty())
+            return false;
+        return hiddenPaths->contains(f.getFullPathName());
     };
 
     juce::File samplesDir = libraryRoot.getChildFile("Samples")
@@ -222,6 +231,8 @@ std::shared_ptr<LoadedInstrumentBank> SampleBankLoader::loadBank(const juce::Fil
 
             for (const auto& file : noteWavs)
             {
+                if (isHidden(file))
+                    continue;
                 if (auto var = loadWavFile(file))
                 {
                     slot.variations.push_back(std::move(var));
@@ -254,6 +265,8 @@ std::shared_ptr<LoadedInstrumentBank> SampleBankLoader::loadBank(const juce::Fil
                 if (baseKey.equalsIgnoreCase(slot.keyId)
                     || baseKey.startsWithIgnoreCase(slot.keyId + "_"))
                 {
+                    if (isHidden(file))
+                        break;
                     if (auto var = loadWavFile(file))
                     {
                         slot.variations.push_back(std::move(var));
@@ -271,6 +284,8 @@ std::shared_ptr<LoadedInstrumentBank> SampleBankLoader::loadBank(const juce::Fil
         size_t fallbackIdx = 0;
         for (const auto& file : unmatched)
         {
+            if (isHidden(file))
+                continue;
             while (fallbackIdx < bank->slots.size() && !bank->slots[fallbackIdx].variations.empty())
                 ++fallbackIdx;
 
@@ -425,6 +440,8 @@ std::shared_ptr<LoadedInstrumentBank> SampleBankLoader::loadBank(const juce::Fil
 
                 for (const auto& file : subWavs)
                 {
+                    if (isHidden(file))
+                        continue;
                     if (auto var = loadWavFile(file))
                     {
                         slot.variations.push_back(std::move(var));
@@ -447,6 +464,8 @@ std::shared_ptr<LoadedInstrumentBank> SampleBankLoader::loadBank(const juce::Fil
             {
                 const juce::String stem = stripVariationSuffix(file.getFileNameWithoutExtension());
                 const juce::String key = stem.toLowerCase();
+                if (isHidden(file))
+                    continue;
                 if (auto var = loadWavFile(file))
                 {
                     auto& slot = getOrCreateSlot(key, stem.replaceCharacter('_', ' '));

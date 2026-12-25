@@ -120,6 +120,8 @@ VLTSadalarasAudioProcessor::VLTSadalarasAudioProcessor()
                     m.sourceBpm = juce::jlimit(20.0f, 300.0f, m.sourceBpm);
                 padMeta[k] = m;
             }
+            for (auto* child : xml->getChildWithTagNameIterator("HiddenSample"))
+                hiddenSamplePaths.add(child->getStringAttribute("path"));
             demoRandomGroupEnabled[0] = !xml->hasAttribute("demoRandomSesi") || xml->getBoolAttribute("demoRandomSesi", true);
             demoRandomGroupEnabled[1] = !xml->hasAttribute("demoRandomRec") || xml->getBoolAttribute("demoRandomRec", true);
             demoRandomGroupEnabled[2] = !xml->hasAttribute("demoRandomPad") || xml->getBoolAttribute("demoRandomPad", true);
@@ -403,6 +405,10 @@ VLTSadalarasAudioProcessor::SessionSnapshot VLTSadalarasAudioProcessor::captureS
 {
     SessionSnapshot snap;
     snap.rows = samplingSession.rows;
+    {
+        const juce::ScopedLock lock(settingsLock);
+        snap.hiddenSamplePaths = hiddenSamplePaths;
+    }
     const juce::ScopedLock lock(bankLock);
     for (int i = 0; i < InstrumentModel::kInstrumentCount; ++i)
         snap.padOrder[i] = padOrder[i];
@@ -436,6 +442,22 @@ juce::String VLTSadalarasAudioProcessor::undoPadEdit()
         for (int i = 0; i < InstrumentModel::kInstrumentCount; ++i)
             padOrder[i] = snap.padOrder[i];
         lainnyaAlat = snap.alat;
+    }
+    if (snap.hiddenSamplePaths != hiddenSamplePaths)
+    {
+        // Urungkan juga daftar berkas Samples yang disembunyikan.
+        const juce::ScopedLock lock(settingsLock);
+        hiddenSamplePaths = snap.hiddenSamplePaths;
+        auto xml = loadOrCreateSettingsXml();
+        for (int i = xml->getNumChildElements() - 1; i >= 0; --i)
+            if (auto* c = xml->getChildElement(i); c != nullptr && c->hasTagName("HiddenSample"))
+                xml->removeChildElement(c, true);
+        for (const auto& p : hiddenSamplePaths)
+        {
+            auto* e = xml->createNewChildElement("HiddenSample");
+            e->setAttribute("path", p);
+        }
+        writeSettingsXml(*xml);
     }
     saveSessionAutosave();
     reloadActiveBank();
@@ -533,6 +555,32 @@ void VLTSadalarasAudioProcessor::setAppSetting(const juce::String& key, const ju
     auto xml = loadOrCreateSettingsXml();
     xml->setAttribute(key, value);
     writeSettingsXml(*xml);
+}
+
+void VLTSadalarasAudioProcessor::hideSampleFiles(const juce::Array<juce::File>& files)
+{
+    if (files.isEmpty())
+        return;
+    {
+        const juce::ScopedLock lock(settingsLock);
+        auto xml = loadOrCreateSettingsXml();
+        for (const auto& f : files)
+        {
+            const juce::String p = f.getFullPathName();
+            if (p.isEmpty() || hiddenSamplePaths.contains(p))
+                continue;
+            hiddenSamplePaths.add(p);
+            auto* e = xml->createNewChildElement("HiddenSample");
+            e->setAttribute("path", p);
+        }
+        writeSettingsXml(*xml);
+    }
+    reloadActiveBank();
+}
+
+void VLTSadalarasAudioProcessor::hideSampleFile(const juce::File& file)
+{
+    hideSampleFiles(juce::Array<juce::File>{ file });
 }
 
 PadPlaybackMeta VLTSadalarasAudioProcessor::getPadPlaybackMetaForSlot(int slotIndex) const
@@ -924,18 +972,23 @@ juce::String VLTSadalarasAudioProcessor::removeVariationFromSlot(int slotIndex, 
         return "Variasi rekaman tidak ditemukan.";
 
     const auto& var = slot.variations[static_cast<size_t>(variationIndex)];
-    if (var == nullptr || var->sessionRowIndex < 0
-        || static_cast<size_t>(var->sessionRowIndex) >= samplingSession.rows.size())
-    {
-        return "Variasi ini berasal dari folder Samples bawaan sehingga tidak dapat dihapus dari sesi. "
-               "Anda dapat menimpanya dengan menambahkan rekaman baru atau menghapus berkas aslinya di folder Samples.";
-    }
+    if (var == nullptr)
+        return "Variasi rekaman tidak ditemukan.";
 
     const auto info = InstrumentModel::getInfo(bank->instrument);
     PadContext ctx;
     {
         const juce::ScopedLock lock(bankLock);
         ctx = { bank->instrument, bank->laras, info.usesLarasScale, lainnyaAlat };
+    }
+
+    // Variasi dari folder Samples (sessionRowIndex < 0): sembunyikan berkasnya dari bank
+    // (berkas aslinya tetap utuh di folder) lalu muat ulang. Baris sesi tidak tersentuh.
+    if (var->sessionRowIndex < 0
+        || static_cast<size_t>(var->sessionRowIndex) >= samplingSession.rows.size())
+    {
+        hideSampleFile(var->sourceFile);
+        return {};
     }
 
     int matchingRowsForSlot = 0;
@@ -1207,19 +1260,48 @@ juce::String VLTSadalarasAudioProcessor::deleteSlot(int slotIndex)
     }
 
     materializePlaceholders(samplingSession, c, *bank);
+
+    // Pad dari folder Samples belum punya baris sesi: materialisasi dulu dari variasinya,
+    // supaya seluruh isi pad (termasuk berkas Samples) bisa dihapus dari dalam app.
+    juce::Array<juce::File> sampleFiles;
+    bool owned = false;
+    for (const auto& r : samplingSession.rows)
+        if (rowBelongsToSlot(r, c, slot)) { owned = true; break; }
+    if (!owned && !slot.variations.empty())
+    {
+        const juce::String teknik = (info.usesLarasScale && slot.octave > 0) ? slot.keyId : slot.label;
+        const bool isCustomNote = SampleBankLoader::midiNoteFromCustomKeyId(slot.keyId) >= 0;
+        for (const auto& v : slot.variations)
+        {
+            if (v == nullptr)
+                continue;
+            SamplingSessionRow row;
+            row.no = juce::String(samplingSession.rows.size() + 1);
+            row.instrumen = rowInstrumentName(c);
+            row.laras = info.usesLarasScale ? (bank->laras == Laras::Slendro ? "Slendro" : "Pelog") : "Non-Laras";
+            row.teknikArtikulasi = isCustomNote ? slot.keyId : teknik;
+            row.wavPath = v->sourceFile.getFullPathName();
+            samplingSession.rows.push_back(std::move(row));
+        }
+    }
+    for (const auto& v : slot.variations)
+        if (v != nullptr && v->sessionRowIndex < 0)
+            sampleFiles.add(v->sourceFile);
+
     const auto before = samplingSession.rows.size();
     samplingSession.rows.erase(std::remove_if(samplingSession.rows.begin(), samplingSession.rows.end(),
                                               [&](const SamplingSessionRow& r) { return rowBelongsToSlot(r, c, slot); }),
                                samplingSession.rows.end());
-    if (samplingSession.rows.size() == before)
-        return "Pad ini berasal dari folder Samples atau pad bawaan, jadi tidak bisa dihapus dari sini. "
-               "Hapus berkas rekamannya dari folder Samples.";
+    if (samplingSession.rows.size() == before && sampleFiles.isEmpty())
+        return "Pad ini tidak memiliki rekaman yang bisa dihapus.";
 
     {
         const juce::ScopedLock lock(bankLock);
         padOrder[static_cast<int>(c.inst)].removeString(slot.keyId);
     }
     commitPadEdit(std::move(snap));
+    if (!sampleFiles.isEmpty())
+        hideSampleFiles(sampleFiles);   // berkas Samples tidak dimuat ulang; berkas aslinya tetap utuh
     return {};
 }
 
@@ -1883,7 +1965,12 @@ void VLTSadalarasAudioProcessor::reloadActiveBank()
         const juce::ScopedLock lock(bankLock);
         alat = lainnyaAlat;
     }
-    auto newBank = bankLoader.loadBank(root, inst, laras, &samplingSession, &order, &alat);
+    juce::StringArray hidden;
+    {
+        const juce::ScopedLock lock(settingsLock);
+        hidden = hiddenSamplePaths;
+    }
+    auto newBank = bankLoader.loadBank(root, inst, laras, &samplingSession, &order, &alat, &hidden);
 
     // Terapkan Sample Start & mode putar: default global (parameter) lalu ditimpa setelan per pad.
     {

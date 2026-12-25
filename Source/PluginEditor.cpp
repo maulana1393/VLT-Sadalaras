@@ -1909,7 +1909,7 @@ void VLTSadalarasAudioProcessorEditor::showVariationMenu(int midiNote, int varia
     menu.addItem(1, "Putar Variasi Ini");
     menu.addItem(2, "Ganti Berkas Audio Variasi Ini...");
     menu.addItem(3, "Ekspor Berkas Audio Variasi Ini...", srcFile.existsAsFile());
-    menu.addItem(4, "Hapus Variasi Ini dari Sesi...", var != nullptr && var->sessionRowIndex >= 0);
+    menu.addItem(4, "Hapus Variasi Ini dari Sesi...", var != nullptr);
     menu.addSeparator();
     menu.addItem(5, "Tampilkan Berkas di Folder", srcFile.existsAsFile());
 

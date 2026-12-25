@@ -83,7 +83,8 @@ public:
                                                    Laras laras,
                                                    const SamplingSession* session = nullptr,
                                                    const juce::StringArray* padOrder = nullptr,
-                                                   const juce::String* alatFilter = nullptr);
+                                                   const juce::String* alatFilter = nullptr,
+                                                   const juce::StringArray* hiddenPaths = nullptr);
 
     static juce::File findInstrumentImage(const juce::File& libraryRoot,
                                           InstrumentId instrument);
