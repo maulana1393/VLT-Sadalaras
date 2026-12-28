@@ -73,12 +73,17 @@ else
 fi
 
 rm -f "$DIST_DIR/$DMG_NAME"
-hdiutil create \
-    -volname "VLT Sadalaras" \
-    -srcfolder "$STAGE_DIR" \
-    -ov \
-    -format UDZO \
-    "$DIST_DIR/$DMG_NAME"
+# hdiutil di runner CI kadang gagal "Resource busy"; coba lagi beberapa kali.
+for percobaan in 1 2 3 4 5; do
+    hdiutil create \
+        -volname "VLT Sadalaras" \
+        -srcfolder "$STAGE_DIR" \
+        -ov \
+        -format UDZO \
+        "$DIST_DIR/$DMG_NAME" && break
+    [ "$percobaan" = 5 ] && exit 1
+    sleep 20
+done
 
 shasum -a 256 "$DIST_DIR/$DMG_NAME" | sed "s#  $DIST_DIR/#  #" > "$DIST_DIR/$DMG_NAME.sha256"
 

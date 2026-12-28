@@ -128,10 +128,15 @@ jobs:
 
       - name: Package macOS Universal DMG
         if: runner.os == 'macOS'
+        shell: bash
         run: |
+          set -o pipefail
           sed -i '' 's/\r$//' installer/macos/create_dmg.sh installer/macos/Install_Plugins_macOS.command
           chmod +x installer/macos/create_dmg.sh installer/macos/Install_Plugins_macOS.command
-          ./installer/macos/create_dmg.sh
+          if ! ./installer/macos/create_dmg.sh 2>&1 | tee dmg.log; then
+            tail -n 8 dmg.log | while IFS= read -r line; do echo "::error::${line}"; done
+            exit 1
+          fi
 
       - name: Package Windows Portable ZIP and Setup EXE
         if: runner.os == 'Windows'
