@@ -1,5 +1,5 @@
 ========================================================
-  VLT SADALARAS v1.6.4 - PANDUAN PENGGUNAAN (WINDOWS)
+  VLT SADALARAS v1.6.5 - PANDUAN PENGGUNAAN (WINDOWS)
 ========================================================
 
 Isi paket siap kirim ini:
@@ -48,6 +48,10 @@ Pembaruan Utama Versi 1.6.1:
      atau Ganti seluruh sesi. Mode gabung menambah baris baru tanpa menghapus baris
      yang sudah ada, dan menampilkan ringkasan "N baris ditambahkan; M dilewati".
    - Baris yang benar-benar kosong otomatis dilewati.
+
+Pembaruan Utama Versi 1.6.5:
+1. Tidak perlu lagi memasang Visual C++ Redistributable; komponennya sudah tertanam
+   di aplikasi dan plugin VST3.
 
 Pembaruan Utama Versi 1.6.4:
 1. Pad dan variasi dari folder Samples bawaan kini bisa dihapus langsung dari

@@ -2,6 +2,8 @@
 
 Unduh versi terbaru di https://github.com/maulana1393/VLT-Sadalaras/releases/latest
 
+Panduan ini untuk versi **1.6.5**.
+
 ## Windows 10 / 11 (64-bit)
 
 Paket rilis resmi menyertakan manifest checksum per platform (`SHA256SUMS-Windows.txt`, `SHA256SUMS-macOS.txt`, atau `SHA256SUMS-Linux.txt`). Gunakan checksum tersebut bila Anda ingin memastikan berkas unduhan sama dengan berkas yang diterbitkan.
@@ -11,6 +13,8 @@ Paket rilis resmi menyertakan manifest checksum per platform (`SHA256SUMS-Window
 2. Jika Windows menampilkan "Windows protected your PC": klik **More info**, lalu **Run anyway** (aplikasi belum bertanda tangan digital).
 3. Ikuti langkah pemasang. Aplikasi mandiri dan plugin VST3 terpasang, serta berkas rekaman, preset, dan templat sesi disalin ke `C:\ProgramData\VLT Sadalaras`.
 4. Buka lewat menu Start: **VLT Sadalaras**.
+
+Sejak 1.6.5 tidak perlu memasang Visual C++ Redistributable; komponennya sudah tertanam di aplikasi dan plugin.
 
 **Tanpa memasang: paket portabel (.zip)**
 1. Unduh `VLT-Sadalaras-Windows-Portable.zip`, klik kanan, lalu pilih **Extract All**.
@@ -35,9 +39,11 @@ Paket rilis resmi menyertakan manifest checksum per platform (`SHA256SUMS-Window
 
 ## Linux (x86_64)
 
+Butuh Ubuntu 22.04 atau lebih baru, atau distro setara (GLIBC 2.35 ke atas).
+
 1. Unduh `VLT-Sadalaras-Linux-x86_64.tar.gz`, lalu ekstrak ke folder pilihan Anda.
-2. Jalankan `VLT Sadalaras` dari folder hasil ekstrak. `Samples`, `Assets`, `Presets`, dan `Sessions` sudah berada di folder yang sama.
-3. Untuk plugin LV2, salin folder `LV2/VLT Sadalaras.lv2` ke `~/.lv2/`, lalu jalankan pemindaian ulang plugin di DAW Anda.
+2. Di folder hasil ekstrak, jalankan `bash install.sh` (tanpa sudo). Aplikasi, plugin VST3 (`~/.vst3`) dan LV2 (`~/.lv2`), serta pustaka (`~/Documents/VLT Sadalaras`) terpasang. Rekaman, preset, dan sesi yang sudah ada tidak ditimpa.
+3. Buka **VLT Sadalaras** dari menu aplikasi, lalu pindai ulang plugin di DAW Anda. Tanpa memasang, berkas `VLT Sadalaras` juga bisa dijalankan langsung dari folder hasil ekstrak.
 4. Gunakan `SHA256SUMS-Linux.txt` untuk memeriksa integritas unduhan bila diperlukan.
 
 **Membangun sendiri dari kode sumber di Mac (opsional):**
@@ -50,7 +56,7 @@ Perintah tersebut mengompilasi Universal Binary (Intel + Apple Silicon), menjala
 
 Bila baru pertama kali memakai VLT Sadalaras, cukup ikuti tujuh langkah ini:
 
-1. **Buka aplikasinya.** Di Windows: `VLT Sadalaras.exe`. Di macOS: `VLT-Sadalaras.app`. Di DAW: muat plugin VST3/AU.
+1. **Buka aplikasinya.** Di Windows: `VLT Sadalaras.exe`. Di macOS: `VLT Sadalaras.app`. Di Linux: `VLT Sadalaras`. Di DAW: muat plugin VST3, AU (macOS), atau LV2 (Linux).
 2. **Pilih alat** di daftar kiri. Foto dan pad-nya langsung muncul.
 3. **Bunyikan** dengan klik pad, huruf papan ketik, atau alat MIDI.
 4. **Atur** lewat tab **SUARA & NADA** (awal bunyi, cara putar) dan tab **EFEK & RUANG** (penyetara, gaung).

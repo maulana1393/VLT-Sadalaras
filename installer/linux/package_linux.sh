@@ -31,6 +31,7 @@ done
 cp "$ROOT_DIR/installer/linux/install.sh" "$PACKAGE_DIR/"
 chmod +x "$PACKAGE_DIR/install.sh"
 cp "$ROOT_DIR/README.md" "$PACKAGE_DIR/"
+cp "$ROOT_DIR/For Linux/README_LINUX.txt" "$PACKAGE_DIR/"
 cp "$ROOT_DIR/PANDUAN.md" "$PACKAGE_DIR/"
 cp "$ROOT_DIR/docs/FORMAT-VLTALAT-v2.md" "$PACKAGE_DIR/"
 

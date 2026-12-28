@@ -1,5 +1,5 @@
 ========================================================
-  VLT SADALARAS v1.6.4 - PANDUAN INSTALASI (MACOS)
+  VLT SADALARAS v1.6.5 - PANDUAN INSTALASI (MACOS)
 ========================================================
 
 Diuji dan dibangun native sebagai Universal Binary untuk:
