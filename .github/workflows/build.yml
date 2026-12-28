@@ -19,7 +19,7 @@ jobs:
         include:
           - os: windows-latest
             name: Windows
-          - os: macos-15
+          - os: macos-15-intel
             name: macOS
           # Dibangun di Ubuntu lama agar binernya jalan di distro lama dan baru.
           - os: ubuntu-22.04
