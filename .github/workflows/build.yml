@@ -21,7 +21,8 @@ jobs:
             name: Windows
           - os: macos-15
             name: macOS
-          - os: ubuntu-latest
+          # Dibangun di Ubuntu lama agar binernya jalan di distro lama dan baru.
+          - os: ubuntu-22.04
             name: Linux
 
     runs-on: ${{ matrix.os }}

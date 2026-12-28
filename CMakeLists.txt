@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.22)
 
 # Satu sumber versi untuk seluruh rilis: metadata plugin, aplikasi Standalone, dan installer.
 # Ubah HANYA di sini saat menaikkan versi rilis.
-set(VLT_VERSION "1.6.4")
+set(VLT_VERSION "1.6.5")
 
 project(VLTSadalaras VERSION ${VLT_VERSION} LANGUAGES C CXX)
 
@@ -14,6 +14,10 @@ if(APPLE)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS deployment version")
     set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Build macOS Universal Binary")
 endif()
+
+# Windows: runtime C++ ditanam ke dalam exe/VST3, jadi komputer pengguna
+# tidak perlu memasang Visual C++ Redistributable.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 include(FetchContent)
 

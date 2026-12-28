@@ -24,3 +24,6 @@ For Mac Os/*.dmg
 *.vcxproj*
 .DS_Store
 Thumbs.db
+
+# Unduhan dan hasil rilis lokal
+Rilis/

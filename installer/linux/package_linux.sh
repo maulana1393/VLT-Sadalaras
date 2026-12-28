@@ -18,12 +18,18 @@ if [[ -d "$ARTEFACTS_DIR/LV2" ]]; then
     cp -a "$ARTEFACTS_DIR/LV2" "$PACKAGE_DIR/"
 fi
 
+if [[ -d "$ARTEFACTS_DIR/VST3" ]]; then
+    cp -a "$ARTEFACTS_DIR/VST3" "$PACKAGE_DIR/"
+fi
+
 for directory in Samples Assets Presets Sessions; do
     if [[ -d "$ROOT_DIR/$directory" ]]; then
         cp -a "$ROOT_DIR/$directory" "$PACKAGE_DIR/"
     fi
 done
 
+cp "$ROOT_DIR/installer/linux/install.sh" "$PACKAGE_DIR/"
+chmod +x "$PACKAGE_DIR/install.sh"
 cp "$ROOT_DIR/README.md" "$PACKAGE_DIR/"
 cp "$ROOT_DIR/PANDUAN.md" "$PACKAGE_DIR/"
 cp "$ROOT_DIR/docs/FORMAT-VLTALAT-v2.md" "$PACKAGE_DIR/"
